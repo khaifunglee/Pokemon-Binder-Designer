@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-11-25): roadmap step 2 (catalogue onboarding) Simulator-checked on branch `feat/step2-catalogue`; PR open for review. Step 1 merged (PR #1). Next after step 2: roadmap step 3 (local backup / restore). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-11-25): roadmap step 2 (catalogue onboarding) merged (PR #2, `edc5473`). Step 1 merged (PR #1). Next: roadmap step 3 (local backup / restore) on branch `feat/step3-backup`. Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 2: catalogue onboarding (2026-11-23) — Simulator-checked, PR open
+## Roadmap step 2: catalogue onboarding (2026-11-23) — DONE, merged 2026-11-25 (PR #2)
 
 Spec: docs/superpowers/specs/2026-11-23-step2-catalogue-onboarding-design.md. Plan:
 docs/superpowers/plans/2026-11-23-step2-catalogue-onboarding.md.
@@ -520,7 +520,9 @@ paid) deliberately not pursued in MVP; user informed.
   mid-drag; revisit when page deletion (D4) lands in step 7.
 - `app.json` bundle id is still `com.anonymous.pokebinder`; change before
   any store release (D13).
-- README Demo / "What I learned" TODOs and the LICENSE decision (D16).
+- README Demo / "What I learned" TODOs (D16): the user fills these in after the roadmap
+  is complete. Licence settled 2026-11-25: none (all rights reserved); Expo's template
+  LICENSE removed.
 - No API keys needed: TCGdex and frankfurter.dev are both keyless.
 - (Merge-pocket and Pokédex-gaps items removed: both features were cut in
   step 1, D20.)

@@ -237,14 +237,6 @@ in `docs/idea.md` lists what's next.
 - An SDK upgrade path off 54. It's blocked on the user's Xcode, and Expo Go
   auto-updating past 54 will stop the app loading.
 
-**Doc drift to fix**
-- CLAUDE.md still says Reanimated 3 and pokemontcg.io.
-- PROGRESS.md's "Known upstream data limitation" section describes
-  pokemontcg.io and is superseded by M5. Its M0 section references the removed
-  `src/lib/tcg/`, `devSeed.ts`, and `scripts/`.
-- The `schema.ts` comment says `releaseDate` uses "YYYY/MM/DD", but TCGdex gives
-  "YYYY-MM-DD" (or `''` when missing).
-
 **Housekeeping and security notes**
 - `.gitignore` covers `.env` and `.env.*` (with `.env.example` kept committed).
   Nothing uses secrets today because both APIs are keyless.
