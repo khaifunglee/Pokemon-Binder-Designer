@@ -1,13 +1,16 @@
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import migrations from '../../drizzle/migrations';
 import { CURRENT_SCHEMA_VERSION, MIN_SCHEMA_VERSION } from '../lib/backup/format';
+import { repairMessage } from '../lib/backup/repair';
 import { shouldBackUpBeforeMigrate } from '../lib/backup/startup';
 import { errorSummary } from '../lib/errorSummary';
 import { createBackup, hasUserData, pruneBackups, readAppliedSchemaVersion } from './backupService';
 import { isOnboarded, runStartupSync, runVariantTopUp } from './catalogueSync';
 import { db } from './client';
+import { repairStoredData } from './repairService';
 
 function toError(value: unknown): Error {
   return value instanceof Error ? value : new Error(String(value));
@@ -15,8 +18,8 @@ function toError(value: unknown): Error {
 
 /**
  * Startup gate: a pre-update backup (when migrations are pending and there is
- * user data), schema migrations, then either first-launch onboarding (the
- * catalogue download) or a background refresh. After onboarding the UI never
+ * user data), schema migrations, a one-off repair of pre-cap data, then either
+ * first-launch onboarding (the catalogue download) or a background refresh. After onboarding the UI never
  * waits on the network.
  */
 export function useDbReady(): {
@@ -71,11 +74,23 @@ export function useDbReady(): {
         return;
       }
 
+      // Rows from before the copy cap and name cleaning would fail every backup's
+      // self-check. Repair runs before onboarding and sync; a failure must not block start.
+      let repairNotice: string | null = null;
+      try {
+        repairNotice = repairMessage(repairStoredData(db));
+      } catch (caught) {
+        console.warn('Data repair at startup failed', errorSummary(caught));
+      }
+
       // Pruning only removes extra files; a failure must never block startup.
       pruneBackups().catch((caught: unknown) => {
         console.warn('Backup pruning at startup failed', errorSummary(caught));
       });
-      if (mountedRef.current) setReady(true);
+      if (mountedRef.current) {
+        setReady(true);
+        if (repairNotice) Alert.alert('Data adjusted', repairNotice);
+      }
     } finally {
       runningRef.current = false;
     }
