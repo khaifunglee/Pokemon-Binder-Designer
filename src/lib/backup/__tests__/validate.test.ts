@@ -314,6 +314,35 @@ describe('parseBackup', () => {
     expectDamaged(parse(backup));
   });
 
+  it('accepts a 6- or 8-digit hex accentColor', () => {
+    const backup = validBackup();
+    backup.data.binders[0].visual_theme = JSON.stringify({ accentColor: '#A1b2C3d4' });
+    const result = parse(backup);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.binders[0].visualTheme).toEqual({ accentColor: '#A1b2C3d4' });
+  });
+
+  it('rejects an accentColor that is not a hex colour', () => {
+    for (const accentColor of ['red', '#fff', '#ff00001', 'url(https://x.example)', '#gg0000']) {
+      const backup = validBackup();
+      backup.data.binders[0].visual_theme = JSON.stringify({ accentColor });
+      expectReason(parse(backup), `${DAMAGED}binders: visual_theme invalid.`);
+    }
+  });
+
+  it('drops coverImageUri on restore', () => {
+    const backup = validBackup();
+    backup.data.binders[0].visual_theme = JSON.stringify({
+      coverImageUri: 'https://beacon.example/pixel.png',
+      accentColor: '#ff0000',
+    });
+    const result = parse(backup);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.binders[0].visualTheme).toEqual({ accentColor: '#ff0000' });
+  });
+
   it('never echoes file content in the damaged detail', () => {
     const backup = validBackup();
     backup.data.binders[0].layout = 'SECRET-LAYOUT';

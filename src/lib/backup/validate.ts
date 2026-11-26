@@ -63,6 +63,8 @@ const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
 const MAX_ROWS = 100_000;
 const VARIANT_PATTERN = /^[A-Za-z0-9]{1,40}$/;
+// #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
+const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
 const THEME_KEYS: readonly (keyof VisualTheme)[] = ['coverImageUri', 'accentColor'];
 
@@ -180,6 +182,12 @@ function parseVisualTheme(value: unknown): VisualTheme | null {
     if (!isBoundedString(themeValue, MAX_THEME_VALUE_LENGTH)) {
       damaged('binders: visual_theme invalid');
     }
+    if (key === 'coverImageUri') {
+      // Dropped, not restored: no feature renders it yet, and a shared backup could
+      // point it at a remote tracking URL. Validate it here once something renders it.
+      continue;
+    }
+    if (!ACCENT_COLOR_PATTERN.test(themeValue)) damaged('binders: visual_theme invalid');
     theme[key] = themeValue;
   }
   return theme;
