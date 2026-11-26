@@ -311,6 +311,15 @@ describe('parseBackup', () => {
     expectDamaged(parse(backup));
   });
 
+  it('rejects an unknown slot or collection variant', () => {
+    const slot = validBackup();
+    slot.data.slots[0].variant = 'Fake1';
+    expectReason(parse(slot), `${DAMAGED}slots: variant invalid.`);
+    const owned = validBackup();
+    owned.data.collection[1].variant = 'Fake1';
+    expectReason(parse(owned), `${DAMAGED}collection: variant invalid.`);
+  });
+
   it('rejects an unknown manual variant', () => {
     const backup = validBackup();
     backup.data.manualVariants[0].manual_variants = ['shinyGold'];

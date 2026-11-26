@@ -64,7 +64,6 @@ const MAX_DATE_MS = 8.64e15;
 const MAX_ROWS = 100_000;
 // Page ordinal maths loses precision on huge indexes; far above any real binder.
 const MAX_PAGE_INDEX = 99_999;
-const VARIANT_PATTERN = /^[A-Za-z0-9]{1,40}$/;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
 const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
@@ -158,10 +157,10 @@ function requireTimestamp(value: unknown, field: string): Date {
   return new Date(value);
 }
 
+// Every app path (flags, price keys, manual add) emits only KNOWN_VARIANTS, and
+// restore merges these into cards.variants, so a crafted file must not add others.
 function requireVariant(value: unknown, table: string): string {
-  if (typeof value !== 'string' || !VARIANT_PATTERN.test(value)) {
-    damaged(`${table}: variant invalid`);
-  }
+  if (!includes(KNOWN_VARIANTS, value)) damaged(`${table}: variant invalid`);
   return value;
 }
 
