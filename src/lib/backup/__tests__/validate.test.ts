@@ -4,6 +4,7 @@ import {
   MAX_BACKUP_BYTES,
   type BackupFile,
 } from '../format';
+import { buildBackup } from '../build';
 import { parseBackup } from '../validate';
 
 const NOT_OURS = "This file isn't a PokéBinder backup.";
@@ -114,6 +115,28 @@ describe('parseBackup', () => {
     expect(result.restore.settings).toEqual([{ key: 'displayCurrency', value: 'EUR' }]);
     expect(result.restore.sets).toEqual(validBackup().sets);
     expect(result.backup.reason).toBe('manual');
+  });
+
+  it('buildBackup output round-trips through parseBackup', () => {
+    const { data } = validBackup();
+    const backup = buildBackup(
+      {
+        binders: data.binders,
+        pages: data.pages,
+        slots: data.slots,
+        collection: data.collection,
+        manualVariants: data.manualVariants,
+        settings: [{ key: 'displayCurrency', value: 'EUR' }],
+        cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
+      },
+      {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        reason: 'manual',
+        now: new Date('2026-11-25T10:00:00.000Z'),
+        appVersion: '1.0.0',
+      },
+    );
+    expect(parse(backup).ok).toBe(true);
   });
 
   it('rejects non-JSON', () => {
