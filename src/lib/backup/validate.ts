@@ -53,7 +53,7 @@ const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
 
 const MAX_ID_LENGTH = 200;
 const MAX_NAME_LENGTH = 200;
-// Looser than other names: duplicateBinder appends " (copy)" each time, with no cap.
+// Looser than the 200 the app now writes: older duplicateBinder appended " (copy)" with no cap.
 const MAX_BINDER_NAME_LENGTH = 1000;
 const MAX_SETTING_LENGTH = 200;
 const MAX_CONDITION_LENGTH = 40;
