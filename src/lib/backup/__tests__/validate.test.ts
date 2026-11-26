@@ -272,6 +272,30 @@ describe('parseBackup', () => {
     expectDamaged(parse(backup));
   });
 
+  it('rejects a page whose binder is missing', () => {
+    const backup = validBackup();
+    backup.data.pages[1].binder_id = 'nope';
+    expectReason(parse(backup), `${DAMAGED}pages: binder_id not found.`);
+  });
+
+  it('rejects a duplicate binder id', () => {
+    const backup = validBackup();
+    backup.data.binders.push({ ...backup.data.binders[0] });
+    expectReason(parse(backup), `${DAMAGED}binders: duplicate id.`);
+  });
+
+  it('rejects a duplicate collection card and variant', () => {
+    const backup = validBackup();
+    backup.data.collection.push({ ...backup.data.collection[0], quantity_owned: 5 });
+    expectReason(parse(backup), `${DAMAGED}collection: duplicate card_id and variant.`);
+  });
+
+  it('rejects a negative slot index', () => {
+    const backup = validBackup();
+    backup.data.slots[1].slot_index = -1;
+    expectReason(parse(backup), `${DAMAGED}slots: slot_index out of range.`);
+  });
+
   it('rejects an empty pocket with a variant', () => {
     const backup = validBackup();
     backup.data.slots[1].variant = 'normal';
