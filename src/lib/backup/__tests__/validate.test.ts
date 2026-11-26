@@ -149,7 +149,7 @@ describe('parseBackup', () => {
   });
 
   it('round-trips the largest values the app can store', () => {
-    // Shaped like raw `SELECT *` rows: a typo'd CSV quantity and a name after many "(copy)" suffixes.
+    // Shaped like raw `SELECT *` rows: a full 999-copy stack and a name after many "(copy)" suffixes.
     const { data } = validBackup();
     const longName = 'Main binder' + ' (copy)'.repeat(85);
     expect(longName.length).toBeGreaterThan(600);
@@ -157,8 +157,8 @@ describe('parseBackup', () => {
       {
         binders: [{ ...data.binders[0], name: longName }],
         pages: data.pages,
-        slots: [{ ...data.slots[0], quantity: 1e15 }, data.slots[1]],
-        collection: [{ ...data.collection[0], quantity_owned: 1e15 }, data.collection[1]],
+        slots: [{ ...data.slots[0], quantity: 999 }, data.slots[1]],
+        collection: [{ ...data.collection[0], quantity_owned: 999 }, data.collection[1]],
         manualVariants: data.manualVariants,
         settings: [{ key: 'displayCurrency', value: 'EUR' }],
         cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
@@ -174,8 +174,8 @@ describe('parseBackup', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.restore.binders[0].name).toBe(longName);
-    expect(result.restore.slots[0].quantity).toBe(1e15);
-    expect(result.restore.collection[0].quantityOwned).toBe(1e15);
+    expect(result.restore.slots[0].quantity).toBe(999);
+    expect(result.restore.collection[0].quantityOwned).toBe(999);
   });
 
   it('rejects a binder name over 1000 characters', () => {
@@ -251,6 +251,33 @@ describe('parseBackup', () => {
     const backup = validBackup();
     backup.data.collection[0].quantity_owned = 0;
     expectDamaged(parse(backup));
+  });
+
+  it('accepts quantity and quantity_owned of exactly 999', () => {
+    const backup = validBackup();
+    backup.data.slots[0].quantity = 999;
+    backup.data.collection[0].quantity_owned = 999;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0].quantity).toBe(999);
+    expect(result.restore.collection[0].quantityOwned).toBe(999);
+  });
+
+  it('rejects a slot quantity of 1000', () => {
+    const backup = validBackup();
+    backup.data.slots[0].quantity = 1000;
+    expectReason(parse(backup), `${DAMAGED}slots: quantity out of range.`);
+  });
+
+  it('rejects a collection quantity_owned of 1000', () => {
+    const backup = validBackup();
+    backup.data.collection[0].quantity_owned = 1000;
+    expectReason(parse(backup), `${DAMAGED}collection: quantity_owned out of range.`);
+  });
+
+  it('rejects the largest safe integer quantity (would crash unstacking)', () => {
+    const backup = validBackup();
+    backup.data.slots[0].quantity = Number.MAX_SAFE_INTEGER;
+    expectReason(parse(backup), `${DAMAGED}slots: quantity out of range.`);
   });
 
   it('rejects a slot index beyond the layout', () => {
@@ -1011,13 +1038,13 @@ describe('parseBackup: type confusion', () => {
     expectReason(parse(backup), `${DAMAGED}${detail}.`);
   });
 
-  it('accepts the largest safe integer quantity and timestamps at the Date range edges', () => {
+  it('accepts the 999 quantity cap and timestamps at the Date range edges', () => {
     const backup = validBackup();
-    backup.data.slots[0].quantity = Number.MAX_SAFE_INTEGER;
+    backup.data.slots[0].quantity = 999;
     backup.data.binders[0].created_at = 0;
     backup.data.binders[0].updated_at = 8.64e15;
     const result = ok(parse(backup));
-    expect(result.restore.slots[0].quantity).toBe(Number.MAX_SAFE_INTEGER);
+    expect(result.restore.slots[0].quantity).toBe(999);
     expect(result.restore.binders[0].createdAt.getTime()).toBe(0);
     expect(result.restore.binders[0].updatedAt.getTime()).toBe(8.64e15);
   });

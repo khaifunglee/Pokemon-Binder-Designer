@@ -122,6 +122,19 @@ describe('planPlacements', () => {
     ]);
   });
 
+  it('never merges a pocket past 999 copies', () => {
+    const big = [
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'holofoil', quantity: 5 },
+    ];
+    expect(planPlacements(big, false)).toEqual([
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'holofoil', quantity: 5 },
+    ]);
+    expect(planPlacements(big, true)).toEqual([{ cardId: 'a', variant: 'normal', quantity: 999 }]);
+  });
+
   it('merges per card with stacking on', () => {
     expect(planPlacements(rows, true)).toEqual([
       { cardId: 'a', variant: 'normal', quantity: 6 },

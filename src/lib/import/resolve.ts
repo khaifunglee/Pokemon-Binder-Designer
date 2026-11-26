@@ -1,3 +1,4 @@
+import { MAX_COPIES } from '../binder/limits';
 import type { ImportRow } from './types';
 
 /**
@@ -110,7 +111,8 @@ export function planPlacements(
     const key = variantStacking ? m.cardId : `${m.cardId}::${m.variant}`;
     const existing = byKey.get(key);
     if (existing) {
-      existing.quantity += m.quantity;
+      // Clamped: the collection row is capped at MAX_COPIES too.
+      existing.quantity = Math.min(existing.quantity + m.quantity, MAX_COPIES);
     } else {
       byKey.set(key, { ...m });
     }

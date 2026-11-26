@@ -118,4 +118,19 @@ describe('parseImportCsv — generic fallback and row validation', () => {
       { line: 3, reason: 'no card name or number' },
     ]);
   });
+
+  it('accepts a quantity of 999', () => {
+    const parsed = parseImportCsv('Name,Qty\nMew,999\n');
+    expect(parsed.rows[0].quantity).toBe(999);
+    expect(parsed.skipped).toEqual([]);
+  });
+
+  it('skips a quantity over 999 instead of storing it', () => {
+    const parsed = parseImportCsv('Name,Qty\nMew,1000\nMewtwo,9007199254740991\n');
+    expect(parsed.rows).toEqual([]);
+    expect(parsed.skipped).toEqual([
+      { line: 2, reason: 'quantity over 999 ("1000")' },
+      { line: 3, reason: 'quantity over 999 ("9007199254740991")' },
+    ]);
+  });
 });

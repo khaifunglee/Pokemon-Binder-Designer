@@ -34,6 +34,7 @@ import { consolidateDuplicates, unstackDuplicates } from '../../db/stackingServi
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
+import { MAX_COPIES } from '../../lib/binder/limits';
 import type { RootStackParamList } from '../../navigation/types';
 import { DragOverlay } from './DragOverlay';
 import { CARD_ASPECT, PageGrid } from './PageGrid';
@@ -298,11 +299,13 @@ export function BinderScreen({ route, navigation }: Props) {
   const finishSwap = useCallback(
     (source: PocketVM, target: PocketVM) => {
       if (target.slot.id === source.slot.id) return;
-      // Dropping onto the same card while stacking combines the pockets.
+      // Dropping onto the same card while stacking combines the pockets,
+      // unless the combined stack would pass MAX_COPIES; then they just swap.
       const stacks =
         stackingRef.current &&
         source.slot.cardId !== null &&
-        source.slot.cardId === target.slot.cardId;
+        source.slot.cardId === target.slot.cardId &&
+        target.slot.quantity + source.slot.quantity <= MAX_COPIES;
       const action = stacks
         ? setSlotQuantity(
             db,

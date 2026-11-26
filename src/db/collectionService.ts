@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 
+import { MAX_COPIES } from '../lib/binder/limits';
 import type { Db } from './client';
 import { collection } from './schema';
 
@@ -40,7 +41,7 @@ export async function adjustOwnedQuantity(
     .from(collection)
     .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
 
-  const next = (existing?.quantity ?? 0) + delta;
+  const next = Math.min((existing?.quantity ?? 0) + delta, MAX_COPIES);
   if (next <= 0) {
     await db
       .delete(collection)
@@ -57,7 +58,7 @@ export async function adjustOwnedQuantity(
   }
 }
 
-/** Bulk add (CSV import): adds quantities on conflict, never decreases. */
+/** Bulk add (CSV import): adds quantities on conflict (capped at MAX_COPIES), never decreases. */
 export async function addOwned(
   db: Db,
   entries: { cardId: string; variant: string; quantity: number }[],
@@ -66,11 +67,16 @@ export async function addOwned(
     for (const e of entries) {
       await tx
         .insert(collection)
-        .values({ cardId: e.cardId, variant: e.variant, quantityOwned: e.quantity })
+        .values({
+          cardId: e.cardId,
+          variant: e.variant,
+          quantityOwned: Math.min(e.quantity, MAX_COPIES),
+        })
         .onConflictDoUpdate({
           target: [collection.cardId, collection.variant],
           set: {
-            quantityOwned: sql`${collection.quantityOwned} + ${e.quantity}`,
+            // SQLite's two-argument min() is a scalar; both values are bound parameters.
+            quantityOwned: sql`min(${collection.quantityOwned} + ${e.quantity}, ${MAX_COPIES})`,
           },
         });
     }

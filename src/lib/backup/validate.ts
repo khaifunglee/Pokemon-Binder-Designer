@@ -10,6 +10,7 @@ import {
   type VisualTheme,
 } from '../../db/schema';
 import { layoutSpec } from '../binder/layout';
+import { MAX_COPIES } from '../binder/limits';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
 import {
   BACKUP_FORMAT,
@@ -143,11 +144,11 @@ function requireColumns(value: unknown, table: string, columns: readonly string[
   return value;
 }
 
-// No upper cap: imports store whatever quantity a CSV holds, and a backup the
-// app wrote must always restore. isInteger already bounds it to a safe integer.
+// Capped at MAX_COPIES: every app write path is, and an uncapped slot quantity
+// would make unstacking create one pocket per copy.
 function requireQuantity(value: unknown, table: string, field: string): number {
   if (!isInteger(value)) damaged(`${table}: ${field} not an integer`);
-  if (value < 1) damaged(`${table}: ${field} out of range`);
+  if (value < 1 || value > MAX_COPIES) damaged(`${table}: ${field} out of range`);
   return value;
 }
 
