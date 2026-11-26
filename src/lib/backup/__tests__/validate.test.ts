@@ -296,6 +296,15 @@ describe('parseBackup', () => {
     expectReason(parse(backup), `${DAMAGED}slots: slot_index out of range.`);
   });
 
+  it('caps page_index below 100,000', () => {
+    const highest = validBackup();
+    highest.data.pages[1].page_index = 99_999;
+    expect(parse(highest).ok).toBe(true);
+    const tooHigh = validBackup();
+    tooHigh.data.pages[1].page_index = 100_000;
+    expectReason(parse(tooHigh), `${DAMAGED}pages: page_index invalid.`);
+  });
+
   it('rejects an empty pocket with a variant', () => {
     const backup = validBackup();
     backup.data.slots[1].variant = 'normal';

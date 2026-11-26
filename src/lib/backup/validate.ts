@@ -62,6 +62,8 @@ const MAX_THEME_VALUE_LENGTH = 2000;
 const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
 const MAX_ROWS = 100_000;
+// Page ordinal maths loses precision on huge indexes; far above any real binder.
+const MAX_PAGE_INDEX = 99_999;
 const VARIANT_PATTERN = /^[A-Za-z0-9]{1,40}$/;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
 const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
@@ -220,7 +222,9 @@ function parsePage(value: unknown): typeof pages.$inferInsert {
   const row = requireColumns(value, 'pages', PAGE_COLUMNS);
   if (!isId(row.id)) damaged('pages: id invalid');
   if (!isId(row.binder_id)) damaged('pages: binder_id invalid');
-  if (!isInteger(row.page_index) || row.page_index < 0) damaged('pages: page_index invalid');
+  if (!isInteger(row.page_index) || row.page_index < 0 || row.page_index > MAX_PAGE_INDEX) {
+    damaged('pages: page_index invalid');
+  }
   return { id: row.id, binderId: row.binder_id, pageIndex: row.page_index };
 }
 
