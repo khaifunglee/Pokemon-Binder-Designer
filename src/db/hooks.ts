@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import migrations from '../../drizzle/migrations';
 import { CURRENT_SCHEMA_VERSION, MIN_SCHEMA_VERSION } from '../lib/backup/format';
+import { shouldBackUpBeforeMigrate } from '../lib/backup/startup';
 import { createBackup, hasUserData, pruneBackups, readAppliedSchemaVersion } from './backupService';
 import { isOnboarded, runStartupSync, runVariantTopUp } from './catalogueSync';
 import { db } from './client';
@@ -47,13 +48,14 @@ export function useDbReady(): {
         // "Continue without backup" must still reach migrate.
         if (!skipBackup) {
           const applied = readAppliedSchemaVersion();
-          // Fresh installs (null) and versions too old to back up go straight to migrate.
-          const needsBackup =
-            applied !== null &&
-            applied < CURRENT_SCHEMA_VERSION &&
-            applied >= MIN_SCHEMA_VERSION &&
-            hasUserData();
-          if (needsBackup) await createBackup('pre-update');
+          // hasUserData reads tables a fresh or too-old schema may not have, so it only runs
+          // for a version a backup supports.
+          const hasData = applied !== null && applied >= MIN_SCHEMA_VERSION && hasUserData();
+          if (
+            shouldBackUpBeforeMigrate(applied, CURRENT_SCHEMA_VERSION, MIN_SCHEMA_VERSION, hasData)
+          ) {
+            await createBackup('pre-update');
+          }
         }
       } catch (caught) {
         // Stop before migrating: the old schema is still intact, so the user can retry or opt out.
