@@ -31,6 +31,7 @@ import {
   removeManualVariant,
   VariantInUseError,
 } from '../../db/variantService';
+import { planOwnedAdjust } from '../../lib/ownedQuantity';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
 import { addableVariants } from '../../lib/tcgdex/variants';
 import { useSetBusy } from '../../state/syncStore';
@@ -229,14 +230,24 @@ export function ChecklistScreen({ route, navigation }: Props) {
     [dbOwnedByKey, enqueueWrite],
   );
 
+  // A ref, so onAdjust stays stable (rows are memoized) while still seeing the
+  // count on screen for the limit check.
+  const quantityForRef = useRef(quantityFor);
+  useLayoutEffect(() => {
+    quantityForRef.current = quantityFor;
+  }, [quantityFor]);
+
   const onAdjust = useCallback(
     (cardId: string, variant: string, delta: number) => {
       const key = `${cardId}::${variant}`;
+      if (planOwnedAdjust(quantityForRef.current(key) ?? 0, delta).atLimit) {
+        Alert.alert('Limit reached', 'Owned copies are capped at 999 per card and variant.');
+        return;
+      }
       setOverrides((prev) => {
         const current =
           (prev.get(key) !== undefined ? prev.get(key) : dbOwnedByKey.get(key)) ?? 0;
-        const next = current + delta;
-        return new Map(prev).set(key, next <= 0 ? null : next);
+        return new Map(prev).set(key, planOwnedAdjust(current, delta).next);
       });
       enqueueWrite(key, () => adjustOwnedQuantity(db, cardId, variant, delta));
     },
