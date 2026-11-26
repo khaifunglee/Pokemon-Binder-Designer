@@ -66,7 +66,7 @@ const VARIANT_PATTERN = /^[A-Za-z0-9]{1,40}$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
 const THEME_KEYS: readonly (keyof VisualTheme)[] = ['coverImageUri', 'accentColor'];
 
-const BINDER_COLUMNS = [
+export const BINDER_COLUMNS = [
   'id',
   'name',
   'layout',
@@ -76,8 +76,8 @@ const BINDER_COLUMNS = [
   'created_at',
   'updated_at',
 ] as const;
-const PAGE_COLUMNS = ['id', 'binder_id', 'page_index'] as const;
-const SLOT_COLUMNS = [
+export const PAGE_COLUMNS = ['id', 'binder_id', 'page_index'] as const;
+export const SLOT_COLUMNS = [
   'id',
   'page_id',
   'slot_index',
@@ -86,7 +86,7 @@ const SLOT_COLUMNS = [
   'quantity',
   'condition',
 ] as const;
-const COLLECTION_COLUMNS = ['card_id', 'variant', 'quantity_owned'] as const;
+export const COLLECTION_COLUMNS = ['card_id', 'variant', 'quantity_owned'] as const;
 
 /** Carries a content-free detail ("table: field rule") up to parseBackup. */
 class DamagedError extends Error {}

@@ -1,3 +1,6 @@
+import { getTableColumns, type Table } from 'drizzle-orm';
+
+import { binders, collection, pages, slots } from '../../../db/schema';
 import {
   BACKUP_FORMAT,
   CURRENT_SCHEMA_VERSION,
@@ -5,7 +8,13 @@ import {
   type BackupFile,
 } from '../format';
 import { buildBackup } from '../build';
-import { parseBackup } from '../validate';
+import {
+  BINDER_COLUMNS,
+  COLLECTION_COLUMNS,
+  PAGE_COLUMNS,
+  SLOT_COLUMNS,
+  parseBackup,
+} from '../validate';
 
 const NOT_OURS = "This file isn't a PokéBinder backup.";
 const NEWER = 'This backup is from a newer version of the app. Update the app, then restore.';
@@ -296,5 +305,24 @@ describe('parseBackup', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.restore.settings).toEqual([{ key: 'displayCurrency', value: 'USD' }]);
+  });
+});
+
+// A schema change without a matching validator change would make every new
+// backup fail with "unknown column", so the two lists must stay in step.
+function sqlColumnNames(table: Table): string[] {
+  return Object.values(getTableColumns(table))
+    .map((column) => column.name)
+    .sort();
+}
+
+describe('validator column lists', () => {
+  it.each([
+    ['binders', binders, BINDER_COLUMNS],
+    ['pages', pages, PAGE_COLUMNS],
+    ['slots', slots, SLOT_COLUMNS],
+    ['collection', collection, COLLECTION_COLUMNS],
+  ] as const)('%s matches src/db/schema.ts', (_name, table, columns) => {
+    expect([...columns].sort()).toEqual(sqlColumnNames(table));
   });
 });
