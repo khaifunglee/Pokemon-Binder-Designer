@@ -1,7 +1,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -47,6 +47,9 @@ function errorMessage(error: unknown): string {
 export function BackupsScreen({ navigation }: Props) {
   const [items, setItems] = useState<BackupListItem[]>([]);
   const [busy, setBusy] = useState(false);
+  // State updates are async, so a second tap on an Alert button could slip in before
+  // `busy` re-renders; the ref is set synchronously and blocks overlapping actions.
+  const busyRef = useRef(false);
 
   const reload = useCallback(async () => {
     try {
@@ -65,12 +68,15 @@ export function BackupsScreen({ navigation }: Props) {
 
   /** Runs one action with the busy flag set; failures are shown, never thrown. */
   const run = async (title: string, action: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await action();
     } catch (e) {
       Alert.alert(title, errorMessage(e));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
