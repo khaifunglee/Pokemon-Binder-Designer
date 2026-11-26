@@ -22,6 +22,7 @@ import type { BackupReason } from '../../lib/backup/format';
 import { missingCardsMessage } from '../../lib/backup/missing';
 import { parseBackup } from '../../lib/backup/validate';
 import { errorSummary } from '../../lib/errorSummary';
+import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Backups'>;
@@ -43,8 +44,14 @@ function formatDate(date: Date): string {
   return `${day}, ${time}`;
 }
 
+/**
+ * Only messages we wrote are shown: any other error's message can hold SQL,
+ * bound values (user data) or file paths, so it is logged by class name only.
+ */
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong';
+  if (isUserFacingError(error)) return error.message;
+  console.warn('Backups action failed', errorSummary(error));
+  return 'Something went wrong. Nothing was changed.';
 }
 
 export function BackupsScreen({ navigation }: Props) {

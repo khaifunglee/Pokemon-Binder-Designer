@@ -17,6 +17,7 @@ import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing'
 import { parseBackup, type RestoreData } from '../lib/backup/validate';
 import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
+import { UserFacingError } from '../lib/userFacingError';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
 import { appSettings, binders, cards, collection, pages, sets, slots } from './schema';
@@ -133,7 +134,7 @@ export async function createBackup(reason: BackupReason): Promise<string> {
   // A backup that can't be restored is worse than none: it looks like a safety
   // net. Self-check with the same validator restore uses, and write nothing on failure.
   const check = parseBackup(text);
-  if (!check.ok) throw new Error("Couldn't create a backup that can be restored: " + check.reason);
+  if (!check.ok) throw new UserFacingError("Couldn't create a backup that can be restored: " + check.reason);
   const fileName = backupFileName(now, reason);
   await FileSystem.makeDirectoryAsync(BACKUP_DIR, { intermediates: true });
   await FileSystem.writeAsStringAsync(BACKUP_DIR + fileName, text);
@@ -214,8 +215,8 @@ export async function pruneBackups(protectedName?: string): Promise<void> {
 /** Checks the size on disk first, so a huge picked file is never read into memory. */
 export async function readBackupText(uri: string): Promise<string> {
   const info = await FileSystem.getInfoAsync(uri);
-  if (!info.exists) throw new Error('Backup file not found');
-  if (info.size > MAX_BACKUP_BYTES) throw new Error(TOO_LARGE);
+  if (!info.exists) throw new UserFacingError('Backup file not found.');
+  if (info.size > MAX_BACKUP_BYTES) throw new UserFacingError(TOO_LARGE);
   return FileSystem.readAsStringAsync(uri);
 }
 

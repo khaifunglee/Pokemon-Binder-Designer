@@ -63,6 +63,7 @@ export function useDbReady(): {
         }
       } catch (caught) {
         // Stop before migrating: the old schema is still intact, so the user can retry or opt out.
+        console.warn('Pre-update backup failed', errorSummary(caught));
         if (mountedRef.current) setBackupError(toError(caught));
         return;
       }
@@ -70,6 +71,8 @@ export function useDbReady(): {
       try {
         await migrate(db, migrations);
       } catch (caught) {
+        // The message can hold SQL; the screen shows fixed text and the log the class only.
+        console.warn('Database migration failed', errorSummary(caught));
         if (mountedRef.current) setError(toError(caught));
         return;
       }

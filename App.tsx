@@ -17,6 +17,7 @@ import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
 import { StatsScreen } from './src/features/binders/StatsScreen';
+import { isUserFacingError } from './src/lib/userFacingError';
 import type { RootStackParamList } from './src/navigation/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -36,7 +37,9 @@ export default function App() {
     return (
       <View style={[styles.gate, styles.padded]}>
         <Text style={styles.headline}>Couldn&apos;t save a backup before updating your data.</Text>
-        <Text style={styles.detail}>{backupError.message}</Text>
+        <Text style={styles.detail}>
+          {isUserFacingError(backupError) ? backupError.message : 'Please try again.'}
+        </Text>
         <Pressable style={styles.button} onPress={retryBackup}>
           <Text style={styles.buttonText}>Retry</Text>
         </Pressable>
@@ -49,7 +52,7 @@ export default function App() {
   if (error) {
     return (
       <View style={styles.gate}>
-        <Text>Database migration failed: {error.message}</Text>
+        <Text>Database update failed. Please restart the app.</Text>
       </View>
     );
   }
