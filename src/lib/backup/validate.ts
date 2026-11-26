@@ -57,6 +57,8 @@ const MAX_CONDITION_LENGTH = 40;
 const MAX_APP_VERSION_LENGTH = 40;
 const MAX_THEME_VALUE_LENGTH = 2000;
 const MAX_QUANTITY = 9999;
+// Largest millisecond value a JS Date can hold (ECMAScript time range).
+const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
 const MAX_ROWS = 100_000;
 const VARIANT_PATTERN = /^[A-Za-z0-9]{1,40}$/;
@@ -144,7 +146,8 @@ function requireQuantity(value: unknown, table: string, field: string): number {
 }
 
 function requireTimestamp(value: unknown, field: string): Date {
-  if (!isInteger(value) || value < 0) damaged(`binders: ${field} invalid`);
+  // Above MAX_DATE_MS `new Date` is Invalid Date, which SQLite would store as NULL.
+  if (!isInteger(value) || value < 0 || value > MAX_DATE_MS) damaged(`binders: ${field} invalid`);
   return new Date(value);
 }
 

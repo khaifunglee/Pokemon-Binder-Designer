@@ -157,6 +157,16 @@ describe('parseBackup', () => {
     expectDamaged(parseBackup(text));
   });
 
+  it('rejects a timestamp beyond the Date range', () => {
+    const tooLate = 8.64e15 + 1;
+    const created = validBackup();
+    created.data.binders[0].created_at = tooLate;
+    expectReason(parse(created), `${DAMAGED}binders: created_at invalid.`);
+    const updated = validBackup();
+    updated.data.binders[0].updated_at = 9_000_000_000_000_000;
+    expectReason(parse(updated), `${DAMAGED}binders: updated_at invalid.`);
+  });
+
   it('rejects a bad layout', () => {
     const backup = validBackup();
     backup.data.binders[0].layout = '5x5';
