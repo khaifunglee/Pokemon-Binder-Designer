@@ -398,3 +398,983 @@ describe('validator column lists', () => {
     expect([...columns].sort()).toEqual(sqlColumnNames(table));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Untrusted-input hardening. A backup file can arrive from anyone, so these
+// pin the exact outcome for hostile or malformed content.
+// ---------------------------------------------------------------------------
+
+type Loose = Record<string, unknown>;
+
+/** Sets an own, enumerable key, so even "__proto__" is serialised as JSON data. */
+function setOwn(target: object, key: string, value: unknown) {
+  Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
+function loose(value: object): Loose {
+  return value as Loose;
+}
+
+function ok(result: ReturnType<typeof parseBackup>) {
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(`expected ok, got: ${result.reason}`);
+  return result;
+}
+
+function expectPrototypeClean() {
+  const probe: Loose = {};
+  expect(probe.polluted).toBeUndefined();
+  expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'polluted')).toBe(false);
+  expect(Object.prototype.hasOwnProperty.call(Array.prototype, 'polluted')).toBe(false);
+}
+
+const POISON = { polluted: 'yes' };
+
+describe('parseBackup: prototype pollution', () => {
+  afterEach(expectPrototypeClean);
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'ignores a top-level %s key without polluting',
+    (key) => {
+      const backup = validBackup();
+      setOwn(backup, key, key === 'constructor' ? { prototype: POISON } : POISON);
+      const result = ok(parse(backup));
+      expect(loose(result.backup).polluted).toBeUndefined();
+      expect(Object.keys(result.backup).sort()).toEqual(
+        ['appVersion', 'createdAt', 'data', 'format', 'reason', 'schemaVersion', 'sets', 'summary'],
+      );
+    },
+  );
+
+  it('does not read format from a top-level __proto__ key', () => {
+    const backup = loose(validBackup());
+    delete backup.format;
+    setOwn(backup, '__proto__', { format: BACKUP_FORMAT });
+    expectReason(parse(backup), NOT_OURS);
+  });
+
+  it('does not read schemaVersion from a top-level __proto__ key', () => {
+    const backup = loose(validBackup());
+    delete backup.schemaVersion;
+    setOwn(backup, '__proto__', { schemaVersion: CURRENT_SCHEMA_VERSION });
+    expectReason(parse(backup), NOT_OURS);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('ignores a %s key inside data', (key) => {
+    const backup = validBackup();
+    setOwn(backup.data, key, key === 'constructor' ? { prototype: POISON } : POISON);
+    const result = ok(parse(backup));
+    expect(Object.keys(result.backup.data).sort()).toEqual(
+      ['binders', 'collection', 'manualVariants', 'pages', 'settings', 'slots'],
+    );
+  });
+
+  it('does not read a table from a __proto__ key inside data', () => {
+    const backup = validBackup();
+    const tables = loose(backup.data);
+    const binderRows = tables.binders;
+    delete tables.binders;
+    setOwn(backup.data, '__proto__', { binders: binderRows });
+    expectReason(parse(backup), `${DAMAGED}binders: not a list.`);
+  });
+
+  const rowCases: [string, (backup: BackupFile) => object][] = [
+    ['binders', (backup) => backup.data.binders[0]],
+    ['pages', (backup) => backup.data.pages[0]],
+    ['slots', (backup) => backup.data.slots[0]],
+    ['collection', (backup) => backup.data.collection[0]],
+    ['manualVariants', (backup) => backup.data.manualVariants[0]],
+    ['sets', (backup) => backup.sets[0]],
+  ];
+
+  describe.each(rowCases)('a %s row', (table, rowOf) => {
+    it.each(['__proto__', 'constructor', 'prototype'])('rejects a %s column', (key) => {
+      const backup = validBackup();
+      setOwn(rowOf(backup), key, POISON);
+      expectReason(parse(backup), `${DAMAGED}${table}: unknown column.`);
+    });
+  });
+
+  it('does not accept a required column supplied through __proto__', () => {
+    const backup = validBackup();
+    const row = loose(backup.data.binders[0]);
+    delete row.layout;
+    setOwn(row, '__proto__', { layout: '3x3' });
+    expectReason(parse(backup), `${DAMAGED}binders: layout missing.`);
+  });
+
+  it('does not read a setting from a __proto__ key in settings', () => {
+    const backup = validBackup();
+    backup.data.settings = {};
+    setOwn(backup.data.settings, '__proto__', { displayCurrency: 'EUR' });
+    expect(ok(parse(backup)).restore.settings).toEqual([]);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])('ignores a %s key in settings', (key) => {
+    const backup = validBackup();
+    setOwn(backup.data.settings, key, 'x');
+    expect(ok(parse(backup)).restore.settings).toEqual([{ key: 'displayCurrency', value: 'EUR' }]);
+  });
+
+  it('rejects a setting value that is an object, even a poisoned one', () => {
+    const backup = validBackup();
+    loose(backup.data.settings).displayCurrency = POISON;
+    expectReason(parse(backup), `${DAMAGED}settings: displayCurrency invalid.`);
+  });
+
+  it('does not read summary counts from a __proto__ key', () => {
+    const backup = validBackup();
+    backup.summary = {} as BackupFile['summary'];
+    setOwn(backup.summary, '__proto__', { binders: 1, cards: 2 });
+    expectReason(parse(backup), `${DAMAGED}file: summary invalid.`);
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'drops a %s key in summary from the parsed result',
+    (key) => {
+      const backup = validBackup();
+      setOwn(backup.summary, key, POISON);
+      expect(ok(parse(backup)).backup.summary).toStrictEqual({ binders: 1, cards: 2 });
+    },
+  );
+
+  it.each([
+    '{"__proto__":{"polluted":"yes"}}',
+    '{"constructor":{"prototype":{"polluted":"yes"}}}',
+    '{"prototype":{"polluted":"yes"}}',
+    '{"accentColor":"#ff0000","__proto__":{"accentColor":"#00ff00"}}',
+  ])('rejects visual_theme %s as an unknown key', (theme) => {
+    const backup = validBackup();
+    backup.data.binders[0].visual_theme = theme;
+    expectReason(parse(backup), `${DAMAGED}binders: visual_theme unknown key.`);
+  });
+
+  it('pollutes nothing when every container carries __proto__ at once', () => {
+    const backup = validBackup();
+    setOwn(backup, '__proto__', POISON);
+    setOwn(backup.data, '__proto__', POISON);
+    setOwn(backup.data.settings, '__proto__', POISON);
+    setOwn(backup.summary, '__proto__', POISON);
+    // Parsed for its side effects only; afterEach checks the prototypes.
+    expect(parse(backup).ok).toBe(true);
+  });
+});
+
+describe('parseBackup: duplicate JSON keys', () => {
+  // JSON.parse keeps the last value for a repeated key. The validator sees only
+  // that value, and restore writes the same parsed object, so there is no gap
+  // between what is checked and what is stored.
+  it('uses the last format value (accepts when the last one is ours)', () => {
+    const text = JSON.stringify(validBackup()).replace(
+      '"format":"pokebinder-backup"',
+      '"format":"something-else","format":"pokebinder-backup"',
+    );
+    expect(parseBackup(text).ok).toBe(true);
+  });
+
+  it('uses the last format value (rejects when the last one is not ours)', () => {
+    const text = JSON.stringify(validBackup()).replace(
+      '"format":"pokebinder-backup"',
+      '"format":"pokebinder-backup","format":"something-else"',
+    );
+    expectReason(parseBackup(text), NOT_OURS);
+  });
+
+  it('validates the last value of a repeated column', () => {
+    const text = JSON.stringify(validBackup()).replace(
+      '"layout":"3x3"',
+      '"layout":"3x3","layout":"5x5"',
+    );
+    expectReason(parseBackup(text), `${DAMAGED}binders: layout invalid.`);
+  });
+
+  it('restores the same last value it validated', () => {
+    const text = JSON.stringify(validBackup()).replace(
+      '"layout":"3x3"',
+      '"layout":"5x5","layout":"2x2"',
+    );
+    // 2x2 holds 4 pockets, so slot_index 8 proves the 2x2 layout was the one checked.
+    expectReason(parseBackup(text), `${DAMAGED}slots: slot_index out of range.`);
+  });
+
+  it('does not count a repeated column as an unknown one', () => {
+    const text = JSON.stringify(validBackup()).replace(
+      '"page_index":0',
+      '"page_index":5,"page_index":0',
+    );
+    const result = ok(parseBackup(text));
+    expect(result.restore.pages[0].pageIndex).toBe(0);
+  });
+});
+
+/** Gives every string field a value derived from `text`, keeping references intact. */
+function withEveryString(text: string): BackupFile {
+  const backup = validBackup();
+  const binderId = `${text}b`;
+  const pageIds = [`${text}p1`, `${text}p2`];
+  const cardIds = [`${text}c1`, `${text}c2`];
+  backup.appVersion = text;
+  backup.data.binders[0].id = binderId;
+  backup.data.binders[0].name = text;
+  backup.data.pages.forEach((page, index) => {
+    page.id = pageIds[index];
+    page.binder_id = binderId;
+  });
+  backup.data.slots.forEach((slot, index) => {
+    slot.id = `${text}s${index}`;
+    slot.page_id = pageIds[0];
+  });
+  backup.data.slots[0].card_id = cardIds[0];
+  backup.data.slots[0].condition = text;
+  backup.data.collection[0].card_id = cardIds[0];
+  backup.data.collection[1].card_id = cardIds[1];
+  backup.data.manualVariants[0].card_id = cardIds[1];
+  backup.data.settings = { displayCurrency: text };
+  backup.sets = [{ id: `${text}set`, name: text, cardIds }];
+  return backup;
+}
+
+function expectEveryStringKept(text: string) {
+  const result = ok(parse(withEveryString(text)));
+  const { restore } = result;
+  expect(result.backup.appVersion).toBe(text);
+  expect(restore.binders[0].id).toBe(`${text}b`);
+  expect(restore.binders[0].name).toBe(text);
+  expect(restore.pages.map((page) => [page.id, page.binderId])).toEqual([
+    [`${text}p1`, `${text}b`],
+    [`${text}p2`, `${text}b`],
+  ]);
+  expect(restore.slots.map((slot) => [slot.id, slot.pageId])).toEqual([
+    [`${text}s0`, `${text}p1`],
+    [`${text}s1`, `${text}p1`],
+  ]);
+  expect(restore.slots[0].cardId).toBe(`${text}c1`);
+  expect(restore.slots[0].condition).toBe(text);
+  expect(restore.collection.map((row) => row.cardId)).toEqual([`${text}c1`, `${text}c2`]);
+  expect(restore.manualVariants[0].cardId).toBe(`${text}c2`);
+  expect(restore.settings).toEqual([{ key: 'displayCurrency', value: text }]);
+  expect(restore.sets).toEqual([
+    { id: `${text}set`, name: text, cardIds: [`${text}c1`, `${text}c2`] },
+  ]);
+}
+
+// Free-text fields are bound as SQL parameters on restore and rendered as plain
+// React Native <Text>, so hostile-looking text is data and must survive unchanged.
+const HOSTILE_TEXT = [
+  "'; DROP TABLE binders; --",
+  "1' OR '1'='1",
+  '"); DELETE FROM slots; --',
+  'x UNION SELECT * FROM cards',
+  '<script>alert(1)</script>',
+  '<img src=x onerror=alert(1)>',
+  'javascript:alert(1)',
+  '${7*7}{{7*7}}',
+  '../../../etc/passwd',
+  '%27%00%3C',
+];
+
+describe('parseBackup: SQL- and script-looking strings', () => {
+  it.each(HOSTILE_TEXT)('keeps %j byte-for-byte in every free-text field', (text) => {
+    expectEveryStringKept(text);
+  });
+
+  const payload = "'; DROP TABLE binders; --";
+  const enumCases: [string, (backup: BackupFile) => void, string][] = [
+    ['format', (backup) => setOwn(backup, 'format', payload), NOT_OURS],
+    [
+      'binder layout',
+      (backup) => (backup.data.binders[0].layout = payload),
+      `${DAMAGED}binders: layout invalid.`,
+    ],
+    [
+      'binder sort_strategy',
+      (backup) => (backup.data.binders[0].sort_strategy = payload),
+      `${DAMAGED}binders: sort_strategy invalid.`,
+    ],
+    [
+      'slot variant',
+      (backup) => (backup.data.slots[0].variant = payload),
+      `${DAMAGED}slots: variant invalid.`,
+    ],
+    [
+      'collection variant',
+      (backup) => (backup.data.collection[0].variant = payload),
+      `${DAMAGED}collection: variant invalid.`,
+    ],
+    [
+      'manual variant',
+      (backup) => (backup.data.manualVariants[0].manual_variants = [payload]),
+      `${DAMAGED}manualVariants: unknown variant.`,
+    ],
+    [
+      'file reason',
+      (backup) => setOwn(backup, 'reason', payload),
+      `${DAMAGED}file: reason invalid.`,
+    ],
+    [
+      'accentColor',
+      (backup) => (backup.data.binders[0].visual_theme = JSON.stringify({ accentColor: payload })),
+      `${DAMAGED}binders: visual_theme invalid.`,
+    ],
+  ];
+
+  it.each(enumCases)('rejects it in the %s enum field', (_field, apply, reason) => {
+    const backup = validBackup();
+    apply(backup);
+    expectReason(parse(backup), reason);
+  });
+
+  it.each([
+    ['layout', '3x3 '],
+    ['layout', '3X3'],
+    ['sort_strategy', 'Custom'],
+  ])('rejects near-miss enum value %s=%j', (column, value) => {
+    const backup = validBackup();
+    loose(backup.data.binders[0])[column] = value;
+    expectReason(parse(backup), `${DAMAGED}binders: ${column} invalid.`);
+  });
+
+  it.each(['Normal', 'normal ', 'holofoil\u0000'])('rejects near-miss variant %j', (variant) => {
+    const backup = validBackup();
+    backup.data.collection[0].variant = variant;
+    expectReason(parse(backup), `${DAMAGED}collection: variant invalid.`);
+  });
+
+  it('rejects script text as createdAt', () => {
+    const backup = validBackup();
+    backup.createdAt = '<script>alert(1)</script>';
+    expectReason(parse(backup), `${DAMAGED}file: createdAt invalid.`);
+  });
+});
+
+const CONTROL_TEXT: [string, string][] = [
+  ['NUL', 'a\u0000b'],
+  ['bell and escape', '\u0007\u001b[31mred'],
+  ['CR LF', 'line\r\nbreak'],
+  ['U+2028 / U+2029', 'a b c'],
+  ['RTL override', 'abc‮gpj.exe'],
+  ['zero-width and BOM', '​﻿'],
+  ['lone high surrogate', 'x\ud800'],
+  ['lone low surrogate', '\udfffx'],
+  ['emoji pair', '🔥'],
+];
+
+describe('parseBackup: control and unusual characters', () => {
+  it.each(CONTROL_TEXT)('keeps %s byte-for-byte in every free-text field', (_label, text) => {
+    expectEveryStringKept(text);
+  });
+
+  it('rejects a JSON file with a leading byte-order mark as not ours', () => {
+    expectReason(parseBackup(`﻿${JSON.stringify(validBackup())}`), NOT_OURS);
+  });
+
+  it('rejects an accentColor with a trailing newline', () => {
+    const backup = validBackup();
+    backup.data.binders[0].visual_theme = JSON.stringify({ accentColor: '#ff0000\n' });
+    expectReason(parse(backup), `${DAMAGED}binders: visual_theme invalid.`);
+  });
+
+  it('counts length in UTF-16 code units (an emoji is two)', () => {
+    const atLimit = validBackup();
+    atLimit.data.slots[0].condition = '🔥'.repeat(20);
+    expect(parse(atLimit).ok).toBe(true);
+    const over = validBackup();
+    over.data.slots[0].condition = '🔥'.repeat(20) + 'x';
+    expectReason(parse(over), `${DAMAGED}slots: condition invalid.`);
+  });
+});
+
+describe('parseBackup: length limits', () => {
+  const lengthCases: [string, number, (backup: BackupFile, text: string) => void, string][] = [
+    [
+      'binder id',
+      200,
+      (backup, text) => {
+        backup.data.binders[0].id = text;
+        backup.data.pages.forEach((page) => (page.binder_id = text));
+      },
+      'binders: id invalid',
+    ],
+    ['binder name', 1000, (backup, text) => (backup.data.binders[0].name = text), 'binders: name invalid'],
+    [
+      'page id',
+      200,
+      (backup, text) => {
+        backup.data.pages[0].id = text;
+        backup.data.slots.forEach((slot) => (slot.page_id = text));
+      },
+      'pages: id invalid',
+    ],
+    ['slot id', 200, (backup, text) => (backup.data.slots[0].id = text), 'slots: id invalid'],
+    ['slot card_id', 200, (backup, text) => (backup.data.slots[0].card_id = text), 'slots: card_id invalid'],
+    ['slot condition', 40, (backup, text) => (backup.data.slots[0].condition = text), 'slots: condition invalid'],
+    [
+      'collection card_id',
+      200,
+      (backup, text) => (backup.data.collection[0].card_id = text),
+      'collection: card_id invalid',
+    ],
+    [
+      'manualVariants card_id',
+      200,
+      (backup, text) => (backup.data.manualVariants[0].card_id = text),
+      'manualVariants: card_id invalid',
+    ],
+    [
+      'displayCurrency',
+      200,
+      (backup, text) => (backup.data.settings.displayCurrency = text),
+      'settings: displayCurrency invalid',
+    ],
+    ['set id', 200, (backup, text) => (backup.sets[0].id = text), 'sets: id invalid'],
+    ['set name', 200, (backup, text) => (backup.sets[0].name = text), 'sets: name invalid'],
+    ['set card id', 200, (backup, text) => (backup.sets[0].cardIds = [text]), 'sets: cardIds invalid'],
+    ['appVersion', 40, (backup, text) => (backup.appVersion = text), 'file: appVersion invalid'],
+    [
+      'visual_theme coverImageUri',
+      2000,
+      (backup, text) => (backup.data.binders[0].visual_theme = JSON.stringify({ coverImageUri: text })),
+      'binders: visual_theme invalid',
+    ],
+  ];
+
+  it.each(lengthCases)('accepts a %s of exactly %i characters', (_field, limit, apply) => {
+    const backup = validBackup();
+    apply(backup, 'x'.repeat(limit));
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it.each(lengthCases)('rejects a %s of %i + 1 characters', (_field, limit, apply, detail) => {
+    const backup = validBackup();
+    apply(backup, 'x'.repeat(limit + 1));
+    expectReason(parse(backup), `${DAMAGED}${detail}.`);
+  });
+
+  // Reference columns are checked for length before lookup, so an over-long
+  // reference is rejected as invalid rather than "not found".
+  it('rejects a page binder_id of 201 characters as invalid', () => {
+    const backup = validBackup();
+    backup.data.pages[0].binder_id = 'x'.repeat(201);
+    expectReason(parse(backup), `${DAMAGED}pages: binder_id invalid.`);
+  });
+
+  it('rejects a slot page_id of 201 characters as invalid', () => {
+    const backup = validBackup();
+    backup.data.slots[0].page_id = 'x'.repeat(201);
+    expectReason(parse(backup), `${DAMAGED}slots: page_id invalid.`);
+  });
+
+  it.each([
+    ['binder id', (backup: BackupFile) => (backup.data.binders[0].id = ''), 'binders: id invalid'],
+    ['page id', (backup: BackupFile) => (backup.data.pages[0].id = ''), 'pages: id invalid'],
+    ['slot id', (backup: BackupFile) => (backup.data.slots[0].id = ''), 'slots: id invalid'],
+    ['slot card_id', (backup: BackupFile) => (backup.data.slots[0].card_id = ''), 'slots: card_id invalid'],
+    [
+      'collection card_id',
+      (backup: BackupFile) => (backup.data.collection[0].card_id = ''),
+      'collection: card_id invalid',
+    ],
+    ['set id', (backup: BackupFile) => (backup.sets[0].id = ''), 'sets: id invalid'],
+  ])('rejects an empty %s', (_field, apply, detail) => {
+    const backup = validBackup();
+    apply(backup);
+    expectReason(parse(backup), `${DAMAGED}${detail}.`);
+  });
+
+  it('accepts empty free-text fields (binder name, condition, set name)', () => {
+    const backup = validBackup();
+    backup.data.binders[0].name = '';
+    backup.data.slots[0].condition = '';
+    backup.sets[0].name = '';
+    const result = ok(parse(backup));
+    expect(result.restore.binders[0].name).toBe('');
+    expect(result.restore.slots[0].condition).toBe('');
+  });
+});
+
+/** Replaces one exact JSON fragment of the valid backup with raw JSON text. */
+function rawReplace(fragment: string, replacement: string): string {
+  const text = JSON.stringify(validBackup());
+  expect(text).toContain(fragment);
+  return text.replace(fragment, replacement);
+}
+
+describe('parseBackup: type confusion', () => {
+  const schemaCases: [string, string][] = [
+    ['a string', '"6"'],
+    ['a float', '6.5'],
+    ['a boolean', 'true'],
+    ['null', 'null'],
+    ['an array', '[6]'],
+    ['an overflowing exponent (Infinity)', '1e400'],
+  ];
+
+  it.each(schemaCases)('rejects schemaVersion as %s', (_label, raw) => {
+    const fragment = `"schemaVersion":${CURRENT_SCHEMA_VERSION}`;
+    expectReason(parseBackup(rawReplace(fragment, `"schemaVersion":${raw}`)), NOT_OURS);
+  });
+
+  it.each(['NaN', 'Infinity', '-Infinity', 'undefined', '0x6'])(
+    'rejects the non-JSON number literal %s',
+    (raw) => {
+      const fragment = `"schemaVersion":${CURRENT_SCHEMA_VERSION}`;
+      expectReason(parseBackup(rawReplace(fragment, `"schemaVersion":${raw}`)), NOT_OURS);
+    },
+  );
+
+  it('accepts equivalent number spellings for an integer (exponent, trailing .0)', () => {
+    const exponent = rawReplace('"page_index":1', '"page_index":1e0');
+    expect(ok(parseBackup(exponent)).restore.pages[1].pageIndex).toBe(1);
+    const trailing = rawReplace('"page_index":1', '"page_index":1.0');
+    expect(ok(parseBackup(trailing)).restore.pages[1].pageIndex).toBe(1);
+  });
+
+  it('treats page_index -0 as 0, so it collides with page 0', () => {
+    const text = rawReplace('"page_index":1', '"page_index":-0');
+    expectReason(parseBackup(text), `${DAMAGED}pages: duplicate page_index in binder.`);
+  });
+
+  it('rejects quantity -0 as out of range', () => {
+    const text = rawReplace('"quantity":2', '"quantity":-0');
+    expectReason(parseBackup(text), `${DAMAGED}slots: quantity out of range.`);
+  });
+
+  function rowFor(backup: BackupFile, table: string): Loose {
+    const rows: Record<string, object> = {
+      binders: backup.data.binders[0],
+      pages: backup.data.pages[1],
+      slots: backup.data.slots[0],
+      'slots (empty pocket)': backup.data.slots[1],
+      collection: backup.data.collection[0],
+      manualVariants: backup.data.manualVariants[0],
+      sets: backup.sets[0],
+    };
+    return loose(rows[table]);
+  }
+
+  const columnCases: [string, string, unknown, string][] = [
+    ['binders', 'id', 1, 'binders: id invalid'],
+    ['binders', 'id', null, 'binders: id invalid'],
+    ['binders', 'name', 123, 'binders: name invalid'],
+    ['binders', 'name', null, 'binders: name invalid'],
+    ['binders', 'name', ['Main'], 'binders: name invalid'],
+    ['binders', 'name', { text: 'Main' }, 'binders: name invalid'],
+    ['binders', 'layout', ['3x3'], 'binders: layout invalid'],
+    ['binders', 'layout', null, 'binders: layout invalid'],
+    ['binders', 'variant_stacking', '1', 'binders: variant_stacking invalid'],
+    ['binders', 'variant_stacking', true, 'binders: variant_stacking invalid'],
+    ['binders', 'variant_stacking', 2, 'binders: variant_stacking invalid'],
+    ['binders', 'variant_stacking', null, 'binders: variant_stacking invalid'],
+    ['binders', 'created_at', '1700000000000', 'binders: created_at invalid'],
+    ['binders', 'created_at', -1, 'binders: created_at invalid'],
+    ['binders', 'created_at', 1.5, 'binders: created_at invalid'],
+    ['binders', 'created_at', null, 'binders: created_at invalid'],
+    ['binders', 'updated_at', [1], 'binders: updated_at invalid'],
+    ['binders', 'visual_theme', { accentColor: '#ff0000' }, 'binders: visual_theme invalid'],
+    ['binders', 'visual_theme', 5, 'binders: visual_theme invalid'],
+    ['pages', 'page_index', '1', 'pages: page_index invalid'],
+    ['pages', 'page_index', 0.5, 'pages: page_index invalid'],
+    ['pages', 'page_index', -1, 'pages: page_index invalid'],
+    ['pages', 'page_index', null, 'pages: page_index invalid'],
+    ['pages', 'page_index', [1], 'pages: page_index invalid'],
+    ['pages', 'binder_id', ['b1'], 'pages: binder_id invalid'],
+    ['slots', 'slot_index', '0', 'slots: slot_index not an integer'],
+    ['slots', 'slot_index', null, 'slots: slot_index not an integer'],
+    ['slots', 'quantity', '2', 'slots: quantity not an integer'],
+    ['slots', 'quantity', true, 'slots: quantity not an integer'],
+    ['slots', 'quantity', null, 'slots: quantity not an integer'],
+    ['slots', 'quantity', -1, 'slots: quantity out of range'],
+    ['slots', 'quantity', 2 ** 53, 'slots: quantity not an integer'],
+    ['slots', 'quantity', 1e21, 'slots: quantity not an integer'],
+    ['slots', 'card_id', 5, 'slots: card_id invalid'],
+    ['slots', 'card_id', ['sv01-001'], 'slots: card_id invalid'],
+    ['slots', 'variant', ['holofoil'], 'slots: variant invalid'],
+    ['slots', 'condition', 5, 'slots: condition invalid'],
+    ['slots', 'condition', { grade: 10 }, 'slots: condition invalid'],
+    ['slots (empty pocket)', 'condition', 'NM', 'slots: empty pocket has card details'],
+    ['collection', 'variant', null, 'collection: variant invalid'],
+    ['collection', 'quantity_owned', '2', 'collection: quantity_owned not an integer'],
+    ['collection', 'card_id', null, 'collection: card_id invalid'],
+    ['manualVariants', 'manual_variants', 'reverseHolofoil', 'manualVariants: manual_variants invalid'],
+    ['manualVariants', 'manual_variants', { 0: 'normal' }, 'manualVariants: manual_variants invalid'],
+    ['manualVariants', 'manual_variants', [['normal']], 'manualVariants: unknown variant'],
+    ['manualVariants', 'manual_variants', ['normal', 'normal'], 'manualVariants: duplicate variant'],
+    ['sets', 'name', 1, 'sets: name invalid'],
+    ['sets', 'cardIds', 'sv01-001', 'sets: not a list'],
+    ['sets', 'cardIds', [1], 'sets: cardIds invalid'],
+    ['sets', 'cardIds', [['sv01-001']], 'sets: cardIds invalid'],
+  ];
+
+  it.each(columnCases)('%s.%s = %j is rejected', (table, column, value, detail) => {
+    const backup = validBackup();
+    rowFor(backup, table)[column] = value;
+    expectReason(parse(backup), `${DAMAGED}${detail}.`);
+  });
+
+  it('accepts the largest safe integer quantity and timestamps at the Date range edges', () => {
+    const backup = validBackup();
+    backup.data.slots[0].quantity = Number.MAX_SAFE_INTEGER;
+    backup.data.binders[0].created_at = 0;
+    backup.data.binders[0].updated_at = 8.64e15;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0].quantity).toBe(Number.MAX_SAFE_INTEGER);
+    expect(result.restore.binders[0].createdAt.getTime()).toBe(0);
+    expect(result.restore.binders[0].updatedAt.getTime()).toBe(8.64e15);
+  });
+
+  it('rejects a very large integer written out in full (rounds past safe range)', () => {
+    const text = rawReplace('"quantity_owned":2', '"quantity_owned":9007199254740993');
+    expectReason(parseBackup(text), `${DAMAGED}collection: quantity_owned not an integer.`);
+  });
+
+  const containerCases: [string, (backup: Loose) => void, string][] = [
+    ['data as an array', (b) => (b.data = []), 'file: data missing'],
+    ['data as a string', (b) => (b.data = 'x'), 'file: data missing'],
+    ['data as null', (b) => (b.data = null), 'file: data missing'],
+    ['a table as an object', (b) => (loose(b.data as object).binders = {}), 'binders: not a list'],
+    ['a table as null', (b) => (loose(b.data as object).slots = null), 'slots: not a list'],
+    ['a row as an array', (b) => (loose(b.data as object).pages = [['p1', 'b1', 0]]), 'pages: row is not an object'],
+    ['a row as null', (b) => (loose(b.data as object).collection = [null]), 'collection: row is not an object'],
+    ['a row as a string', (b) => (loose(b.data as object).slots = ['s1']), 'slots: row is not an object'],
+    ['manualVariants as an object', (b) => (loose(b.data as object).manualVariants = {}), 'manualVariants: not a list'],
+    ['settings as an array', (b) => (loose(b.data as object).settings = []), 'settings: not an object'],
+    ['settings as null', (b) => (loose(b.data as object).settings = null), 'settings: not an object'],
+    ['displayCurrency as a number', (b) => (loose(b.data as object).settings = { displayCurrency: 5 }), 'settings: displayCurrency invalid'],
+    ['displayCurrency as null', (b) => (loose(b.data as object).settings = { displayCurrency: null }), 'settings: displayCurrency invalid'],
+    ['sets as an object', (b) => (b.sets = {}), 'sets: not a list'],
+    ['sets missing', (b) => delete b.sets, 'sets: not a list'],
+    ['summary as an array', (b) => (b.summary = [1, 2]), 'file: summary invalid'],
+    ['summary counts as strings', (b) => (b.summary = { binders: '1', cards: '2' }), 'file: summary invalid'],
+    ['a negative summary count', (b) => (b.summary = { binders: -1, cards: 2 }), 'file: summary invalid'],
+    ['summary missing', (b) => delete b.summary, 'file: summary invalid'],
+    ['reason in another case', (b) => (b.reason = 'Manual'), 'file: reason invalid'],
+    ['appVersion as a number', (b) => (b.appVersion = 1), 'file: appVersion invalid'],
+    ['createdAt as a number', (b) => (b.createdAt = 1_700_000_000_000), 'file: createdAt invalid'],
+    ['createdAt as non-date text', (b) => (b.createdAt = 'yesterday'), 'file: createdAt invalid'],
+  ];
+
+  it.each(containerCases)('rejects %s', (_label, apply, detail) => {
+    const backup = loose(validBackup());
+    apply(backup);
+    expectReason(parse(backup), `${DAMAGED}${detail}.`);
+  });
+
+  it.each([
+    ['an array', [validBackup()]],
+    ['a string', 'pokebinder-backup'],
+    ['a number', 6],
+    ['true', true],
+  ])('rejects a file that is %s', (_label, value) => {
+    expectReason(parse(value), NOT_OURS);
+  });
+
+  it('rejects an empty file', () => {
+    expectReason(parseBackup(''), NOT_OURS);
+  });
+});
+
+describe('parseBackup: visual_theme JSON-in-JSON', () => {
+  function withTheme(theme: string | null) {
+    const backup = validBackup();
+    backup.data.binders[0].visual_theme = theme;
+    return parse(backup);
+  }
+
+  it('accepts null as no theme', () => {
+    expect(ok(withTheme(null)).restore.binders[0].visualTheme).toBeNull();
+  });
+
+  it('accepts an empty object as an empty theme', () => {
+    expect(ok(withTheme('{}')).restore.binders[0].visualTheme).toEqual({});
+  });
+
+  it.each([
+    ['non-JSON text', 'accentColor=#ff0000'],
+    ['an empty string', ''],
+    ['truncated JSON', '{"accentColor":"#ff0000"'],
+    ['the JSON text null', 'null'],
+    ['a JSON array', '["#ff0000"]'],
+    ['a JSON array of objects', '[{"accentColor":"#ff0000"}]'],
+    ['a JSON string', '"#ff0000"'],
+    ['a JSON number', '16711680'],
+    ['accentColor as a nested object', '{"accentColor":{"value":"#ff0000"}}'],
+    ['accentColor as an array', '{"accentColor":["#ff0000"]}'],
+    ['accentColor as a number', '{"accentColor":16711680}'],
+    ['accentColor as null', '{"accentColor":null}'],
+    ['coverImageUri as a number', '{"coverImageUri":1}'],
+    ['coverImageUri as an object', '{"coverImageUri":{"uri":"x"}}'],
+  ])('rejects %s', (_label, theme) => {
+    expectReason(withTheme(theme), `${DAMAGED}binders: visual_theme invalid.`);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['leading space', ' #ff0000'],
+    ['trailing newline', '#ff0000\n'],
+    ['CSS after the colour', '#ff0000;background:url(https://x.example)'],
+    ['a newline then CSS', '#ff0000\nbackground:url(x)'],
+    ['7 hex digits', '#ff00000'],
+    ['9 hex digits', '#ff0000000'],
+    ['no hash', 'ff0000'],
+    ['rgb()', 'rgb(255,0,0)'],
+    ['a full-width hash', '＃ff0000'],
+  ])('rejects an accentColor that is %s', (_label, accentColor) => {
+    expectReason(withTheme(JSON.stringify({ accentColor })), `${DAMAGED}binders: visual_theme invalid.`);
+  });
+
+  it('accepts an upper-case 6-digit accentColor', () => {
+    const theme = ok(withTheme(JSON.stringify({ accentColor: '#ABCDEF' }))).restore.binders[0]
+      .visualTheme;
+    expect(theme).toEqual({ accentColor: '#ABCDEF' });
+  });
+
+  it.each([
+    'https://beacon.example/pixel.png',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    'data:text/html,<script>alert(1)</script>',
+  ])('drops coverImageUri %j and keeps nothing else from it', (coverImageUri) => {
+    const theme = ok(withTheme(JSON.stringify({ coverImageUri }))).restore.binders[0].visualTheme;
+    expect(theme).toEqual({});
+  });
+
+  it('rejects an unknown key even next to a valid accentColor, wherever it sits', () => {
+    expectReason(
+      withTheme('{"font":"x","accentColor":"#ff0000"}'),
+      `${DAMAGED}binders: visual_theme unknown key.`,
+    );
+  });
+
+  it('uses the last of duplicate accentColor keys in the theme text', () => {
+    expectReason(
+      withTheme('{"accentColor":"#ff0000","accentColor":"url(x)"}'),
+      `${DAMAGED}binders: visual_theme invalid.`,
+    );
+    const theme = ok(withTheme('{"accentColor":"url(x)","accentColor":"#00ff00"}')).restore
+      .binders[0].visualTheme;
+    expect(theme).toEqual({ accentColor: '#00ff00' });
+  });
+});
+
+describe('parseBackup: deep nesting and size caps', () => {
+  const DEPTH = 10_000;
+  const deepArray = '['.repeat(DEPTH) + ']'.repeat(DEPTH);
+  const deepObject = '{"a":'.repeat(DEPTH) + 'null' + '}'.repeat(DEPTH);
+
+  it('rejects a file that is 10,000 nested arrays', () => {
+    expectReason(parseBackup(deepArray), NOT_OURS);
+  });
+
+  it('rejects a file that is 10,000 nested objects', () => {
+    expectReason(parseBackup(deepObject), NOT_OURS);
+  });
+
+  it('rejects a binder name that is 10,000 nested arrays', () => {
+    const text = rawReplace('"name":"Main binder"', `"name":${deepArray}`);
+    expectReason(parseBackup(text), `${DAMAGED}binders: name invalid.`);
+  });
+
+  it('rejects a deeply nested row in a table', () => {
+    const text = rawReplace('"collection":[', `"collection":[${deepArray},`);
+    expectReason(parseBackup(text), `${DAMAGED}collection: row is not an object.`);
+  });
+
+  it('rejects a visual_theme whose JSON text is 10,000 levels deep', () => {
+    const arrayTheme = validBackup();
+    arrayTheme.data.binders[0].visual_theme = deepArray;
+    expectReason(parse(arrayTheme), `${DAMAGED}binders: visual_theme invalid.`);
+    const objectTheme = validBackup();
+    objectTheme.data.binders[0].visual_theme = `{"accentColor":${deepObject}}`;
+    expectReason(parse(objectTheme), `${DAMAGED}binders: visual_theme invalid.`);
+  });
+
+  it('ignores a deeply nested unknown top-level key and does not carry it', () => {
+    const text = rawReplace('"format":', `"junk":${deepObject},"format":`);
+    const result = ok(parseBackup(text));
+    expect(loose(result.backup).junk).toBeUndefined();
+  });
+
+  it('accepts text of exactly MAX_BACKUP_BYTES and rejects one more', () => {
+    const json = JSON.stringify(validBackup());
+    const atCap = json + ' '.repeat(MAX_BACKUP_BYTES - json.length);
+    expect(atCap.length).toBe(MAX_BACKUP_BYTES);
+    expect(parseBackup(atCap).ok).toBe(true);
+    expectReason(parseBackup(`${atCap} `), TOO_LARGE);
+  });
+
+  it('checks the size cap before parsing (oversized valid JSON is still too large)', () => {
+    const json = JSON.stringify(validBackup());
+    expectReason(parseBackup(json + ' '.repeat(MAX_BACKUP_BYTES)), TOO_LARGE);
+  });
+
+  function collectionRows(count: number) {
+    return Array.from({ length: count }, (_, index) => ({
+      card_id: `c${index}`,
+      variant: 'normal',
+      quantity_owned: 1,
+    }));
+  }
+
+  it('accepts exactly 100,000 rows in a table', () => {
+    const backup = validBackup();
+    backup.data.collection = collectionRows(100_000);
+    expect(ok(parse(backup)).restore.collection).toHaveLength(100_000);
+  });
+
+  it('rejects 100,001 rows in a table', () => {
+    const backup = validBackup();
+    backup.data.collection = collectionRows(100_001);
+    expectReason(parse(backup), `${DAMAGED}collection: too many rows.`);
+  });
+
+  it('rejects 100,001 card ids in one set', () => {
+    const backup = validBackup();
+    backup.sets[0].cardIds = Array.from({ length: 100_001 }, (_, index) => `c${index}`);
+    expectReason(parse(backup), `${DAMAGED}sets: too many rows.`);
+  });
+});
+
+describe('parseBackup: referential edges', () => {
+  it('accepts a backup with no rows at all', () => {
+    const backup = validBackup();
+    backup.data = {
+      binders: [],
+      pages: [],
+      slots: [],
+      collection: [],
+      manualVariants: [],
+      settings: {},
+    };
+    backup.sets = [];
+    const result = ok(parse(backup));
+    expect(result.restore).toEqual({
+      binders: [],
+      pages: [],
+      slots: [],
+      collection: [],
+      manualVariants: [],
+      settings: [],
+      sets: [],
+    });
+  });
+
+  it('rejects a duplicate page id', () => {
+    const backup = validBackup();
+    backup.data.pages[1].id = 'p1';
+    expectReason(parse(backup), `${DAMAGED}pages: duplicate id.`);
+  });
+
+  it('rejects a duplicate slot id', () => {
+    const backup = validBackup();
+    backup.data.slots[1].id = 's1';
+    expectReason(parse(backup), `${DAMAGED}slots: duplicate id.`);
+  });
+
+  it('rejects two slots at the same index on one page', () => {
+    const backup = validBackup();
+    backup.data.slots[1].slot_index = 0;
+    expectReason(parse(backup), `${DAMAGED}slots: duplicate slot_index on page.`);
+  });
+
+  it('allows the same slot_index on different pages', () => {
+    const backup = validBackup();
+    backup.data.slots[1].page_id = 'p2';
+    backup.data.slots[1].slot_index = 0;
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it('allows the same page_index in different binders', () => {
+    const backup = validBackup();
+    backup.data.binders.push({ ...backup.data.binders[0], id: 'b2' });
+    backup.data.pages[1].binder_id = 'b2';
+    backup.data.pages[1].page_index = 0;
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it('does not confuse ids whose concatenation collides', () => {
+    // ("p1", 11) and ("p11", 1) would collide under naive string concatenation.
+    const backup = validBackup();
+    backup.data.binders[0].layout = '4x4';
+    backup.data.pages[1].id = 'p11';
+    backup.data.slots[0].slot_index = 11;
+    backup.data.slots[1].page_id = 'p11';
+    backup.data.slots[1].slot_index = 1;
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it.each([
+    ['2x2', 3, 4],
+    ['3x3', 8, 9],
+    ['3x4', 11, 12],
+    ['4x4', 15, 16],
+  ])('bounds slot_index by the %s layout (%i ok, %i out)', (layout, last, first_out) => {
+    const inside = validBackup();
+    inside.data.binders[0].layout = layout;
+    inside.data.slots[0].slot_index = 0;
+    inside.data.slots[1].slot_index = last;
+    expect(parse(inside).ok).toBe(true);
+    const outside = validBackup();
+    outside.data.binders[0].layout = layout;
+    outside.data.slots[0].slot_index = 0;
+    outside.data.slots[1].slot_index = first_out;
+    expectReason(parse(outside), `${DAMAGED}slots: slot_index out of range.`);
+  });
+
+  it('uses the layout of the binder that owns the page', () => {
+    const backup = validBackup();
+    backup.data.binders.push({ ...backup.data.binders[0], id: 'b2', layout: '2x2' });
+    backup.data.pages[1].binder_id = 'b2';
+    backup.data.slots[1].page_id = 'p2';
+    backup.data.slots[1].slot_index = 8; // fits 3x3, not the 2x2 binder b2
+    expectReason(parse(backup), `${DAMAGED}slots: slot_index out of range.`);
+  });
+
+  it('rejects a slot whose page_id names a binder, not a page', () => {
+    const backup = validBackup();
+    backup.data.slots[0].page_id = 'b1';
+    expectReason(parse(backup), `${DAMAGED}slots: page_id not found.`);
+  });
+
+  it('rejects a page whose binder_id names a page, not a binder', () => {
+    const backup = validBackup();
+    backup.data.pages[1].binder_id = 'p1';
+    expectReason(parse(backup), `${DAMAGED}pages: binder_id not found.`);
+  });
+
+  it('does not depend on row order across tables', () => {
+    const backup = validBackup();
+    backup.data.pages.reverse();
+    backup.data.slots.reverse();
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it('allows the same card in collection with different variants', () => {
+    const backup = validBackup();
+    backup.data.collection.push({ card_id: 'sv01-001', variant: 'normal', quantity_owned: 1 });
+    expect(ok(parse(backup)).restore.collection).toHaveLength(3);
+  });
+
+  it('allows a placed card with no variant', () => {
+    const backup = validBackup();
+    backup.data.slots[0].variant = null;
+    expect(ok(parse(backup)).restore.slots[0].variant).toBeNull();
+  });
+
+  it('rejects a duplicate manualVariants card_id', () => {
+    const backup = validBackup();
+    backup.data.manualVariants.push({ card_id: 'sv01-002', manual_variants: ['holofoil'] });
+    expectReason(parse(backup), `${DAMAGED}manualVariants: duplicate card_id.`);
+  });
+
+  it('rejects a duplicate set id', () => {
+    const backup = validBackup();
+    backup.sets.push({ ...backup.sets[0] });
+    expectReason(parse(backup), `${DAMAGED}sets: duplicate id.`);
+  });
+
+  it('rejects a page row with a column missing', () => {
+    const backup = validBackup();
+    delete loose(backup.data.pages[0]).page_index;
+    expectReason(parse(backup), `${DAMAGED}pages: page_index missing.`);
+  });
+});
