@@ -328,8 +328,9 @@ describe('parseBackup', () => {
 
   it('rejects a visual_theme with an extra key', () => {
     const backup = validBackup();
-    backup.data.binders[0].visual_theme = JSON.stringify({ accentColor: '#fff', script: 'x' });
-    expectDamaged(parse(backup));
+    // A valid accentColor, so the unknown key is what fails (not the hex check).
+    backup.data.binders[0].visual_theme = JSON.stringify({ accentColor: '#ffffff', script: 'x' });
+    expectReason(parse(backup), `${DAMAGED}binders: visual_theme unknown key.`);
   });
 
   it('accepts a 6- or 8-digit hex accentColor', () => {
