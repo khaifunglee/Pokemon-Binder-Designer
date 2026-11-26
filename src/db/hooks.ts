@@ -43,15 +43,18 @@ export function useDbReady(): {
     setBackupError(null);
     try {
       try {
-        const applied = readAppliedSchemaVersion();
-        // Fresh installs (null) and versions too old to back up go straight to migrate.
-        const needsBackup =
-          !skipBackup &&
-          applied !== null &&
-          applied < CURRENT_SCHEMA_VERSION &&
-          applied >= MIN_SCHEMA_VERSION &&
-          hasUserData();
-        if (needsBackup) await createBackup('pre-update');
+        // Skipping covers the version read too: if that read is what failed,
+        // "Continue without backup" must still reach migrate.
+        if (!skipBackup) {
+          const applied = readAppliedSchemaVersion();
+          // Fresh installs (null) and versions too old to back up go straight to migrate.
+          const needsBackup =
+            applied !== null &&
+            applied < CURRENT_SCHEMA_VERSION &&
+            applied >= MIN_SCHEMA_VERSION &&
+            hasUserData();
+          if (needsBackup) await createBackup('pre-update');
+        }
       } catch (caught) {
         // Stop before migrating: the old schema is still intact, so the user can retry or opt out.
         if (mountedRef.current) setBackupError(toError(caught));
