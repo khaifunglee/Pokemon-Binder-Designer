@@ -53,6 +53,7 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
   - `sort_strategy` (collection binders: energy-type, colour-gradient, pokedex, rarity, master-set, custom)
   - `visual_theme` (aesthetics: cover image, accent colours)
     These are independent fields. Never conflate them.
+- Backups: every Drizzle migration needs a matching entry in `src/lib/backup/upgrades.ts` (identity if it doesn't touch backed-up tables). If it changes `binders`, `pages`, `slots`, `collection`, `cards.manual_variants` or a backed-up setting, the entry must transform old backup data and get a test with a sample backup. New user data must also be added to the backup (`src/db/backupService.ts` export, `src/lib/backup/validate.ts`). `upgrades.test.ts` fails if an entry is missing.
 
 ## Data model (core)
 

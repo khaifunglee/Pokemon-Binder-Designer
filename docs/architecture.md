@@ -63,12 +63,15 @@ src/
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
     stackingService.ts statsService.ts      Variant (un)stacking, completion/cost stats
     ratesService.ts                         FX rates + display currency (app_settings)
+    backupService.ts    (planned, step 3) backup export/restore I/O: reads and writes the SQLite tables, share sheet
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
                         completion, diff (move engine), moveText (phrasing)
     import/             csv (RFC 4180 parser), formats (header detection), resolve (card matching)
     tcgdex/             api client (pooled REST), graphql client + queries, types, mappers,
                         filter (Pocket exclusion), variants (merge rules), syncPlan (what's due)
+    backup/             versioned JSON backup format (format.ts: schema version, types),
+                        upgrades (upgrade chain, one step per migration), validate (planned)
     search.ts currency.ts throttle.ts catalogueLog.ts ([catalogue] console lines)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
@@ -85,6 +88,14 @@ src/
 
 The layering rule: `features/` calls `db/` services, `db/` services call pure
 `lib/` functions, and `lib/` imports nothing from React or the DB.
+
+Backup rule: every Drizzle migration needs a matching entry in
+`src/lib/backup/upgrades.ts` (identity if it doesn't touch backed-up tables). If it
+changes `binders`, `pages`, `slots`, `collection`, `cards.manual_variants` or a
+backed-up setting, the entry must transform old backup data and get a test with a
+sample backup. New user data must also be added to the backup
+(`src/db/backupService.ts` export, `src/lib/backup/validate.ts`).
+`upgrades.test.ts` fails if an entry is missing.
 
 ## 4. Data flow
 
