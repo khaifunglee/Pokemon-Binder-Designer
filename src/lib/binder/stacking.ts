@@ -75,8 +75,8 @@ export function planConsolidate(slots: StackSlotState[]): ConsolidatePlan {
 }
 
 export interface UnstackPlan {
-  /** Stacked pockets drop back to quantity 1. */
-  updates: { slotId: string }[];
+  /** Stacked pockets keep the copies that did not get a pocket of their own (1 normally). */
+  updates: { slotId: string; quantity: number }[];
   /** Copies that need pockets of their own, in source order. */
   overflow: { cardId: string; variant: string | null; condition: string | null }[];
 }
@@ -89,10 +89,11 @@ export function planUnstack(slots: StackSlotState[]): UnstackPlan {
   const plan: UnstackPlan = { updates: [], overflow: [] };
   for (const s of slots) {
     if (s.cardId === null || s.quantity <= 1) continue;
-    plan.updates.push({ slotId: s.slotId });
-    // Defensive cap for rows stored before MAX_COPIES existed.
-    const copies = Math.min(s.quantity, MAX_COPIES);
-    for (let i = 1; i < copies; i++) {
+    // Defensive cap for rows stored before MAX_COPIES existed: the original
+    // pocket keeps the rest rather than dropping them.
+    const overflowCount = Math.min(s.quantity - 1, MAX_COPIES - 1);
+    plan.updates.push({ slotId: s.slotId, quantity: s.quantity - overflowCount });
+    for (let i = 0; i < overflowCount; i++) {
       plan.overflow.push({ cardId: s.cardId, variant: s.variant, condition: s.condition });
     }
   }
