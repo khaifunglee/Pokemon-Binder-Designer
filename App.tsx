@@ -1,7 +1,7 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useDbReady } from './src/db/hooks';
@@ -21,8 +21,30 @@ import type { RootStackParamList } from './src/navigation/types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function App() {
-  const { ready, error, onboarded, finishOnboarding } = useDbReady();
+  const {
+    ready,
+    error,
+    onboarded,
+    finishOnboarding,
+    backupError,
+    retryBackup,
+    continueWithoutBackup,
+  } = useDbReady();
 
+  if (backupError) {
+    return (
+      <View style={[styles.gate, styles.padded]}>
+        <Text style={styles.headline}>Couldn&apos;t save a backup before updating your data.</Text>
+        <Text style={styles.detail}>{backupError.message}</Text>
+        <Pressable style={styles.button} onPress={retryBackup}>
+          <Text style={styles.buttonText}>Retry</Text>
+        </Pressable>
+        <Pressable style={styles.secondary} onPress={continueWithoutBackup}>
+          <Text style={styles.secondaryText}>Continue without backup</Text>
+        </Pressable>
+      </View>
+    );
+  }
   if (error) {
     return (
       <View style={styles.gate}>
@@ -83,4 +105,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
+  // Same look as the onboarding screen's buttons, so startup screens match.
+  padded: { padding: 32, gap: 14 },
+  headline: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  detail: { fontSize: 15, textAlign: 'center', color: '#333' },
+  button: {
+    backgroundColor: '#e3350d',
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  secondary: { paddingHorizontal: 20, paddingVertical: 10 },
+  secondaryText: { color: '#e3350d', fontWeight: '600', fontSize: 15 },
 });
