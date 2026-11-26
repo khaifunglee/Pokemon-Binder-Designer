@@ -52,11 +52,12 @@ const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
 
 const MAX_ID_LENGTH = 200;
 const MAX_NAME_LENGTH = 200;
+// Looser than other names: duplicateBinder appends " (copy)" each time, with no cap.
+const MAX_BINDER_NAME_LENGTH = 1000;
 const MAX_SETTING_LENGTH = 200;
 const MAX_CONDITION_LENGTH = 40;
 const MAX_APP_VERSION_LENGTH = 40;
 const MAX_THEME_VALUE_LENGTH = 2000;
-const MAX_QUANTITY = 9999;
 // Largest millisecond value a JS Date can hold (ECMAScript time range).
 const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
@@ -139,9 +140,11 @@ function requireColumns(value: unknown, table: string, columns: readonly string[
   return value;
 }
 
+// No upper cap: imports store whatever quantity a CSV holds, and a backup the
+// app wrote must always restore. isInteger already bounds it to a safe integer.
 function requireQuantity(value: unknown, table: string, field: string): number {
   if (!isInteger(value)) damaged(`${table}: ${field} not an integer`);
-  if (value < 1 || value > MAX_QUANTITY) damaged(`${table}: ${field} out of range`);
+  if (value < 1) damaged(`${table}: ${field} out of range`);
   return value;
 }
 
@@ -185,7 +188,7 @@ function parseVisualTheme(value: unknown): VisualTheme | null {
 function parseBinder(value: unknown): typeof binders.$inferInsert {
   const row = requireColumns(value, 'binders', BINDER_COLUMNS);
   if (!isId(row.id)) damaged('binders: id invalid');
-  if (!isBoundedString(row.name, MAX_NAME_LENGTH)) damaged('binders: name invalid');
+  if (!isBoundedString(row.name, MAX_BINDER_NAME_LENGTH)) damaged('binders: name invalid');
   if (!includes<BinderLayout>(BINDER_LAYOUTS, row.layout)) damaged('binders: layout invalid');
   if (!includes<SortStrategy>(SORT_STRATEGIES, row.sort_strategy)) {
     damaged('binders: sort_strategy invalid');

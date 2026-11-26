@@ -14,7 +14,7 @@ import {
   type RawRow,
 } from '../lib/backup/format';
 import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing';
-import type { RestoreData } from '../lib/backup/validate';
+import { parseBackup, type RestoreData } from '../lib/backup/validate';
 import { mergeVariants } from '../lib/tcgdex/variants';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
@@ -128,9 +128,14 @@ export async function createBackup(reason: BackupReason): Promise<string> {
     now,
     appVersion: appConfig.expo.version,
   });
+  const text = JSON.stringify(backup);
+  // A backup that can't be restored is worse than none: it looks like a safety
+  // net. Self-check with the same validator restore uses, and write nothing on failure.
+  const check = parseBackup(text);
+  if (!check.ok) throw new Error("Couldn't create a backup that can be restored: " + check.reason);
   const fileName = backupFileName(now, reason);
   await FileSystem.makeDirectoryAsync(BACKUP_DIR, { intermediates: true });
-  await FileSystem.writeAsStringAsync(BACKUP_DIR + fileName, JSON.stringify(backup));
+  await FileSystem.writeAsStringAsync(BACKUP_DIR + fileName, text);
   return fileName;
 }
 

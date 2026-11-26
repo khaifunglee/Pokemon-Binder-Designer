@@ -139,6 +139,42 @@ describe('parseBackup', () => {
     expect(parse(backup).ok).toBe(true);
   });
 
+  it('round-trips the largest values the app can store', () => {
+    // Shaped like raw `SELECT *` rows: a typo'd CSV quantity and a name after many "(copy)" suffixes.
+    const { data } = validBackup();
+    const longName = 'Main binder' + ' (copy)'.repeat(85);
+    expect(longName.length).toBeGreaterThan(600);
+    const backup = buildBackup(
+      {
+        binders: [{ ...data.binders[0], name: longName }],
+        pages: data.pages,
+        slots: [{ ...data.slots[0], quantity: 1e15 }, data.slots[1]],
+        collection: [{ ...data.collection[0], quantity_owned: 1e15 }, data.collection[1]],
+        manualVariants: data.manualVariants,
+        settings: [{ key: 'displayCurrency', value: 'EUR' }],
+        cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
+      },
+      {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        reason: 'manual',
+        now: new Date('2026-11-25T10:00:00.000Z'),
+        appVersion: '1.0.0',
+      },
+    );
+    const result = parse(backup);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.binders[0].name).toBe(longName);
+    expect(result.restore.slots[0].quantity).toBe(1e15);
+    expect(result.restore.collection[0].quantityOwned).toBe(1e15);
+  });
+
+  it('rejects a binder name over 1000 characters', () => {
+    const backup = validBackup();
+    backup.data.binders[0].name = 'x'.repeat(1001);
+    expectReason(parse(backup), `${DAMAGED}binders: name invalid.`);
+  });
+
   it('rejects non-JSON', () => {
     expectReason(parseBackup('id,name\n1,x'), NOT_OURS);
   });
