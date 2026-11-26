@@ -21,6 +21,7 @@ import { summarize } from '../../lib/backup/build';
 import type { BackupReason } from '../../lib/backup/format';
 import { missingCardsMessage } from '../../lib/backup/missing';
 import { parseBackup } from '../../lib/backup/validate';
+import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Backups'>;
@@ -120,8 +121,9 @@ export function BackupsScreen({ navigation }: Props) {
                 outcome = await restoreBackup(parsed.restore, { sourceFileName });
               } catch (e) {
                 // The pre-restore backup runs first and the writes are one transaction,
-                // so a throw leaves the data as it was. Raw errors are for the log only.
-                console.warn('Restore failed', e);
+                // so a throw leaves the data as it was. The raw error holds the SQL and its
+                // bound values (user data), so only its class name is logged.
+                console.warn('Restore failed', errorSummary(e));
                 Alert.alert('Restore failed. Nothing was changed.');
                 return;
               }
@@ -155,7 +157,7 @@ export function BackupsScreen({ navigation }: Props) {
         // The picker copied the file into our cache; don't leave a copy of the backup behind.
         // A failed cleanup must not hide the read's own result or error.
         await FileSystem.deleteAsync(pickedUri, { idempotent: true }).catch((caught: unknown) => {
-          console.warn('Could not delete the picked backup copy', caught);
+          console.warn('Could not delete the picked backup copy', errorSummary(caught));
         });
       }
       await restoreFromText(text);

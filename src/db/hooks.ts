@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import migrations from '../../drizzle/migrations';
 import { CURRENT_SCHEMA_VERSION, MIN_SCHEMA_VERSION } from '../lib/backup/format';
 import { shouldBackUpBeforeMigrate } from '../lib/backup/startup';
+import { errorSummary } from '../lib/errorSummary';
 import { createBackup, hasUserData, pruneBackups, readAppliedSchemaVersion } from './backupService';
 import { isOnboarded, runStartupSync, runVariantTopUp } from './catalogueSync';
 import { db } from './client';
@@ -72,7 +73,7 @@ export function useDbReady(): {
 
       // Pruning only removes extra files; a failure must never block startup.
       pruneBackups().catch((caught: unknown) => {
-        console.warn('Backup pruning at startup failed', caught);
+        console.warn('Backup pruning at startup failed', errorSummary(caught));
       });
       if (mountedRef.current) setReady(true);
     } finally {

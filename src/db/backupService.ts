@@ -15,6 +15,7 @@ import {
 } from '../lib/backup/format';
 import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing';
 import { parseBackup, type RestoreData } from '../lib/backup/validate';
+import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
@@ -322,7 +323,7 @@ export async function restoreBackup(
   try {
     await pruneBackups(opts.sourceFileName);
   } catch (error) {
-    console.warn('Backup pruning after restore failed', error);
+    console.warn('Backup pruning after restore failed', errorSummary(error));
   }
   useUiStore.getState().reset();
   return { missing, preRestoreFile };
