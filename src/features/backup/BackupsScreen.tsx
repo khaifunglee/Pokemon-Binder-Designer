@@ -9,13 +9,14 @@ import {
   backupUri,
   createBackup,
   deleteBackup,
+  hasUserData,
   listBackups,
   pruneBackups,
   readBackupText,
   restoreBackup,
   shareBackup,
 } from '../../db/backupService';
-import type { BackupListItem } from '../../db/backupService';
+import type { BackupListItem, RestoreOutcome } from '../../db/backupService';
 import { summarize } from '../../lib/backup/build';
 import type { BackupReason } from '../../lib/backup/format';
 import { missingCardsMessage } from '../../lib/backup/missing';
@@ -100,11 +101,13 @@ export function BackupsScreen({ navigation }: Props) {
     const counts = summarize(parsed.backup.data);
     const created = new Date(parsed.backup.createdAt);
     const when = Number.isNaN(created.getTime()) ? 'unknown date' : formatDate(created);
+    // restoreBackup only saves a pre-restore backup when there is data to save.
+    const savedFirst = hasUserData() ? ' A backup of your current data is saved first.' : '';
     Alert.alert(
       'Restore backup?',
       `Replace your current binders and collection with this backup? ` +
-        `(${counts.binders} binders, ${counts.cards} cards owned, from ${when}). ` +
-        `A backup of your current data is saved first.`,
+        `(${counts.binders} binders, ${counts.cards} cards owned, from ${when}).` +
+        savedFirst,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -112,7 +115,16 @@ export function BackupsScreen({ navigation }: Props) {
           style: 'destructive',
           onPress: () =>
             void run('Restore failed', async () => {
-              const outcome = await restoreBackup(parsed.restore, { sourceFileName });
+              let outcome: RestoreOutcome;
+              try {
+                outcome = await restoreBackup(parsed.restore, { sourceFileName });
+              } catch (e) {
+                // The pre-restore backup runs first and the writes are one transaction,
+                // so a throw leaves the data as it was. Raw errors are for the log only.
+                console.warn('Restore failed', e);
+                Alert.alert('Restore failed. Nothing was changed.');
+                return;
+              }
               const extra = missingCardsMessage(outcome.missing);
               navigation.popToTop();
               Alert.alert('Backup restored.', extra ?? undefined);
