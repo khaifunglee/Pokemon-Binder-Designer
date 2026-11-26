@@ -656,7 +656,6 @@ function withEveryString(text: string): BackupFile {
   backup.data.collection[0].card_id = cardIds[0];
   backup.data.collection[1].card_id = cardIds[1];
   backup.data.manualVariants[0].card_id = cardIds[1];
-  backup.data.settings = { displayCurrency: text };
   backup.sets = [{ id: `${text}set`, name: text, cardIds }];
   return backup;
 }
@@ -679,7 +678,6 @@ function expectEveryStringKept(text: string) {
   expect(restore.slots[0].condition).toBe(text);
   expect(restore.collection.map((row) => row.cardId)).toEqual([`${text}c1`, `${text}c2`]);
   expect(restore.manualVariants[0].cardId).toBe(`${text}c2`);
-  expect(restore.settings).toEqual([{ key: 'displayCurrency', value: text }]);
   expect(restore.sets).toEqual([
     { id: `${text}set`, name: text, cardIds: [`${text}c1`, `${text}c2`] },
   ]);
@@ -771,6 +769,12 @@ describe('parseBackup: SQL- and script-looking strings', () => {
     const backup = validBackup();
     backup.createdAt = '<script>alert(1)</script>';
     expectReason(parse(backup), `${DAMAGED}file: createdAt invalid.`);
+  });
+
+  it('drops hostile text as displayCurrency instead of restoring it', () => {
+    const backup = validBackup();
+    backup.data.settings = { displayCurrency: payload };
+    expect(ok(parse(backup)).restore.settings).toEqual([]);
   });
 });
 
@@ -1403,5 +1407,63 @@ describe('parseBackup: referential edges', () => {
     const backup = validBackup();
     delete loose(backup.data.pages[0]).page_index;
     expectReason(parse(backup), `${DAMAGED}pages: page_index missing.`);
+  });
+});
+
+describe('parseBackup: displayCurrency allowlist', () => {
+  it.each(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'SGD', 'MYR', 'CHF', 'NZD', 'HKD', 'KRW'])(
+    'restores the supported currency %s',
+    (currency) => {
+      const backup = validBackup();
+      backup.data.settings = { displayCurrency: currency };
+      expect(ok(parse(backup)).restore.settings).toEqual([
+        { key: 'displayCurrency', value: currency },
+      ]);
+    },
+  );
+
+  // Dropped, not damaged: an older or newer app might support a currency this one doesn't.
+  it.each(['BRL', 'eur', 'EUR ', '', 'x'.repeat(200)])(
+    'drops the unsupported currency %j and restores the rest',
+    (currency) => {
+      const backup = validBackup();
+      backup.data.settings = { displayCurrency: currency };
+      const result = ok(parse(backup));
+      expect(result.restore.settings).toEqual([]);
+      expect(result.backup.data.settings).toEqual({});
+      expect(result.restore.binders).toHaveLength(1);
+    },
+  );
+
+  it('still rejects a displayCurrency that is not a string', () => {
+    const backup = loose(validBackup());
+    loose(backup.data as object).settings = { displayCurrency: 5 };
+    expectReason(parse(backup), `${DAMAGED}settings: displayCurrency invalid.`);
+  });
+});
+
+describe('parseBackup: createdAt must be toISOString output', () => {
+  it('accepts the exact shape Date.prototype.toISOString produces', () => {
+    const backup = validBackup();
+    backup.createdAt = new Date(1_700_000_000_000).toISOString();
+    expect(ok(parse(backup)).backup.createdAt).toBe('2023-11-14T22:13:20.000Z');
+  });
+
+  it.each([
+    "'; DROP TABLE x; -- 2020",
+    '2026-11-25',
+    '2026-11-25T10:00:00Z',
+    '2026-11-25T10:00:00.000+00:00',
+    '2026-11-25 10:00:00.000Z',
+    ' 2026-11-25T10:00:00.000Z',
+    '2026-11-25T10:00:00.000Z\n',
+    'Wed Nov 25 2026 10:00:00 GMT+0000',
+    '2026-13-01T10:00:00.000Z',
+    '2026-02-30T10:00:00.000Z',
+    '2026-11-25T25:00:00.000Z',
+  ])('rejects createdAt %j', (createdAt) => {
+    const backup = validBackup();
+    backup.createdAt = createdAt;
+    expectReason(parse(backup), `${DAMAGED}file: createdAt invalid.`);
   });
 });

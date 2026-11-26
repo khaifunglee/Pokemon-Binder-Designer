@@ -11,6 +11,7 @@ import {
 } from '../../db/schema';
 import { layoutSpec } from '../binder/layout';
 import { MAX_COPIES } from '../binder/limits';
+import { isSupportedCurrency } from '../currency';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
 import {
   BACKUP_FORMAT,
@@ -67,6 +68,7 @@ const MAX_ROWS = 100_000;
 const MAX_PAGE_INDEX = 99_999;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
 const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
 const THEME_KEYS: readonly (keyof VisualTheme)[] = ['coverImageUri', 'accentColor'];
 
@@ -301,6 +303,8 @@ function parseSettings(value: unknown): RestoreData['settings'] {
     if (!hasOwn(value, key)) continue;
     const settingValue = value[key];
     if (!isBoundedString(settingValue, MAX_SETTING_LENGTH)) damaged(`settings: ${key} invalid`);
+    // Dropped, not damaged: another app version might support a currency this one doesn't.
+    if (key === 'displayCurrency' && !isSupportedCurrency(settingValue)) continue;
     settings.push({ key, value: settingValue });
   }
   return settings;
@@ -375,10 +379,16 @@ function checkReferences(restore: RestoreData): void {
   }
 }
 
+/** Exactly what Date.prototype.toISOString writes, for a date that exists. */
+function isIsoTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_TIMESTAMP_PATTERN.test(value)) return false;
+  const ms = Date.parse(value);
+  // The round trip rejects dates the pattern allows but the calendar doesn't (2026-02-30).
+  return !Number.isNaN(ms) && new Date(ms).toISOString() === value;
+}
+
 function checkMetadata(file: PlainObject): void {
-  if (typeof file.createdAt !== 'string' || Number.isNaN(Date.parse(file.createdAt))) {
-    damaged('file: createdAt invalid');
-  }
+  if (!isIsoTimestamp(file.createdAt)) damaged('file: createdAt invalid');
   if (!includes(BACKUP_REASONS, file.reason)) damaged('file: reason invalid');
   if (!isBoundedString(file.appVersion, MAX_APP_VERSION_LENGTH)) {
     damaged('file: appVersion invalid');
