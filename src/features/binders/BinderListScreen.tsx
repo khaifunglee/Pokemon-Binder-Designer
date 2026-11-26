@@ -30,6 +30,9 @@ export function BinderListScreen() {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerRow}>
+          <Pressable onPress={() => navigation.navigate('Backups')} hitSlop={12}>
+            <Text style={styles.headerAction}>Backups</Text>
+          </Pressable>
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
           </Pressable>

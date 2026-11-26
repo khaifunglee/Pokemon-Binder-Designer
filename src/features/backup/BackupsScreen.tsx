@@ -1,0 +1,242 @@
+import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as DocumentPicker from 'expo-document-picker';
+import { useCallback, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import {
+  backupUri,
+  createBackup,
+  deleteBackup,
+  listBackups,
+  pruneBackups,
+  readBackupText,
+  restoreBackup,
+  shareBackup,
+} from '../../db/backupService';
+import type { BackupListItem } from '../../db/backupService';
+import { summarize } from '../../lib/backup/build';
+import type { BackupReason } from '../../lib/backup/format';
+import { missingCardsMessage } from '../../lib/backup/missing';
+import { parseBackup } from '../../lib/backup/validate';
+import type { RootStackParamList } from '../../navigation/types';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Backups'>;
+
+const REASON_LABELS: Record<BackupReason, string> = {
+  manual: 'Manual',
+  'pre-restore': 'Before restore',
+  'pre-update': 'Before app update',
+};
+
+/** "25 Nov 2026, 14:03" */
+function formatDate(date: Date): string {
+  const day = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const time = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${day}, ${time}`;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong';
+}
+
+export function BackupsScreen({ navigation }: Props) {
+  const [items, setItems] = useState<BackupListItem[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      setItems(await listBackups());
+    } catch (e) {
+      Alert.alert('Could not load backups', errorMessage(e));
+    }
+  }, []);
+
+  // A restore adds a "Before restore" row, so reload whenever the screen regains focus.
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
+
+  /** Runs one action with the busy flag set; failures are shown, never thrown. */
+  const run = async (title: string, action: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await action();
+    } catch (e) {
+      Alert.alert(title, errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const backUpNow = () =>
+    run('Backup failed', async () => {
+      await createBackup('manual');
+      await pruneBackups();
+      await reload();
+    });
+
+  /** Validates, confirms with counts from the parsed data, then restores. */
+  const restoreFromText = async (text: string, sourceFileName?: string) => {
+    const parsed = parseBackup(text);
+    if (!parsed.ok) {
+      Alert.alert("Can't restore this file", parsed.reason);
+      return;
+    }
+    // Counts come from the parsed data, not the file's stored summary, which is not trusted.
+    const counts = summarize(parsed.backup.data);
+    const created = new Date(parsed.backup.createdAt);
+    const when = Number.isNaN(created.getTime()) ? 'unknown date' : formatDate(created);
+    Alert.alert(
+      'Restore backup?',
+      `Replace your current binders and collection with this backup? ` +
+        `(${counts.binders} binders, ${counts.cards} cards owned, from ${when}). ` +
+        `A backup of your current data is saved first.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Replace',
+          style: 'destructive',
+          onPress: () =>
+            void run('Restore failed', async () => {
+              const outcome = await restoreBackup(parsed.restore, { sourceFileName });
+              const extra = missingCardsMessage(outcome.missing);
+              navigation.popToTop();
+              Alert.alert('Backup restored.', extra ?? undefined);
+            }),
+        },
+      ],
+    );
+  };
+
+  const restoreFromList = (item: BackupListItem) =>
+    run('Restore failed', async () => {
+      const text = await readBackupText(backupUri(item.fileName));
+      await restoreFromText(text, item.fileName);
+    });
+
+  const restoreFromFile = () =>
+    run('Restore failed', async () => {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/json', 'public.json', 'text/plain'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      const text = await readBackupText(result.assets[0].uri);
+      await restoreFromText(text);
+    });
+
+  const exportBackup = (item: BackupListItem) =>
+    run('Export failed', () => shareBackup(item.fileName));
+
+  const confirmDelete = (item: BackupListItem) => {
+    Alert.alert('Delete this backup?', formatDate(item.createdAt), [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () =>
+          void run('Delete failed', async () => {
+            await deleteBackup(item.fileName);
+            await reload();
+          }),
+      },
+    ]);
+  };
+
+  const showRowMenu = (item: BackupListItem) => {
+    Alert.alert(formatDate(item.createdAt), REASON_LABELS[item.reason], [
+      { text: 'Restore…', onPress: () => void restoreFromList(item) },
+      { text: 'Export…', onPress: () => void exportBackup(item) },
+      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(item) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.actions}>
+        <Pressable
+          style={[styles.primaryBtn, busy && styles.disabled]}
+          disabled={busy}
+          onPress={() => void backUpNow()}
+        >
+          <Text style={styles.primaryBtnText}>Back up now</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.secondaryBtn, busy && styles.disabled]}
+          disabled={busy}
+          onPress={() => void restoreFromFile()}
+        >
+          <Text style={styles.secondaryBtnText}>Restore from file…</Text>
+        </Pressable>
+        <Text style={styles.note}>
+          Backups here are deleted with the app (or with Expo Go). Export to Files to keep a copy.
+        </Text>
+      </View>
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.fileName}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>
+                {formatDate(item.createdAt)} · {REASON_LABELS[item.reason]}
+              </Text>
+              <Text style={styles.rowSub}>
+                {item.summary
+                  ? `${item.summary.binders} binders · ${item.summary.cards} cards owned`
+                  : "Can't read this backup"}
+              </Text>
+            </View>
+            <Pressable
+              disabled={busy}
+              onPress={() => showRowMenu(item)}
+              hitSlop={12}
+              accessibilityLabel="Backup options"
+            >
+              <Text style={[styles.menu, busy && styles.disabled]}>⋯</Text>
+            </Pressable>
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f6f6f6' },
+  actions: { padding: 16, gap: 10, alignItems: 'center' },
+  primaryBtn: {
+    backgroundColor: '#e3350d',
+    borderRadius: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  primaryBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  secondaryBtn: { paddingHorizontal: 16, paddingVertical: 10 },
+  secondaryBtnText: { color: '#e3350d', fontWeight: '600', fontSize: 15 },
+  disabled: { opacity: 0.4 },
+  note: { color: '#888', textAlign: 'center', fontSize: 13, lineHeight: 18 },
+  list: { padding: 12, gap: 8 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 16,
+  },
+  rowText: { flex: 1, gap: 2 },
+  rowTitle: { fontSize: 15, fontWeight: '600' },
+  rowSub: { fontSize: 13, color: '#888' },
+  menu: { fontSize: 24, color: '#666', paddingHorizontal: 8 },
+});
