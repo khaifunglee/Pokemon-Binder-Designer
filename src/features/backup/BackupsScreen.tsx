@@ -1,6 +1,7 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -134,7 +135,17 @@ export function BackupsScreen({ navigation }: Props) {
         copyToCacheDirectory: true,
       });
       if (result.canceled || result.assets.length === 0) return;
-      const text = await readBackupText(result.assets[0].uri);
+      const pickedUri = result.assets[0].uri;
+      let text: string;
+      try {
+        text = await readBackupText(pickedUri);
+      } finally {
+        // The picker copied the file into our cache; don't leave a copy of the backup behind.
+        // A failed cleanup must not hide the read's own result or error.
+        await FileSystem.deleteAsync(pickedUri, { idempotent: true }).catch((caught: unknown) => {
+          console.warn('Could not delete the picked backup copy', caught);
+        });
+      }
       await restoreFromText(text);
     });
 
