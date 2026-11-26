@@ -634,15 +634,18 @@ describe('parseBackup: duplicate JSON keys', () => {
   });
 });
 
-/** Gives every string field a value derived from `text`, keeping references intact. */
-function withEveryString(text: string): BackupFile {
+/**
+ * Gives every string field a value derived from `text`, keeping references intact.
+ * The binder name and slot condition get `shownText` (they forbid control characters).
+ */
+function withEveryString(text: string, shownText = text): BackupFile {
   const backup = validBackup();
   const binderId = `${text}b`;
   const pageIds = [`${text}p1`, `${text}p2`];
   const cardIds = [`${text}c1`, `${text}c2`];
   backup.appVersion = text;
   backup.data.binders[0].id = binderId;
-  backup.data.binders[0].name = text;
+  backup.data.binders[0].name = shownText;
   backup.data.pages.forEach((page, index) => {
     page.id = pageIds[index];
     page.binder_id = binderId;
@@ -652,7 +655,7 @@ function withEveryString(text: string): BackupFile {
     slot.page_id = pageIds[0];
   });
   backup.data.slots[0].card_id = cardIds[0];
-  backup.data.slots[0].condition = text;
+  backup.data.slots[0].condition = shownText;
   backup.data.collection[0].card_id = cardIds[0];
   backup.data.collection[1].card_id = cardIds[1];
   backup.data.manualVariants[0].card_id = cardIds[1];
@@ -660,12 +663,12 @@ function withEveryString(text: string): BackupFile {
   return backup;
 }
 
-function expectEveryStringKept(text: string) {
-  const result = ok(parse(withEveryString(text)));
+function expectEveryStringKept(text: string, shownText = text) {
+  const result = ok(parse(withEveryString(text, shownText)));
   const { restore } = result;
   expect(result.backup.appVersion).toBe(text);
   expect(restore.binders[0].id).toBe(`${text}b`);
-  expect(restore.binders[0].name).toBe(text);
+  expect(restore.binders[0].name).toBe(shownText);
   expect(restore.pages.map((page) => [page.id, page.binderId])).toEqual([
     [`${text}p1`, `${text}b`],
     [`${text}p2`, `${text}b`],
@@ -675,7 +678,7 @@ function expectEveryStringKept(text: string) {
     [`${text}s1`, `${text}p1`],
   ]);
   expect(restore.slots[0].cardId).toBe(`${text}c1`);
-  expect(restore.slots[0].condition).toBe(text);
+  expect(restore.slots[0].condition).toBe(shownText);
   expect(restore.collection.map((row) => row.cardId)).toEqual([`${text}c1`, `${text}c2`]);
   expect(restore.manualVariants[0].cardId).toBe(`${text}c2`);
   expect(restore.sets).toEqual([
@@ -778,12 +781,21 @@ describe('parseBackup: SQL- and script-looking strings', () => {
   });
 });
 
-const CONTROL_TEXT: [string, string][] = [
+// Allowed in ids, set names and appVersion, but not in the binder name or slot
+// condition, which are shown as the user's own text.
+const DECEPTIVE_TEXT: [string, string][] = [
   ['NUL', 'a\u0000b'],
   ['bell and escape', '\u0007\u001b[31mred'],
   ['CR LF', 'line\r\nbreak'],
+  ['tab', 'a\tb'],
+  ['DEL', 'a\u007fb'],
+  ['RTL override', 'abc\u202egpj.exe'],
+  ['LTR embedding', '\u202aabc'],
+  ['first-strong isolate', 'x\u2068y\u2069'],
+];
+
+const CONTROL_TEXT: [string, string][] = [
   ['U+2028 / U+2029', 'a b c'],
-  ['RTL override', 'abc‮gpj.exe'],
   ['zero-width and BOM', '​﻿'],
   ['lone high surrogate', 'x\ud800'],
   ['lone low surrogate', '\udfffx'],
@@ -793,6 +805,31 @@ const CONTROL_TEXT: [string, string][] = [
 describe('parseBackup: control and unusual characters', () => {
   it.each(CONTROL_TEXT)('keeps %s byte-for-byte in every free-text field', (_label, text) => {
     expectEveryStringKept(text);
+  });
+
+  it.each(DECEPTIVE_TEXT)('keeps %s byte-for-byte in ids, set names and appVersion', (_label, text) => {
+    expectEveryStringKept(text, 'Main binder');
+  });
+
+  it.each(DECEPTIVE_TEXT)('rejects %s in a binder name', (_label, text) => {
+    const backup = validBackup();
+    backup.data.binders[0].name = text;
+    expectReason(parse(backup), `${DAMAGED}binders: name invalid.`);
+  });
+
+  it.each(DECEPTIVE_TEXT)('rejects %s in a slot condition', (_label, text) => {
+    const backup = validBackup();
+    backup.data.slots[0].condition = text;
+    expectReason(parse(backup), `${DAMAGED}slots: condition invalid.`);
+  });
+
+  it('keeps an emoji ZWJ sequence in a binder name and condition', () => {
+    const backup = validBackup();
+    backup.data.binders[0].name = 'Family 👨‍👩‍👧';
+    backup.data.slots[0].condition = '👨‍👩‍👧';
+    const result = ok(parse(backup));
+    expect(result.restore.binders[0].name).toBe('Family 👨‍👩‍👧');
+    expect(result.restore.slots[0].condition).toBe('👨‍👩‍👧');
   });
 
   it('rejects a JSON file with a leading byte-order mark as not ours', () => {

@@ -13,6 +13,7 @@ import { layoutSpec } from '../binder/layout';
 import { MAX_COPIES } from '../binder/limits';
 import { isSupportedCurrency } from '../currency';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
+import { hasDeceptiveCharacters } from '../text';
 import {
   BACKUP_FORMAT,
   CURRENT_SCHEMA_VERSION,
@@ -120,6 +121,11 @@ function isBoundedString(value: unknown, maxLength: number): value is string {
   return typeof value === 'string' && value.length <= maxLength;
 }
 
+/** Text shown as the user's own words: no controls or bidi tricks from a crafted file. */
+function isShownText(value: unknown, maxLength: number): value is string {
+  return isBoundedString(value, maxLength) && !hasDeceptiveCharacters(value);
+}
+
 function isId(value: unknown): value is string {
   return isBoundedString(value, MAX_ID_LENGTH) && value.length > 0;
 }
@@ -200,7 +206,7 @@ function parseVisualTheme(value: unknown): VisualTheme | null {
 function parseBinder(value: unknown): typeof binders.$inferInsert {
   const row = requireColumns(value, 'binders', BINDER_COLUMNS);
   if (!isId(row.id)) damaged('binders: id invalid');
-  if (!isBoundedString(row.name, MAX_BINDER_NAME_LENGTH)) damaged('binders: name invalid');
+  if (!isShownText(row.name, MAX_BINDER_NAME_LENGTH)) damaged('binders: name invalid');
   if (!includes<BinderLayout>(BINDER_LAYOUTS, row.layout)) damaged('binders: layout invalid');
   if (!includes<SortStrategy>(SORT_STRATEGIES, row.sort_strategy)) {
     damaged('binders: sort_strategy invalid');
@@ -253,7 +259,7 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
   }
   if (!isId(row.card_id)) damaged('slots: card_id invalid');
   const variant = row.variant === null ? null : requireVariant(row.variant, 'slots');
-  if (row.condition !== null && !isBoundedString(row.condition, MAX_CONDITION_LENGTH)) {
+  if (row.condition !== null && !isShownText(row.condition, MAX_CONDITION_LENGTH)) {
     damaged('slots: condition invalid');
   }
   return {

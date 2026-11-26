@@ -1,4 +1,22 @@
-import { copyName, MAX_BINDER_NAME_LENGTH } from '../names';
+import { cleanBinderName, copyName, MAX_BINDER_NAME_LENGTH } from '../names';
+
+describe('cleanBinderName', () => {
+  it('strips control and bidi characters from a typed name', () => {
+    expect(cleanBinderName('Main‮ binder\u0007')).toBe('Main binder');
+  });
+
+  it('trims surrounding whitespace, as the form already did', () => {
+    expect(cleanBinderName('  Main binder \n')).toBe('Main binder');
+  });
+
+  it('keeps emoji and accented letters', () => {
+    expect(cleanBinderName('Pokémon 👨‍👩‍👧')).toBe('Pokémon 👨‍👩‍👧');
+  });
+
+  it('returns an empty string when nothing visible is left', () => {
+    expect(cleanBinderName('‮\u0000 ')).toBe('');
+  });
+});
 
 describe('copyName', () => {
   it('appends " (copy)" to a short name', () => {

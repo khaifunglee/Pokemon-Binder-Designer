@@ -261,3 +261,78 @@ describe("missingCardsMessage edge cases", () => {
     ).toBe(`1 card from <b>x</b> isn't${tail}`);
   });
 });
+
+describe('partitionForCatalogue: set names in the missing-cards message', () => {
+  function withSets(sets: RestoreData['sets']): RestoreData {
+    const input = restoreData();
+    input.sets = sets;
+    return input;
+  }
+
+  it("uses this device's name for a set id it has, not the file's", () => {
+    const input = withSets([
+      { id: 'x', name: 'Your account is locked, call 555-0100', cardIds: ['gone-1'] },
+    ]);
+    const { missing } = partitionForCatalogue(input, known, new Map([['x', 'Delta Reign']]));
+    expect(missing.setNames).toEqual(['Delta Reign']);
+  });
+
+  it("falls back to the file's name for a set id this device lacks", () => {
+    const input = withSets([{ id: 'new', name: 'Ascended Heroes', cardIds: ['gone-1'] }]);
+    const { missing } = partitionForCatalogue(input, known, new Map([['x', 'Delta Reign']]));
+    expect(missing.setNames).toEqual(['Ascended Heroes']);
+  });
+
+  it('removes control and bidi characters from a file name', () => {
+    const input = withSets([
+      { id: 'new', name: 'Delta\u0000 Reign‮\r\n⁦x\u007f', cardIds: ['gone-1'] },
+    ]);
+    const { missing } = partitionForCatalogue(input, known);
+    expect(missing.setNames).toEqual(['Delta Reignx']);
+  });
+
+  it('truncates a file name to 40 characters and marks the cut', () => {
+    const input = withSets([{ id: 'new', name: 'x'.repeat(41), cardIds: ['gone-1'] }]);
+    const { missing } = partitionForCatalogue(input, known);
+    expect(missing.setNames).toEqual([`${'x'.repeat(40)}…`]);
+  });
+
+  it('keeps a 40-character file name whole', () => {
+    const input = withSets([{ id: 'new', name: 'x'.repeat(40), cardIds: ['gone-1'] }]);
+    const { missing } = partitionForCatalogue(input, known);
+    expect(missing.setNames).toEqual(['x'.repeat(40)]);
+  });
+
+  it('cleans before truncating, so controls do not use up the 40 characters', () => {
+    const input = withSets([
+      { id: 'new', name: '‮'.repeat(50) + 'Delta Reign', cardIds: ['gone-1'] },
+    ]);
+    const { missing } = partitionForCatalogue(input, known);
+    expect(missing.setNames).toEqual(['Delta Reign']);
+  });
+
+  it('leaves out a file name with nothing visible left', () => {
+    const input = withSets([
+      { id: 'new', name: '‮\u0000', cardIds: ['gone-1'] },
+      { id: 'y', name: 'Ascended Heroes', cardIds: ['gone-2'] },
+    ]);
+    const { missing } = partitionForCatalogue(input, known);
+    expect(missing.setNames).toEqual(['Ascended Heroes']);
+  });
+
+  it('does not truncate or alter a local name', () => {
+    const local = 'Scarlet & Violet—Black Star Promos (Special Edition)';
+    const input = withSets([{ id: 'x', name: 'ignored', cardIds: ['gone-1'] }]);
+    const { missing } = partitionForCatalogue(input, known, new Map([['x', local]]));
+    expect(missing.setNames).toEqual([local]);
+  });
+
+  it('sorts by the chosen names', () => {
+    const input = withSets([
+      { id: 'x', name: 'Aaa from file', cardIds: ['gone-1'] },
+      { id: 'y', name: 'Bbb', cardIds: ['gone-2'] },
+    ]);
+    const { missing } = partitionForCatalogue(input, known, new Map([['x', 'Zzz local']]));
+    expect(missing.setNames).toEqual(['Bbb', 'Zzz local']);
+  });
+});

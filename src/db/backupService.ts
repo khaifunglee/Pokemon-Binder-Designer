@@ -19,7 +19,7 @@ import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
-import { appSettings, binders, cards, collection, pages, slots } from './schema';
+import { appSettings, binders, cards, collection, pages, sets, slots } from './schema';
 import { chunk, loadVariantSources } from './variantSources';
 
 const BACKUP_DIR = `${FileSystem.documentDirectory}backups/`;
@@ -229,6 +229,16 @@ function knownCardIds(cardIds: string[]): Set<string> {
   return known;
 }
 
+/** This device's names for the given set ids; ids it doesn't have are left out. */
+function localSetNames(setIds: string[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const ids of chunk(setIds)) {
+    const rows = db.select({ id: sets.id, name: sets.name }).from(sets).where(inArray(sets.id, ids)).all();
+    for (const row of rows) names.set(row.id, row.name);
+  }
+  return names;
+}
+
 function restoredCardIds(restore: RestoreData): Set<string> {
   const ids = new Set<string>();
   for (const slot of restore.slots) if (slot.cardId != null) ids.add(slot.cardId);
@@ -256,7 +266,9 @@ export async function restoreBackup(
 
   // Cards missing from this catalogue would break foreign keys, so they are stripped first.
   const known = knownCardIds([...restoredCardIds(restore)]);
-  const { restore: data, missing } = partitionForCatalogue(restore, known);
+  // Missing sets are named from this device's catalogue where possible, not the file.
+  const setNames = localSetNames(restore.sets.map((set) => set.id));
+  const { restore: data, missing } = partitionForCatalogue(restore, known, setNames);
 
   // Sync callback with .all()/.run() only: drizzle's expo-sqlite transaction
   // commits as soon as the callback returns, so an awaited query would run
