@@ -1,3 +1,4 @@
+import { MAX_COPIES } from '../binder/limits';
 import { parseCsv } from './csv';
 import type { ImportFormat, ImportRow, ParsedImport } from './types';
 
@@ -134,6 +135,10 @@ export function parseImportCsv(text: string): ParsedImport {
     const quantity = raw.quantity === undefined ? 1 : Number(raw.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       skipped.push({ line, reason: `bad quantity "${raw.quantity}"` });
+      continue;
+    }
+    if (Math.floor(quantity) > MAX_COPIES) {
+      skipped.push({ line, reason: `quantity over ${MAX_COPIES} ("${raw.quantity}")` });
       continue;
     }
     const number = normalizeNumber(raw.number);

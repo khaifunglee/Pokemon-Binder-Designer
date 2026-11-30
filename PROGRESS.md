@@ -6,9 +6,45 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-11-25): roadmap step 2 (catalogue onboarding) Simulator-checked on branch `feat/step2-catalogue`; PR open for review. Step 1 merged (PR #1). Next after step 2: roadmap step 3 (local backup / restore). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-11-30): roadmap step 3 (local backup / restore) Simulator-checked on branch `feat/step3-backup`; PR next. Steps 1–2 merged (PR #1, #2). Then: get the app onto the phone on its own branch (EAS dev build, D11, and/or the SDK upgrade, D12 — not chosen yet), then roadmap step 4 (its "fix before or during" list is in docs/idea.md). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 2: catalogue onboarding (2026-11-23) — Simulator-checked, PR open
+## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
+
+Spec: docs/superpowers/specs/2026-11-25-step3-backup-restore-design.md. Plan:
+docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
+- **What it does:** a Backups screen (binder list header) with Back up now, Restore from
+  a listed backup or a file picked in Files, Export through the share sheet, Delete.
+  Backups are versioned JSON of user data only (binders, pages, slots, collection,
+  `cards.manual_variants`, `displayCurrency`); the catalogue is re-downloaded instead.
+  Automatic backups before every restore (if there is data) and before a database
+  update. 5 newest kept in total; the restore source is never deleted.
+- **Trust boundary:** `parseBackup` (`src/lib/backup/validate.ts`) checks a file fully
+  before anything is written: exact columns (own keys), enums, `KNOWN_VARIANTS`,
+  quantities 1–999, strict ISO `createdAt`, supported currencies (others dropped),
+  hex accent colour (cover image dropped), no control/bidi characters in names and
+  conditions, references and layout bounds, 20 MB and 100k-row caps. Restore is one
+  synchronous transaction; cards not on the device restore as empty pockets and are
+  named in a message. `createBackup` validates its own output before writing.
+- **Upgrade rule:** every migration needs an `UPGRADES` entry (CLAUDE.md); tests fail
+  if an entry is missing or the validator's column lists drift from the schema.
+- **999-copy cap (user decision):** in the file check, CSV import (over 999 skipped and
+  reported; merged totals split into pockets of ≤ 999), stacking, collection writes and
+  the checklist ("Limit reached"). A one-time startup repair splits older pockets over
+  999, caps owned counts and cleans binder names, with one "Data adjusted" message.
+- **Reviews:** 8 task reviews, a final whole-branch review, two security audits (no
+  Critical/High; injection paths SQL, prototype pollution, paths, URIs verified safe),
+  a test-writer pass (321 hostile/malformed-input tests). 784 Jest tests.
+- **Simulator check (2026-11-30):** all pass — back up, restore + undo, export and restore
+  from file, retention, refused files (newer version, renamed PNG, bad `createdAt`,
+  quantity 1000, RTL binder name), currency `XYZ` dropped / `AUD` restored, CSV cap and
+  split, pre-update backup via a throwaway no-op migration (not committed), startup
+  repair (message once, not on relaunch). The renamed-PNG case first showed the generic
+  error (iOS throws decoding binary as UTF-8); fixed in `5033926`, re-test pending.
+- Follow-ups: docs/idea.md roadmap step 4 "fix before or during" list, Backlog item 12,
+  and Deferred minors "From roadmap step 3".
+- NEEDS: phone check (with the EAS dev build), Hermes deep-nesting check.
+
+## Roadmap step 2: catalogue onboarding (2026-11-23) — DONE, merged 2026-11-25 (PR #2)
 
 Spec: docs/superpowers/specs/2026-11-23-step2-catalogue-onboarding-design.md. Plan:
 docs/superpowers/plans/2026-11-23-step2-catalogue-onboarding.md.
@@ -520,7 +556,9 @@ paid) deliberately not pursued in MVP; user informed.
   mid-drag; revisit when page deletion (D4) lands in step 7.
 - `app.json` bundle id is still `com.anonymous.pokebinder`; change before
   any store release (D13).
-- README Demo / "What I learned" TODOs and the LICENSE decision (D16).
+- README Demo / "What I learned" TODOs (D16): the user fills these in after the roadmap
+  is complete. Licence settled 2026-11-25: none (all rights reserved); Expo's template
+  LICENSE removed.
 - No API keys needed: TCGdex and frankfurter.dev are both keyless.
 - (Merge-pocket and Pokédex-gaps items removed: both features were cut in
   step 1, D20.)

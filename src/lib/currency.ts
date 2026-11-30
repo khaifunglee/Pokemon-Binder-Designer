@@ -1,5 +1,27 @@
 /** Pure currency conversion/formatting for USD-canonical prices. */
 
+/** Currencies we surface in the picker (all present in ECB rates). */
+export const SUPPORTED_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'AUD',
+  'CAD',
+  'SGD',
+  'MYR',
+  'CHF',
+  'NZD',
+  'HKD',
+  'KRW',
+] as const;
+
+export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
+
+export function isSupportedCurrency(value: unknown): value is SupportedCurrency {
+  return typeof value === 'string' && (SUPPORTED_CURRENCIES as readonly string[]).includes(value);
+}
+
 export function convertUsd(amountUsd: number, ratePerUsd: number): number {
   return amountUsd * ratePerUsd;
 }

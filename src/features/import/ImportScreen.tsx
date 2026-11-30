@@ -65,7 +65,8 @@ export function ImportScreen({ route, navigation }: Props) {
         'Import complete',
         `${result.pocketsFilled} pockets filled` +
           (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
-          `, collection updated.`,
+          `, collection updated.` +
+          (result.ownedCapped > 0 ? `\n\n${result.ownedCapped} owned counts were capped at 999.` : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {

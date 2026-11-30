@@ -10,6 +10,7 @@ import {
 /* test edit */
 import { BINDER_LAYOUTS } from "../../db/schema";
 import type { BinderLayout } from "../../db/schema";
+import { cleanBinderName } from '../../lib/binder/names';
 
 export interface BinderFormValues {
   name: string;
@@ -49,7 +50,7 @@ export function BinderFormModal({
     }
   }, [visible, initialName]);
 
-  const canSubmit = name.trim().length > 0;
+  const canSubmit = cleanBinderName(name).length > 0;
 
   return (
     <Modal
@@ -122,7 +123,7 @@ export function BinderFormModal({
             <Pressable
               style={[styles.actionBtn, !canSubmit && styles.disabled]}
               disabled={!canSubmit}
-              onPress={() => onSubmit({ name: name.trim(), layout, pageCount })}
+              onPress={() => onSubmit({ name: cleanBinderName(name), layout, pageCount })}
             >
               <Text style={styles.submitText}>{submitLabel}</Text>
             </Pressable>

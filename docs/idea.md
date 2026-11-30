@@ -191,6 +191,19 @@ Each step gets its own plan → approval → tested commits.
 3. **Local backup / restore.**
 4. **CSV import adapters** (D6, D7): Collectr → TCGplayer → pkmnbindr, against my real
    exports. **I need to provide the three export files by this step.**
+   Also fix before or during step 4 (logged 2026-11-30, from the step 3 Simulator check):
+   - **Stack duplicates does nothing when a stack would pass 999.** Confirming the stack of
+     two large Registeel pockets changed nothing and said nothing. Show a message that a
+     pocket holds at most 999 copies.
+   - **Unstacking a large stack breaks the app** (the binder grows by hundreds of pockets).
+     Make stacking compulsory for any pocket over 100 copies: block unstacking and turning
+     stacking off while one exists, with a message saying why.
+   - **Import with stacking on merges different variants of one card under the first row's
+     variant** (e.g. 999 normal + 999 holo is recorded as normal), found in the step 3
+     review. Older than step 3; fix with the import rework.
+   - **Before step 5's migration:** run the startup data repair before the pre-update
+     backup. Otherwise old over-limit data makes that backup fail on the first launch of
+     the update (Continue without backup still works).
 5. **Template binders:** binder kind plus scope in the data model. Set (complete / master) →
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list.
@@ -235,6 +248,10 @@ Each step gets its own plan → approval → tested commits.
     (`sm3.5` → `sm35`, `swsh4.5sv` → `swsh45sv`, …). Recent sets still need another source.
 11. **Variant menu: show in-use manual variants as greyed, not removable** (alternative to
     today's "Remove" that explains it's in use). E.g. "Reverse Holo (added by you, in use)".
+12. **Is quantity worth recording as data?** (added 2026-11-30, revisit in step 4.) Owned
+    counts and stacked pockets drive the 999 cap, stacking, unstacking, import merging and
+    the startup repair. Decide whether collectors need exact counts, or whether "owned /
+    not owned" per variant (plus an optional count) is enough.
 
 ### Deferred minors (low risk, from reviews)
 
@@ -254,6 +271,20 @@ From roadmap step 2 (2026-11-23):
 - No response-size cap before `res.json()` (TCGdex responses are ≤ ~300 KB per set today).
 - Upstream GraphQL error text is logged untruncated.
 - In-use variants read/write can still race against the older async services above.
+
+From roadmap step 3 (2026-11-26 to 2026-11-30):
+- Repair message plurals read "1 pockets … were split".
+- A failed restore shows the generic text even when the pre-restore backup's self-check
+  gave a readable reason.
+- Raw error text still reaches the screen in the checklist (variant and re-sync errors),
+  the import screen ("Import failed") and the PNG export.
+- The startup repair has no upper bound for absurd pre-cap quantities (about 1e8 copies
+  would build that many pockets in one transaction).
+- Pages with fewer pockets than their layout are accepted on restore.
+- Restore and parsing run on the JS thread (a few seconds near the 20 MB cap).
+- Set names shown after a restore come from the file when the set isn't on the device
+  (cleaned and cut to 40 characters).
+- Hermes deep-nesting behaviour of `JSON.parse` not yet checked on a device.
 
 ---
 

@@ -67,7 +67,10 @@ describe('planUnstack', () => {
       slot('s2', 'b', 1),
       slot('s3', 'c', 2),
     ]);
-    expect(plan.updates).toEqual([{ slotId: 's1' }, { slotId: 's3' }]);
+    expect(plan.updates).toEqual([
+      { slotId: 's1', quantity: 1 },
+      { slotId: 's3', quantity: 1 },
+    ]);
     expect(plan.overflow).toEqual([
       { cardId: 'a', variant: 'holofoil', condition: 'NM' },
       { cardId: 'a', variant: 'holofoil', condition: 'NM' },
@@ -102,6 +105,82 @@ describe('planConsolidate — edge cases', () => {
       slot('s2', 'a', 1, { variant: 'reverseHolofoil' }),
     ]);
     expect(plan).toEqual({ updates: [{ slotId: 's1', quantity: 2 }], clears: ['s2'] });
+  });
+});
+
+describe('stacking never exceeds MAX_COPIES (999)', () => {
+  it('stacks onto a pocket holding 998, reaching 999', () => {
+    expect(
+      resolvePlacement({
+        variantStacking: true,
+        cardId: 'a',
+        existing: [{ slotId: 's1', cardId: 'a', quantity: 998 }],
+      }),
+    ).toEqual({ action: 'stack', slotId: 's1', newQuantity: 999 });
+  });
+
+  it('places a new pocket when the only stack is full', () => {
+    expect(
+      resolvePlacement({
+        variantStacking: true,
+        cardId: 'a',
+        existing: [{ slotId: 's1', cardId: 'a', quantity: 999 }],
+      }),
+    ).toEqual({ action: 'place' });
+  });
+
+  it('stacks onto the first pocket of that card that still has room', () => {
+    expect(
+      resolvePlacement({
+        variantStacking: true,
+        cardId: 'a',
+        existing: [
+          { slotId: 's1', cardId: 'a', quantity: 999 },
+          { slotId: 's2', cardId: 'a', quantity: 4 },
+        ],
+      }),
+    ).toEqual({ action: 'stack', slotId: 's2', newQuantity: 5 });
+  });
+
+  it('consolidates up to exactly 999', () => {
+    const plan = planConsolidate([slot('s1', 'a', 500), slot('s2', 'a', 499)]);
+    expect(plan).toEqual({ updates: [{ slotId: 's1', quantity: 999 }], clears: ['s2'] });
+  });
+
+  it('leaves duplicates that would push a stack past 999 in their own pockets', () => {
+    const plan = planConsolidate([
+      slot('s1', 'a', 600),
+      slot('s2', 'a', 500),
+      slot('s3', 'a', 399),
+      slot('s4', 'a', 1),
+    ]);
+    expect(plan).toEqual({ updates: [{ slotId: 's1', quantity: 999 }], clears: ['s3'] });
+  });
+
+  it('makes no change when no duplicate fits into the first pocket', () => {
+    const plan = planConsolidate([slot('s1', 'a', 999), slot('s2', 'a', 1)]);
+    expect(plan).toEqual({ updates: [], clears: [] });
+  });
+
+  it('caps unstack overflow at 998 copies per pocket for oversized rows', () => {
+    // 5000, not MAX_SAFE_INTEGER: an uncapped loop over that would hang the suite.
+    const plan = planUnstack([slot('s1', 'a', 5000), slot('s2', 'b', 3)]);
+    expect(plan.updates).toEqual([
+      { slotId: 's1', quantity: 4002 },
+      { slotId: 's2', quantity: 1 },
+    ]);
+    expect(plan.overflow.filter((copy) => copy.cardId === 'a')).toHaveLength(998);
+    expect(plan.overflow.filter((copy) => copy.cardId === 'b')).toHaveLength(2);
+  });
+
+  it('keeps the copies that do not get their own pocket in the original pocket', () => {
+    const big = planUnstack([slot('s1', 'a', 1500)]);
+    expect(big.updates).toEqual([{ slotId: 's1', quantity: 502 }]);
+    expect(big.overflow).toHaveLength(998);
+
+    const small = planUnstack([slot('s1', 'a', 5)]);
+    expect(small.updates).toEqual([{ slotId: 's1', quantity: 1 }]);
+    expect(small.overflow).toHaveLength(4);
   });
 });
 

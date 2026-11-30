@@ -122,6 +122,45 @@ describe('planPlacements', () => {
     ]);
   });
 
+  it('splits merged copies over 999 into pockets of at most 999, in order', () => {
+    const twoFull = [
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+    ];
+    expect(planPlacements(twoFull, false)).toEqual([
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+    ]);
+
+    const fifteenHundred = [
+      { cardId: 'a', variant: 'normal', quantity: 900 },
+      { cardId: 'b', variant: 'normal', quantity: 1 },
+      { cardId: 'a', variant: 'normal', quantity: 600 },
+    ];
+    expect(planPlacements(fifteenHundred, false)).toEqual([
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 501 },
+      { cardId: 'b', variant: 'normal', quantity: 1 },
+    ]);
+
+    expect(planPlacements([{ cardId: 'a', variant: 'normal', quantity: 999 }], false)).toEqual([
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+    ]);
+  });
+
+  it('splits per card with stacking on', () => {
+    const big = [
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'holofoil', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 5 },
+    ];
+    expect(planPlacements(big, true)).toEqual([
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 999 },
+      { cardId: 'a', variant: 'normal', quantity: 5 },
+    ]);
+  });
+
   it('merges per card with stacking on', () => {
     expect(planPlacements(rows, true)).toEqual([
       { cardId: 'a', variant: 'normal', quantity: 6 },

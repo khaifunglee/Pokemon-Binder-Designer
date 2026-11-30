@@ -1,6 +1,7 @@
 import { asc, desc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
+import { copyName } from '../lib/binder/names';
 import { buildBinder, buildPages } from '../lib/binder/provision';
 import type { NewBinderInput } from '../lib/binder/provision';
 import type { Db } from './client';
@@ -109,7 +110,7 @@ export async function duplicateBinder(
   const copy: BinderRow = {
     ...source,
     id: randomUUID(),
-    name: `${source.name} (copy)`,
+    name: copyName(source.name),
     createdAt: now,
     updatedAt: now,
   };

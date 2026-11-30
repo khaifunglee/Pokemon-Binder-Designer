@@ -80,7 +80,7 @@ export async function unstackDuplicates(db: Db, binderId: string): Promise<numbe
 
   await db.transaction(async (tx) => {
     for (const u of plan.updates) {
-      await tx.update(slots).set({ quantity: 1 }).where(eq(slots.id, u.slotId));
+      await tx.update(slots).set({ quantity: u.quantity }).where(eq(slots.id, u.slotId));
     }
     for (let i = 0; i < plan.overflow.length; i++) {
       const o = plan.overflow[i];

@@ -1,11 +1,12 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useDbReady } from './src/db/hooks';
 import { OnboardingScreen } from './src/features/catalogue/OnboardingScreen';
+import { BackupsScreen } from './src/features/backup/BackupsScreen';
 import { BinderListScreen } from './src/features/binders/BinderListScreen';
 import { BinderScreen } from './src/features/binders/BinderScreen';
 import { PickerCardsScreen } from './src/features/cards/PickerCardsScreen';
@@ -16,17 +17,42 @@ import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
 import { StatsScreen } from './src/features/binders/StatsScreen';
+import { isUserFacingError } from './src/lib/userFacingError';
 import type { RootStackParamList } from './src/navigation/types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function App() {
-  const { ready, error, onboarded, finishOnboarding } = useDbReady();
+  const {
+    ready,
+    error,
+    onboarded,
+    finishOnboarding,
+    backupError,
+    retryBackup,
+    continueWithoutBackup,
+  } = useDbReady();
 
+  if (backupError) {
+    return (
+      <View style={[styles.gate, styles.padded]}>
+        <Text style={styles.headline}>Couldn&apos;t save a backup before updating your data.</Text>
+        <Text style={styles.detail}>
+          {isUserFacingError(backupError) ? backupError.message : 'Please try again.'}
+        </Text>
+        <Pressable style={styles.button} onPress={retryBackup}>
+          <Text style={styles.buttonText}>Retry</Text>
+        </Pressable>
+        <Pressable style={styles.secondary} onPress={continueWithoutBackup}>
+          <Text style={styles.secondaryText}>Continue without backup</Text>
+        </Pressable>
+      </View>
+    );
+  }
   if (error) {
     return (
       <View style={styles.gate}>
-        <Text>Database migration failed: {error.message}</Text>
+        <Text>Database update failed. Please restart the app.</Text>
       </View>
     );
   }
@@ -58,6 +84,11 @@ export default function App() {
             component={ChecklistSetsScreen}
             options={{ title: 'Checklists' }}
           />
+          <Stack.Screen
+            name="Backups"
+            component={BackupsScreen}
+            options={{ title: 'Backups' }}
+          />
           <Stack.Screen name="Checklist" component={ChecklistScreen} />
           <Stack.Screen
             name="Import"
@@ -83,4 +114,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
+  // Same look as the onboarding screen's buttons, so startup screens match.
+  padded: { padding: 32, gap: 14 },
+  headline: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  detail: { fontSize: 15, textAlign: 'center', color: '#333' },
+  button: {
+    backgroundColor: '#e3350d',
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  secondary: { paddingHorizontal: 20, paddingVertical: 10 },
+  secondaryText: { color: '#e3350d', fontWeight: '600', fontSize: 15 },
 });

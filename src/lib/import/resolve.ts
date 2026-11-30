@@ -1,3 +1,4 @@
+import { MAX_COPIES } from '../binder/limits';
 import type { ImportRow } from './types';
 
 /**
@@ -99,7 +100,8 @@ export interface PlannedPlacement {
  * rows for the same card merge into one pocket (quantities summed);
  * otherwise same card+variant rows still merge (a CSV listing the same
  * printing twice means more copies, not more pockets), but distinct
- * variants get their own pockets.
+ * variants get their own pockets. A merged total over MAX_COPIES is split
+ * into consecutive pockets of at most MAX_COPIES, so no copy is dropped.
  */
 export function planPlacements(
   matched: { cardId: string; variant: string; quantity: number }[],
@@ -115,5 +117,15 @@ export function planPlacements(
       byKey.set(key, { ...m });
     }
   }
-  return [...byKey.values()];
+
+  const placements: PlannedPlacement[] = [];
+  for (const merged of byKey.values()) {
+    let remaining = merged.quantity;
+    while (remaining > MAX_COPIES) {
+      placements.push({ ...merged, quantity: MAX_COPIES });
+      remaining -= MAX_COPIES;
+    }
+    placements.push({ ...merged, quantity: remaining });
+  }
+  return placements;
 }

@@ -4,6 +4,8 @@
  * (quantity + 1) instead of filling a second pocket.
  */
 
+import { MAX_COPIES } from './limits';
+
 export interface StackCandidate {
   slotId: string;
   cardId: string | null;
@@ -20,7 +22,8 @@ export function resolvePlacement(opts: {
   existing: StackCandidate[];
 }): PlacementResolution {
   if (!opts.variantStacking) return { action: 'place' };
-  const match = opts.existing.find((s) => s.cardId === opts.cardId);
+  // A full stack takes no more copies, so the next one gets its own pocket.
+  const match = opts.existing.find((s) => s.cardId === opts.cardId && s.quantity < MAX_COPIES);
   if (!match) return { action: 'place' };
   return { action: 'stack', slotId: match.slotId, newQuantity: match.quantity + 1 };
 }
@@ -56,16 +59,24 @@ export function planConsolidate(slots: StackSlotState[]): ConsolidatePlan {
   const plan: ConsolidatePlan = { updates: [], clears: [] };
   for (const group of byCard.values()) {
     if (group.length < 2) continue;
-    const total = group.reduce((n, s) => n + s.quantity, 0);
+    let total = group[0].quantity;
+    const cleared: string[] = [];
+    for (const s of group.slice(1)) {
+      // Copies that would overfill the stack stay in their own pocket.
+      if (total + s.quantity > MAX_COPIES) continue;
+      total += s.quantity;
+      cleared.push(s.slotId);
+    }
+    if (cleared.length === 0) continue;
     plan.updates.push({ slotId: group[0].slotId, quantity: total });
-    plan.clears.push(...group.slice(1).map((s) => s.slotId));
+    plan.clears.push(...cleared);
   }
   return plan;
 }
 
 export interface UnstackPlan {
-  /** Stacked pockets drop back to quantity 1. */
-  updates: { slotId: string }[];
+  /** Stacked pockets keep the copies that did not get a pocket of their own (1 normally). */
+  updates: { slotId: string; quantity: number }[];
   /** Copies that need pockets of their own, in source order. */
   overflow: { cardId: string; variant: string | null; condition: string | null }[];
 }
@@ -78,8 +89,11 @@ export function planUnstack(slots: StackSlotState[]): UnstackPlan {
   const plan: UnstackPlan = { updates: [], overflow: [] };
   for (const s of slots) {
     if (s.cardId === null || s.quantity <= 1) continue;
-    plan.updates.push({ slotId: s.slotId });
-    for (let i = 1; i < s.quantity; i++) {
+    // Defensive cap for rows stored before MAX_COPIES existed: the original
+    // pocket keeps the rest rather than dropping them.
+    const overflowCount = Math.min(s.quantity - 1, MAX_COPIES - 1);
+    plan.updates.push({ slotId: s.slotId, quantity: s.quantity - overflowCount });
+    for (let i = 0; i < overflowCount; i++) {
       plan.overflow.push({ cardId: s.cardId, variant: s.variant, condition: s.condition });
     }
   }

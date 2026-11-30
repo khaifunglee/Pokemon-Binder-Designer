@@ -1,5 +1,6 @@
 import { eq, max, sql } from 'drizzle-orm';
 
+import { SUPPORTED_CURRENCIES } from '../lib/currency';
 import type { Db } from './client';
 import { appSettings, exchangeRates } from './schema';
 
@@ -9,21 +10,8 @@ export const RATES_TTL_MS = 24 * 60 * 60 * 1000;
 
 const CURRENCY_KEY = 'displayCurrency';
 
-/** Currencies we surface in the picker (all present in ECB rates). */
-export const SUPPORTED_CURRENCIES = [
-  'USD',
-  'EUR',
-  'GBP',
-  'JPY',
-  'AUD',
-  'CAD',
-  'SGD',
-  'MYR',
-  'CHF',
-  'NZD',
-  'HKD',
-  'KRW',
-] as const;
+// Re-exported so existing imports (StatsScreen) keep working; the list lives in src/lib.
+export { SUPPORTED_CURRENCIES };
 
 /**
  * Refresh cached exchange rates when stale. Offline failures leave the

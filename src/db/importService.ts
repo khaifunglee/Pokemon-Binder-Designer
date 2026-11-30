@@ -106,6 +106,8 @@ export interface ImportApplyResult {
   pocketsFilled: number;
   pagesAdded: number;
   collectionEntries: number;
+  /** Owned counts that would have gone over 999 and were capped. */
+  ownedCapped: number;
 }
 
 /**
@@ -179,7 +181,7 @@ export async function applyImport(
     }
   });
 
-  await addOwned(
+  const { cappedCount } = await addOwned(
     db,
     placements.map((p) => ({
       cardId: p.cardId,
@@ -193,5 +195,6 @@ export async function applyImport(
     pocketsFilled: placements.length,
     pagesAdded,
     collectionEntries: placements.length,
+    ownedCapped: cappedCount,
   };
 }

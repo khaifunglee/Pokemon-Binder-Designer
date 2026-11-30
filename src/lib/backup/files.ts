@@ -1,0 +1,53 @@
+import { KEEP_BACKUPS, type BackupReason } from './format';
+
+const PREFIX = 'pokebinder-backup-';
+// Anchored at the end because 'pre-restore' / 'pre-update' contain a hyphen.
+const REASON_SUFFIX = /-(manual|pre-restore|pre-update)\.json$/;
+
+export function backupFileName(createdAt: Date, reason: BackupReason): string {
+  // ':' is not allowed in file names on some platforms.
+  const time = createdAt.toISOString().replace(/:/g, '-');
+  return `${PREFIX}${time}-${reason}.json`;
+}
+
+export function parseBackupFileName(
+  name: string,
+): { createdAt: Date; reason: BackupReason } | null {
+  if (!name.startsWith(PREFIX)) return null;
+  const suffix = REASON_SUFFIX.exec(name);
+  if (!suffix) return null;
+
+  const reason = suffix[1] as BackupReason;
+  const timePart = name.slice(PREFIX.length, suffix.index);
+  // Restore ':' in the time portion only (the date part uses '-' legitimately).
+  const match = /^(\d{4}-\d{2}-\d{2}T)(\d{2})-(\d{2})-(\d{2}\.\d{3}Z)$/.exec(timePart);
+  if (!match) return null;
+
+  const createdAt = new Date(`${match[1]}${match[2]}:${match[3]}:${match[4]}`);
+  if (Number.isNaN(createdAt.getTime())) return null;
+  // Round-trip keeps parsing strict (rejects e.g. month 13 that Date might normalise).
+  if (backupFileName(createdAt, reason) !== name) return null;
+  return { createdAt, reason };
+}
+
+/**
+ * Names to delete so only the newest `keep` backups remain. Names that do not
+ * parse are never candidates, and `protectedName` (e.g. the file being restored)
+ * is never returned even when it is old enough to be pruned.
+ */
+export function selectForDeletion(
+  names: string[],
+  keep: number = KEEP_BACKUPS,
+  protectedName?: string,
+): string[] {
+  const parsed = names.flatMap((name) => {
+    const info = parseBackupFileName(name);
+    return info ? [{ name, time: info.createdAt.getTime() }] : [];
+  });
+  parsed.sort((a, b) => b.time - a.time);
+  // The protected file occupies one of the kept slots, so the total left on disk stays at `keep`.
+  const protectedPresent = parsed.some((entry) => entry.name === protectedName);
+  const candidates = parsed.filter((entry) => entry.name !== protectedName);
+  const keepOthers = protectedPresent ? Math.max(keep - 1, 0) : keep;
+  return candidates.slice(keepOthers).map((entry) => entry.name);
+}
