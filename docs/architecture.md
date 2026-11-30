@@ -43,16 +43,16 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 ## 3. Structure
 
 ```
-App.tsx                 Startup gate (useDbReady) + navigation stack (10 screens)
+App.tsx                 Startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
 index.ts                Expo entry
-drizzle/                SQL migrations 0000–0003 + migrations.js (bundled into the app)
+drizzle/                SQL migrations 0000–0005 + migrations.js (bundled into the app)
 drizzle.config.ts       drizzle-kit config (dialect sqlite, driver expo)
 babel/metro config      Inline-import .sql files so migrations ship in the bundle
 src/
   db/                   SQLite access layer + app services (impure, async, take a Db)
     schema.ts           Drizzle tables (source of truth for the data model)
     client.ts           Opens pokebinder.db, WAL + foreign keys, exports `db`
-    hooks.ts            useDbReady: migrations → onboarding gate or background sync
+    hooks.ts            useDbReady: pre-update backup → migrate → data repair → onboarding gate or background sync
     ingest.ts           Sets catalog (REST, no TCG Pocket), REST price/variant writes, stats prices
     catalogueSync.ts    GraphQL per-set card sync, onboarding, startup sync, variant top-up
     variantSources.ts   Loads each card's stored variant sources + in-use variants
@@ -63,16 +63,20 @@ src/
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
     stackingService.ts statsService.ts      Variant (un)stacking, completion/cost stats
     ratesService.ts                         FX rates + display currency (app_settings)
-    backupService.ts    (planned, step 3) backup export/restore I/O: reads and writes the SQLite tables, share sheet
+    backupService.ts    Backup I/O: schema-agnostic raw export, write/list/share/prune files, atomic restore
+    repairService.ts    One-time startup repair of data stored before the 999-copy cap / name cleaning
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
                         completion, diff (move engine), moveText (phrasing)
     import/             csv (RFC 4180 parser), formats (header detection), resolve (card matching)
     tcgdex/             api client (pooled REST), graphql client + queries, types, mappers,
                         filter (Pocket exclusion), variants (merge rules), syncPlan (what's due)
-    backup/             versioned JSON backup format (format.ts: schema version, types),
-                        upgrades (upgrade chain, one step per migration), validate (planned)
-    search.ts currency.ts throttle.ts catalogueLog.ts ([catalogue] console lines)
+    backup/             format (schema version, types), upgrades (one step per migration),
+                        validate (parseBackup: the trust boundary for files), build, missing
+                        (cards not on this device), files (names + retention), startup
+                        (pre-update decision), repair (pre-cap data planner)
+    binder/limits.ts    MAX_COPIES = 999 per pocket and per owned card + variant
+    search.ts currency.ts text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
                         ShuffleOverlay), stats, mirror capture, move list
@@ -81,6 +85,7 @@ src/
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
     checklist/          per-set checklists with optimistic multi-tap toggles
     import/             CSV import flow
+    backup/             Backups screen: back up, restore (list or file), export, delete
   navigation/types.ts   RootStackParamList (typed route params)
   state/uiStore.ts      Zustand: "last placed pocket" signal for the sleeve animation
   state/syncStore.ts    Zustand: catalogue sync phase + message for onboarding and the status line
@@ -95,7 +100,8 @@ changes `binders`, `pages`, `slots`, `collection`, `cards.manual_variants` or a
 backed-up setting, the entry must transform old backup data and get a test with a
 sample backup. New user data must also be added to the backup
 (`src/db/backupService.ts` export, `src/lib/backup/validate.ts`).
-`upgrades.test.ts` fails if an entry is missing.
+`upgrades.test.ts` fails if an entry is missing, and `validate.test.ts` fails if the
+validator's column lists drift from `src/db/schema.ts`.
 
 ## 4. Data flow
 
@@ -117,9 +123,13 @@ sample backup. New user data must also be added to the backup
 
 ```
 App → useDbReady
-  1. useMigrations (drizzle/*.sql)                     — blocks UI until done
+  0. migrations pending, schema ≥ 6 and user data exists → pre-update backup
+     (fails → "Couldn't save a backup…" screen: Retry / Continue without backup)
+  1. migrate (drizzle/*.sql)                           — blocks UI until done
      (0004 is the one-time step 1 wipe of user data + catalogue)
      (0005 adds the step 2 columns and marks every set for re-download)
+     then repairStoredData(): split pockets > 999, cap owned counts, clean binder
+     names (no-op on clean data; failure never blocks start; one "Data adjusted" alert)
   2. not onboarded → OnboardingScreen: runOnboarding()
        ingestSets() (REST set list, Pocket lookup; fails → Retry screen)
        → syncSetCards() per set over GraphQL, 4 at a time, resumable
