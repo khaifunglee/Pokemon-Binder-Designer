@@ -14,7 +14,7 @@ import {
   type RawRow,
 } from '../lib/backup/format';
 import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing';
-import { parseBackup, type RestoreData } from '../lib/backup/validate';
+import { NOT_A_BACKUP, parseBackup, type RestoreData } from '../lib/backup/validate';
 import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
 import { UserFacingError } from '../lib/userFacingError';
@@ -217,7 +217,14 @@ export async function readBackupText(uri: string): Promise<string> {
   const info = await FileSystem.getInfoAsync(uri);
   if (!info.exists) throw new UserFacingError('Backup file not found.');
   if (info.size > MAX_BACKUP_BYTES) throw new UserFacingError(TOO_LARGE);
-  return FileSystem.readAsStringAsync(uri);
+  try {
+    return await FileSystem.readAsStringAsync(uri);
+  } catch (e) {
+    // iOS decodes the file as UTF-8 and throws for binary files (e.g. a renamed PNG),
+    // before parseBackup ever sees it. Any file we can't read as text isn't a backup.
+    console.warn('Backup read failed', errorSummary(e));
+    throw new UserFacingError(NOT_A_BACKUP);
+  }
 }
 
 function knownCardIds(cardIds: string[]): Set<string> {

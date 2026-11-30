@@ -48,7 +48,7 @@ export type ParseResult =
   | { ok: true; backup: BackupFile; restore: RestoreData }
   | { ok: false; reason: string };
 
-const NOT_A_BACKUP = "This file isn't a PokéBinder backup.";
+export const NOT_A_BACKUP = "This file isn't a PokéBinder backup.";
 const TOO_NEW = 'This backup is from a newer version of the app. Update the app, then restore.';
 const TOO_OLD = "This backup is from an older version of the app and can't be restored.";
 const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
