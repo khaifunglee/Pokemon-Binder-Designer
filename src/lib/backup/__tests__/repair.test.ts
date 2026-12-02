@@ -202,7 +202,7 @@ describe('repairMessage', () => {
 
   it('lists every part', () => {
     expect(repairMessage({ pocketsSplit: 2, ownedCapped: 3, namesCleaned: 1 })).toBe(
-      "Some data was adjusted to fit the app's limits: 2 pockets over 999 copies were split, 3 owned counts were capped at 999, 1 binder names had hidden characters removed.",
+      "Some data was adjusted to fit the app's limits: 2 pockets over 999 copies were split, 3 owned counts were capped at 999, 1 binder name had hidden characters removed.",
     );
   });
 
@@ -211,7 +211,13 @@ describe('repairMessage', () => {
       "Some data was adjusted to fit the app's limits: 4 owned counts were capped at 999.",
     );
     expect(repairMessage({ pocketsSplit: 1, ownedCapped: 0, namesCleaned: 2 })).toBe(
-      "Some data was adjusted to fit the app's limits: 1 pockets over 999 copies were split, 2 binder names had hidden characters removed.",
+      "Some data was adjusted to fit the app's limits: 1 pocket over 999 copies was split, 2 binder names had hidden characters removed.",
+    );
+  });
+
+  it('uses singular wording for counts of one', () => {
+    expect(repairMessage({ pocketsSplit: 1, ownedCapped: 1, namesCleaned: 1 })).toBe(
+      "Some data was adjusted to fit the app's limits: 1 pocket over 999 copies was split, 1 owned count was capped at 999, 1 binder name had hidden characters removed.",
     );
   });
 });

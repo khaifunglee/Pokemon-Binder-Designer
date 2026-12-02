@@ -161,10 +161,27 @@ export function isEmptyRepairPlan(plan: RepairPlan): boolean {
 /** Alert text after a startup repair, or null when nothing changed. */
 export function repairMessage(counts: RepairCounts): string | null {
   const parts: string[] = [];
-  if (counts.pocketsSplit > 0) parts.push(`${counts.pocketsSplit} pockets over 999 copies were split`);
-  if (counts.ownedCapped > 0) parts.push(`${counts.ownedCapped} owned counts were capped at 999`);
-  if (counts.namesCleaned > 0) {
-    parts.push(`${counts.namesCleaned} binder names had hidden characters removed`);
+  const { pocketsSplit, ownedCapped, namesCleaned } = counts;
+  if (pocketsSplit > 0) {
+    parts.push(
+      pocketsSplit === 1
+        ? '1 pocket over 999 copies was split'
+        : `${pocketsSplit} pockets over 999 copies were split`,
+    );
+  }
+  if (ownedCapped > 0) {
+    parts.push(
+      ownedCapped === 1
+        ? '1 owned count was capped at 999'
+        : `${ownedCapped} owned counts were capped at 999`,
+    );
+  }
+  if (namesCleaned > 0) {
+    parts.push(
+      namesCleaned === 1
+        ? '1 binder name had hidden characters removed'
+        : `${namesCleaned} binder names had hidden characters removed`,
+    );
   }
   if (parts.length === 0) return null;
   return `Some data was adjusted to fit the app's limits: ${parts.join(', ')}.`;
