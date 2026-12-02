@@ -6,7 +6,7 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-11-30): roadmap step 3 (local backup / restore) Simulator-checked on branch `feat/step3-backup`; PR next. Steps 1–2 merged (PR #1, #2). Then: get the app onto the phone on its own branch (EAS dev build, D11, and/or the SDK upgrade, D12 — not chosen yet), then roadmap step 4 (its "fix before or during" list is in docs/idea.md). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-02): steps 1–3 merged (PR #1, #2, #3). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Current work: roadmap step 4 on branch `feat/step4-import` (its "fix before or during" list is in docs/idea.md). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
 ## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
 
