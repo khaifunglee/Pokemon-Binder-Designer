@@ -109,9 +109,8 @@ The per-set **checklist** screen and a set template binder are two views of the 
   against real exports I provide from **Collectr, TCGplayer and pkmnbindr**. Collectr comes
   first, because it's where my collection lives. My own export is also the realistic
   dataset for the 60fps pass.
-- **D7. Import stacks onto existing pockets.** With variant stacking on, an imported card
-  increases the quantity of a pocket already holding that card, not just pockets within
-  the same batch. Applies to collection binders only.
+- **D7. ~~Import stacks onto existing pockets.~~** *Superseded 2026-12-03 by D22: pockets no
+  longer hold counts. An imported card that is already in the binder is not placed again.*
 - **D8. ~~Pokédex gaps.~~** *Superseded 2026-11-22: binder kinds replace the gaps option.
   Template = gaps, collection binder = no gaps.*
 - **D9. Rarity ordering.** Make the ladder case-insensitive and add the rarity strings
@@ -165,6 +164,32 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D21. CLAUDE.md follows this doc.** Its MVP scope, data model and out-of-scope list are
   updated to match these verdicts, so future sessions don't build against the old scope.
 
+### Quantity rework (2026-12-03, settles backlog #12)
+- **D22. Owned / not owned, not copy counts.** The app is an organizer and completion
+  tracker, not an inventory counter (Collectr does that). Built as roadmap step 4a.
+  - **Collection:** a row means owned, plus a `has_spares` flag ("I have more than one").
+    `quantity_owned` is dropped; the migration sets spares where the old count was > 1.
+  - **Pockets:** `slots.quantity` is dropped, so one card per pocket. An old pocket with
+    quantity > 1 keeps one card and sets spares on that card + variant.
+  - **The 999 cap goes away:** `MAX_COPIES`, owned-count capping, the import split into
+    pockets of ≤ 999, and the repair's split and cap passes. Only name cleaning stays.
+  - **Backups:** an `UPGRADES` entry transforms old backups the same way, tested against a
+    sample backup; the validator's column lists follow the schema.
+  - **Checklist:** tap toggles owned and long-press opens the variant menu, as before. The
+    −/+ stepper becomes a ">1" spares chip. Un-owning a card clears its spares.
+  - **Import:** a "4×" row imports as owned + spares, with a summary line. Counts aren't stored.
+- **D23. Variant stacking, redefined.** Collection binders only.
+  - **On:** one pocket per card per binder, holding each owned variant at most once. Its
+    badges are read live from `collection` (so they show a variant owned anywhere, even if
+    it sits in another binder; per-pocket overrides only if step 8 shows a need).
+  - **Off:** one pocket per card + variant per binder.
+  - **Either way:** placing a card + variant already in the binder is refused with
+    "Already in this binder (page N)".
+  - **Badges:** TCGdex has one image per card, so every variant except the base print gets
+    one (RH, 1st, W, Holo). In TCGdex, WotC "unlimited" is the `normal` variant.
+  - **Migration:** in a binder with stacking on, variant pockets of the same card merge into
+    the first one. Freed pockets stay empty until the next re-sort (no surprise reshuffle).
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -189,21 +214,18 @@ Each step gets its own plan → approval → tested commits.
 2. **Catalogue onboarding** (D18): GraphQL bulk sync with progress and offline retry, an
    `illustrator` column, the variant fix (checklist fix (a)), and missing-image placeholders.
 3. **Local backup / restore.**
-4. **CSV import adapters** (D6, D7): Collectr → TCGplayer → pkmnbindr, against my real
-   exports. **I need to provide the three export files by this step.**
-   Also fix before or during step 4 (logged 2026-11-30, from the step 3 Simulator check):
-   - **Stack duplicates does nothing when a stack would pass 999.** Confirming the stack of
-     two large Registeel pockets changed nothing and said nothing. Show a message that a
-     pocket holds at most 999 copies.
-   - **Unstacking a large stack breaks the app** (the binder grows by hundreds of pockets).
-     Make stacking compulsory for any pocket over 100 copies: block unstacking and turning
-     stacking off while one exists, with a message saying why.
-   - **Import with stacking on merges different variants of one card under the first row's
-     variant** (e.g. 999 normal + 999 holo is recorded as normal), found in the step 3
-     review. Older than step 3; fix with the import rework.
-   - **Before step 5's migration:** run the startup data repair before the pre-update
-     backup. Otherwise old over-limit data makes that backup fail on the first launch of
-     the update (Continue without backup still works).
+4. Split into two PRs on 2026-12-03:
+   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR. **First task:** run the
+      startup data repair before the pre-update backup (`src/db/hooks.ts`). 4a's migration
+      is the first to trigger that backup, and old over-limit data would make it fail on
+      the first launch (Continue without backup still works).
+   2. **4b. CSV import adapters** (D6): Collectr → TCGplayer → pkmnbindr, against my real
+      exports, built on the 4a model. **I need to provide the three export files by then.**
+
+   Logged 2026-11-30 from the step 3 Simulator check, now removed by 4a's redesign rather
+   than patched: stacking past 999 does nothing; unstacking a large stack adds hundreds of
+   pockets; import with stacking on records different variants under the first row's
+   variant.
 5. **Template binders:** binder kind plus scope in the data model. Set (complete / master) →
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list.
@@ -248,10 +270,8 @@ Each step gets its own plan → approval → tested commits.
     (`sm3.5` → `sm35`, `swsh4.5sv` → `swsh45sv`, …). Recent sets still need another source.
 11. **Variant menu: show in-use manual variants as greyed, not removable** (alternative to
     today's "Remove" that explains it's in use). E.g. "Reverse Holo (added by you, in use)".
-12. **Is quantity worth recording as data?** (added 2026-11-30, revisit in step 4.) Owned
-    counts and stacked pockets drive the 999 cap, stacking, unstacking, import merging and
-    the startup repair. Decide whether collectors need exact counts, or whether "owned /
-    not owned" per variant (plus an optional count) is enough.
+12. ~~**Is quantity worth recording as data?**~~ *Settled 2026-12-03: no. See D22 and D23,
+    built as roadmap step 4a.*
 
 ### Deferred minors (low risk, from reviews)
 
@@ -273,11 +293,11 @@ From roadmap step 2 (2026-11-23):
 - In-use variants read/write can still race against the older async services above.
 
 From roadmap step 3 (2026-11-26 to 2026-11-30):
-- Repair message plurals read "1 pockets … were split".
+- ~~Repair message plurals read "1 pockets … were split".~~ Fixed 2026-12-02.
 - A failed restore shows the generic text even when the pre-restore backup's self-check
   gave a readable reason.
-- Raw error text still reaches the screen in the checklist (variant and re-sync errors),
-  the import screen ("Import failed") and the PNG export.
+- Raw error text still reaches the screen in the checklist (variant and re-sync errors)
+  and the PNG export. (The import screen was fixed 2026-12-02.)
 - The startup repair has no upper bound for absurd pre-cap quantities (about 1e8 copies
   would build that many pockets in one transaction).
 - Pages with fewer pockets than their layout are accepted on restore.
