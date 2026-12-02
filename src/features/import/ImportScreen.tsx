@@ -16,11 +16,24 @@ import {
 import { db } from '../../db/client';
 import { applyImport, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
+import { errorSummary } from '../../lib/errorSummary';
 import { parseImportCsv } from '../../lib/import/formats';
 import type { ImportFormat } from '../../lib/import/types';
+import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Import'>;
+
+/**
+ * Only messages we wrote are shown: other errors can carry SQL with bound
+ * values (card ids, binder names) or local file paths, so they are logged by
+ * class name only.
+ */
+function importErrorMessage(error: unknown, fallback: string): string {
+  if (isUserFacingError(error)) return error.message;
+  console.warn('Import failed', errorSummary(error));
+  return fallback;
+}
 
 type Phase =
   | { kind: 'idle' }
@@ -52,7 +65,7 @@ export function ImportScreen({ route, navigation }: Props) {
       });
     } catch (e) {
       setPhase({ kind: 'idle' });
-      Alert.alert('Import failed', e instanceof Error ? e.message : 'Could not read file');
+      Alert.alert('Import failed', importErrorMessage(e, 'Could not read or match this file.'));
     }
   };
 
@@ -71,7 +84,7 @@ export function ImportScreen({ route, navigation }: Props) {
       );
     } catch (e) {
       setPhase({ kind: 'idle' });
-      Alert.alert('Import failed', e instanceof Error ? e.message : 'Unknown error');
+      Alert.alert('Import failed', importErrorMessage(e, 'Something went wrong while filling the binder.'));
     }
   };
 
