@@ -29,7 +29,7 @@ import { addPages, touchBinder, updateBinder } from '../../db/binders';
 import { db } from '../../db/client';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
-import { clearSlot, setSlotQuantity, swapSlotContents } from '../../db/slots';
+import { clearSlot, mergeSlotVariant, swapSlotContents } from '../../db/slots';
 import {
   countStackOff,
   countStackOn,
@@ -39,7 +39,7 @@ import {
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
-import { MAX_COPIES } from '../../lib/binder/limits';
+import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 import { DragOverlay } from './DragOverlay';
@@ -325,23 +325,24 @@ export function BinderScreen({ route, navigation }: Props) {
   const finishSwap = useCallback(
     (source: PocketVM, target: PocketVM) => {
       if (target.slot.id === source.slot.id) return;
-      // Dropping onto the same card while stacking combines the pockets,
-      // unless the combined stack would pass MAX_COPIES; then they just swap.
-      const stacks =
-        stackingRef.current &&
-        source.slot.cardId !== null &&
-        source.slot.cardId === target.slot.cardId &&
-        target.slot.quantity + source.slot.quantity <= MAX_COPIES;
-      const action = stacks
-        ? setSlotQuantity(
-            db,
-            target.slot.id,
-            target.slot.quantity + source.slot.quantity,
-          ).then(() => clearSlot(db, source.slot.id))
-        : swapSlotContents(db, source.slot, target.slot);
-      void action
-        .then(() => touchBinder(db, binderId))
-        .then(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+      const drop = resolveDrop({
+        stacking: stackingRef.current,
+        source: source.slot,
+        target: target.slot,
+      });
+      try {
+        if (drop === 'merge') {
+          mergeSlotVariant(db, source.slot);
+        } else {
+          swapSlotContents(db, source.slot, target.slot);
+        }
+      } catch (e) {
+        console.warn('[dnd] drop failed', errorSummary(e));
+        Alert.alert('Card not moved', 'Something went wrong. Your pockets were not changed.');
+        return;
+      }
+      void touchBinder(db, binderId);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
     [binderId],
   );

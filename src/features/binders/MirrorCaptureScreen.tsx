@@ -16,11 +16,12 @@ import { addPages, touchBinder } from '../../db/binders';
 import { searchCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
-import { clearSlot, placeCard } from '../../db/slots';
+import { clearSlot } from '../../db/slots';
 import { layoutSpec } from '../../lib/binder/layout';
 import { likePattern } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { CardFace } from '../cards/CardFace';
+import { placeIntoSlot } from '../cards/placement';
 import { variantLabel } from '../cards/variantLabels';
 import { CARD_ASPECT, PageGrid } from './PageGrid';
 import { useBinderSpread } from './useBinderSpread';
@@ -89,10 +90,11 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
 
   const pick = (card: CardRow, variant?: string) => {
     if (!currentPocket) return;
-    void placeCard(db, currentPocket.slot.id, {
-      cardId: card.id,
-      variant: variant ?? card.variants[0] ?? 'normal',
-    }).then(() => touchBinder(db, binderId));
+    // Capture records the physical pocket as it is, so it never merges into an earlier one.
+    // A failed write keeps the pointer here, so the capture stays in step with the real binder.
+    if (!placeIntoSlot(db, binderId, currentPocket.slot.id, card, variant, { neverStack: true })) {
+      return;
+    }
     void Haptics.selectionAsync();
     advance();
   };

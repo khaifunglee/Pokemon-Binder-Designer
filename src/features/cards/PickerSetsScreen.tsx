@@ -52,7 +52,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   }, [query, searching]);
 
   const pick = (card: CardRow, variant?: string) => {
-    void placeIntoSlot(db, binderId, slotId, card, variant);
+    placeIntoSlot(db, binderId, slotId, card, variant);
     navigation.goBack();
   };
 

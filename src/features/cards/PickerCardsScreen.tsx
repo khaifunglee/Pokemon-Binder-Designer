@@ -75,7 +75,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
         <Pressable
           style={{ width: cardWidth }}
           onPress={() => {
-            void placeIntoSlot(db, binderId, slotId, item);
+            placeIntoSlot(db, binderId, slotId, item);
             navigation.pop(2); // back past the set picker to the binder
           }}
           onLongPress={() => {
@@ -88,7 +88,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
                 ...item.variants.map((variant) => ({
                   text: variantLabel(variant),
                   onPress: () => {
-                    void placeIntoSlot(db, binderId, slotId, item, variant);
+                    placeIntoSlot(db, binderId, slotId, item, variant);
                     navigation.pop(2);
                   },
                 })),

@@ -1,68 +1,117 @@
-import { planStackOff, planStackOn, resolvePlacement } from '../stacking';
-
-const existing = [
-  { slotId: 's1', cardId: 'cel25-1', quantity: 1 },
-  { slotId: 's2', cardId: 'cel25-2', quantity: 3 },
-];
+import { planStackOff, planStackOn, resolveDrop, resolvePlacement } from '../stacking';
 
 describe('resolvePlacement', () => {
-  it('places normally when stacking is off', () => {
+  const pocket = (slotId: string, cardId: string | null, variant: string | null) => ({
+    slotId,
+    cardId,
+    variant,
+  });
+  const base = {
+    stacking: true,
+    placeMarksOwned: true,
+    targetSlotId: 't',
+    cardId: 'c1',
+    variant: 'holofoil',
+    binderPockets: [] as ReturnType<typeof pocket>[],
+    printPlacedElsewhere: false,
+  };
+
+  it('stacks onto the first pocket holding another variant when this print is not in the binder', () => {
     expect(
-      resolvePlacement({ variantStacking: false, cardId: 'cel25-1', existing }),
-    ).toEqual({ action: 'place' });
+      resolvePlacement({
+        ...base,
+        binderPockets: [
+          pocket('a', 'c2', 'normal'),
+          pocket('b', 'c1', 'normal'),
+          pocket('c', 'c1', 'reverseHolofoil'),
+          pocket('t', null, null),
+        ],
+      }),
+    ).toEqual({ action: 'stack', slotId: 'b' });
   });
 
-  it('places normally when the card is not in the binder', () => {
+  it('places a second copy when the same print is already in the binder, with spares when the setting is on', () => {
     expect(
-      resolvePlacement({ variantStacking: true, cardId: 'cel25-99', existing }),
-    ).toEqual({ action: 'place' });
+      resolvePlacement({
+        ...base,
+        binderPockets: [pocket('a', 'c1', 'normal'), pocket('b', 'c1', 'holofoil'), pocket('t', null, null)],
+        printPlacedElsewhere: true,
+      }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: true, markSpares: true });
   });
 
-  it('stacks onto the existing pocket and bumps quantity', () => {
+  it('always places when stacking is off', () => {
     expect(
-      resolvePlacement({ variantStacking: true, cardId: 'cel25-2', existing }),
-    ).toEqual({ action: 'stack', slotId: 's2', newQuantity: 4 });
+      resolvePlacement({
+        ...base,
+        stacking: false,
+        binderPockets: [pocket('a', 'c1', 'normal'), pocket('t', null, null)],
+      }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: true, markSpares: false });
   });
 
-  it('handles an empty binder', () => {
+  it('marks nothing owned when placing does not mark owned', () => {
     expect(
-      resolvePlacement({ variantStacking: true, cardId: 'cel25-1', existing: [] }),
-    ).toEqual({ action: 'place' });
+      resolvePlacement({
+        ...base,
+        placeMarksOwned: false,
+        printPlacedElsewhere: true,
+        binderPockets: [pocket('a', 'c1', 'holofoil'), pocket('t', null, null)],
+      }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: false, markSpares: false });
+  });
+
+  it('sets no spares when the print is not placed anywhere else', () => {
+    expect(
+      resolvePlacement({ ...base, binderPockets: [pocket('t', null, null)], printPlacedElsewhere: false }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: true, markSpares: false });
+  });
+
+  it('sets no spares when only the target pocket already holds the same print', () => {
+    expect(
+      resolvePlacement({
+        ...base,
+        binderPockets: [pocket('t', 'c1', 'holofoil')],
+        printPlacedElsewhere: false,
+      }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: true, markSpares: false });
+  });
+
+  it('never stacks onto a pocket whose variant is unknown', () => {
+    expect(
+      resolvePlacement({ ...base, binderPockets: [pocket('a', 'c1', null), pocket('t', null, null)] }),
+    ).toEqual({ action: 'place', slotId: 't', markOwned: true, markSpares: false });
   });
 });
 
-describe('stacking never exceeds MAX_COPIES (999)', () => {
-  it('stacks onto a pocket holding 998, reaching 999', () => {
-    expect(
-      resolvePlacement({
-        variantStacking: true,
-        cardId: 'a',
-        existing: [{ slotId: 's1', cardId: 'a', quantity: 998 }],
-      }),
-    ).toEqual({ action: 'stack', slotId: 's1', newQuantity: 999 });
+describe('resolveDrop', () => {
+  const at = (cardId: string | null, variant: string | null) => ({ cardId, variant });
+
+  it('merges the same card with different variants when stacking is on', () => {
+    expect(resolveDrop({ stacking: true, source: at('c1', 'holofoil'), target: at('c1', 'normal') })).toBe(
+      'merge',
+    );
   });
 
-  it('places a new pocket when the only stack is full', () => {
-    expect(
-      resolvePlacement({
-        variantStacking: true,
-        cardId: 'a',
-        existing: [{ slotId: 's1', cardId: 'a', quantity: 999 }],
-      }),
-    ).toEqual({ action: 'place' });
+  it('swaps the same card and same variant', () => {
+    expect(resolveDrop({ stacking: true, source: at('c1', 'normal'), target: at('c1', 'normal') })).toBe(
+      'swap',
+    );
   });
 
-  it('stacks onto the first pocket of that card that still has room', () => {
-    expect(
-      resolvePlacement({
-        variantStacking: true,
-        cardId: 'a',
-        existing: [
-          { slotId: 's1', cardId: 'a', quantity: 999 },
-          { slotId: 's2', cardId: 'a', quantity: 4 },
-        ],
-      }),
-    ).toEqual({ action: 'stack', slotId: 's2', newQuantity: 5 });
+  it('swaps when stacking is off', () => {
+    expect(resolveDrop({ stacking: false, source: at('c1', 'holofoil'), target: at('c1', 'normal') })).toBe(
+      'swap',
+    );
+  });
+
+  it('swaps different cards, empty targets and unknown variants', () => {
+    expect(resolveDrop({ stacking: true, source: at('c1', 'holofoil'), target: at('c2', 'normal') })).toBe(
+      'swap',
+    );
+    expect(resolveDrop({ stacking: true, source: at('c1', 'holofoil'), target: at(null, null) })).toBe('swap');
+    expect(resolveDrop({ stacking: true, source: at('c1', null), target: at('c1', 'normal') })).toBe('swap');
+    expect(resolveDrop({ stacking: true, source: at('c1', 'holofoil'), target: at('c1', null) })).toBe('swap');
   });
 });
 
