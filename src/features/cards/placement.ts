@@ -71,7 +71,7 @@ export function placeIntoSlot(
         markOwnedSync(tx, [{ cardId: card.id, variant: chosenVariant, spares: false }]);
       } else {
         tx.update(slots)
-          .set({ cardId: card.id, variant: chosenVariant, quantity: 1, condition: null })
+          .set({ cardId: card.id, variant: chosenVariant, condition: null })
           .where(eq(slots.id, result.slotId))
           .run();
         if (result.markOwned) {

@@ -39,7 +39,7 @@ export function partitionForCatalogue(
 
   const slots = restore.slots.map((slot) =>
     slot.cardId != null && noteUnknown(slot.cardId)
-      ? { ...slot, cardId: null, variant: null, quantity: 1, condition: null }
+      ? { ...slot, cardId: null, variant: null, condition: null }
       : slot,
   );
   const collection = restore.collection.filter(

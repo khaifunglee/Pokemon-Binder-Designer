@@ -10,7 +10,6 @@ import {
   type VisualTheme,
 } from '../../db/schema';
 import { layoutSpec } from '../binder/layout';
-import { MAX_COPIES } from '../binder/limits';
 import { isSupportedCurrency } from '../currency';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
 import { hasDeceptiveCharacters } from '../text';
@@ -91,13 +90,11 @@ export const SLOT_COLUMNS = [
   'slot_index',
   'card_id',
   'variant',
-  'quantity',
   'condition',
 ] as const;
 export const COLLECTION_COLUMNS = [
   'card_id',
   'variant',
-  'quantity_owned',
   'has_spares',
 ] as const;
 
@@ -155,14 +152,6 @@ function requireColumns(value: unknown, table: string, columns: readonly string[
   // All columns are present, so any extra own key (JSON.parse stores even
   // "__proto__" as one) makes the count differ.
   if (Object.keys(value).length !== columns.length) damaged(`${table}: unknown column`);
-  return value;
-}
-
-// Capped at MAX_COPIES: every app write path is, and an uncapped slot quantity
-// would make unstacking create one pocket per copy.
-function requireQuantity(value: unknown, table: string, field: string): number {
-  if (!isInteger(value)) damaged(`${table}: ${field} not an integer`);
-  if (value < 1 || value > MAX_COPIES) damaged(`${table}: ${field} out of range`);
   return value;
 }
 
@@ -252,7 +241,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
   if (!isId(row.id)) damaged('slots: id invalid');
   if (!isId(row.page_id)) damaged('slots: page_id invalid');
   if (!isInteger(row.slot_index)) damaged('slots: slot_index not an integer');
-  const quantity = requireQuantity(row.quantity, 'slots', 'quantity');
   if (row.card_id === null) {
     // An empty pocket carries no card details.
     if (row.variant !== null || row.condition !== null) {
@@ -264,7 +252,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
       slotIndex: row.slot_index,
       cardId: null,
       variant: null,
-      quantity,
       condition: null,
     };
   }
@@ -279,7 +266,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
     slotIndex: row.slot_index,
     cardId: row.card_id,
     variant,
-    quantity,
     condition: row.condition,
   };
 }
@@ -290,7 +276,6 @@ function parseCollectionRow(value: unknown): typeof collection.$inferInsert {
   return {
     cardId: row.card_id,
     variant: requireVariant(row.variant, 'collection'),
-    quantityOwned: requireQuantity(row.quantity_owned, 'collection', 'quantity_owned'),
     // SQLite stores the boolean as 0/1; anything else is not something the app wrote.
     hasSpares: requireFlag(row.has_spares, 'collection', 'has_spares'),
   };

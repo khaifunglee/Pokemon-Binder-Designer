@@ -44,7 +44,6 @@ export function buildPageSlots(
     slotIndex,
     cardId: null,
     variant: null,
-    quantity: 1,
     condition: null,
   }));
 }

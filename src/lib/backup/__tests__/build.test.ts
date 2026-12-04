@@ -7,9 +7,9 @@ function rawExport(): RawExport {
     pages: [],
     slots: [],
     collection: [
-      { card_id: "a-1", variant: "normal", quantity_owned: 1 },
-      { card_id: "a-1", variant: "holofoil", quantity_owned: 2 },
-      { card_id: "b-7", variant: "normal", quantity_owned: 1 },
+      { card_id: "a-1", variant: "normal", has_spares: 0 },
+      { card_id: "a-1", variant: "holofoil", has_spares: 1 },
+      { card_id: "b-7", variant: "normal", has_spares: 0 },
     ],
     manualVariants: [{ card_id: "a-1", manual_variants: ["holofoil"] }],
     settings: [
@@ -27,7 +27,7 @@ function rawExport(): RawExport {
 }
 
 const meta = {
-  schemaVersion: 7,
+  schemaVersion: 8,
   reason: "manual" as const,
   now: new Date("2026-11-25T10:00:00.000Z"),
   appVersion: "1.0.0",
@@ -58,7 +58,7 @@ describe("buildBackup", () => {
     const backup = buildBackup(rawExport(), meta);
     expect(backup.format).toBe(BACKUP_FORMAT);
     expect(backup.createdAt).toBe("2026-11-25T10:00:00.000Z");
-    expect(backup.schemaVersion).toBe(7);
+    expect(backup.schemaVersion).toBe(8);
     expect(backup.reason).toBe("manual");
     expect(backup.appVersion).toBe("1.0.0");
     expect(backup.summary).toEqual({ binders: 1, cards: 2 });

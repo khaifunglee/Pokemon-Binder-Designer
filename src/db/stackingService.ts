@@ -78,7 +78,7 @@ export function stackVariants(db: Db, binderId: string): number {
     markOwnedSync(tx, plan.ownVariants.map((own) => ({ ...own, spares: false })));
     for (const slotId of plan.clears) {
       tx.update(slots)
-        .set({ cardId: null, variant: null, quantity: 1, condition: null })
+        .set({ cardId: null, variant: null, condition: null })
         .where(eq(slots.id, slotId))
         .run();
     }
@@ -106,7 +106,7 @@ export function unstackVariants(db: Db, binderId: string): number {
 
     fills.forEach((fill, i) => {
       tx.update(slots)
-        .set({ cardId: fill.cardId, variant: fill.variant, quantity: 1, condition: null })
+        .set({ cardId: fill.cardId, variant: fill.variant, condition: null })
         .where(eq(slots.id, targetSlotIds[i]))
         .run();
     });

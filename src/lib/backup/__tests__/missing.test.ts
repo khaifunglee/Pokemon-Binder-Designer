@@ -12,7 +12,6 @@ function restoreData(): RestoreData {
         slotIndex: 0,
         cardId: "known-1",
         variant: "normal",
-        quantity: 2,
         condition: "NM",
       },
       {
@@ -21,13 +20,12 @@ function restoreData(): RestoreData {
         slotIndex: 1,
         cardId: "gone-1",
         variant: "holofoil",
-        quantity: 3,
         condition: "LP",
       },
     ],
     collection: [
-      { cardId: "known-1", variant: "normal", quantityOwned: 1 },
-      { cardId: "gone-1", variant: "holofoil", quantityOwned: 1 },
+      { cardId: "known-1", variant: "normal" },
+      { cardId: "gone-1", variant: "holofoil" },
     ],
     manualVariants: [
       { cardId: "known-1", variants: ["holofoil"] },
@@ -52,7 +50,6 @@ describe("partitionForCatalogue", () => {
       slotIndex: 1,
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     });
   });
@@ -60,7 +57,7 @@ describe("partitionForCatalogue", () => {
   it("drops collection and manual rows of unknown cards and reports them", () => {
     const { restore, missing } = partitionForCatalogue(restoreData(), known);
     expect(restore.collection).toEqual([
-      { cardId: "known-1", variant: "normal", quantityOwned: 1 },
+      { cardId: "known-1", variant: "normal" },
     ]);
     expect(restore.manualVariants).toEqual([
       { cardId: "known-1", variants: ["holofoil"] },
@@ -146,7 +143,6 @@ describe("partitionForCatalogue edge cases", () => {
       slotIndex: 2,
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     });
     const { restore, missing } = partitionForCatalogue(input, known);
@@ -177,14 +173,13 @@ describe("partitionForCatalogue edge cases", () => {
     expect(missing.cardCount).toBe(3);
   });
 
-  it("resets a stripped stacked pocket to quantity 1 even with no variant", () => {
+  it("strips a pocket of an unknown card even with no variant", () => {
     const input = restoreData();
-    input.slots[1] = { ...input.slots[1], variant: null, quantity: 7 };
+    input.slots[1] = { ...input.slots[1], variant: null };
     const { restore } = partitionForCatalogue(input, known);
     expect(restore.slots[1]).toMatchObject({
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     });
   });

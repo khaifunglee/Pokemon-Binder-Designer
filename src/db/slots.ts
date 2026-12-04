@@ -5,36 +5,12 @@ import { markOwnedSync } from './collectionService';
 import { slots } from './schema';
 import type { SlotRow } from './schema';
 
-export interface SlotPlacement {
-  cardId: string;
-  variant: string;
-  quantity?: number;
-  condition?: string | null;
-}
-
-export async function placeCard(
-  db: Db,
-  slotId: string,
-  placement: SlotPlacement,
-): Promise<void> {
-  await db
-    .update(slots)
-    .set({
-      cardId: placement.cardId,
-      variant: placement.variant,
-      quantity: placement.quantity ?? 1,
-      condition: placement.condition ?? null,
-    })
-    .where(eq(slots.id, slotId));
-}
-
 export async function clearSlot(db: Db, slotId: string): Promise<void> {
   await db
     .update(slots)
     .set({
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     })
     .where(eq(slots.id, slotId));
@@ -45,10 +21,9 @@ export async function clearSlot(db: Db, slotId: string): Promise<void> {
  * Synchronous transaction: an async callback is not atomic on expo-sqlite.
  */
 export function swapSlotContents(db: Db, a: SlotRow, b: SlotRow): void {
-  const contents = ({ cardId, variant, quantity, condition }: SlotRow) => ({
+  const contents = ({ cardId, variant, condition }: SlotRow) => ({
     cardId,
     variant,
-    quantity,
     condition,
   });
   db.transaction((tx) => {
@@ -68,7 +43,7 @@ export function mergeSlotVariant(db: Db, source: SlotRow): void {
   if (cardId === null || variant === null) return;
   db.transaction((tx) => {
     tx.update(slots)
-      .set({ cardId: null, variant: null, quantity: 1, condition: null })
+      .set({ cardId: null, variant: null, condition: null })
       .where(eq(slots.id, source.id))
       .run();
     markOwnedSync(tx, [{ cardId, variant, spares: false }]);

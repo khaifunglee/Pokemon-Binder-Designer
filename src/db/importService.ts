@@ -144,7 +144,7 @@ export function applyImport(
 
     plan.placements.forEach((placement, i) => {
       tx.update(slots)
-        .set({ cardId: placement.cardId, variant: placement.variant, quantity: 1, condition: null })
+        .set({ cardId: placement.cardId, variant: placement.variant, condition: null })
         .where(eq(slots.id, targets[i]))
         .run();
     });

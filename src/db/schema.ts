@@ -124,7 +124,6 @@ export const slots = sqliteTable(
     slotIndex: integer('slot_index').notNull(),
     cardId: text('card_id').references(() => cards.id), // null = empty pocket
     variant: text('variant'),
-    quantity: integer('quantity').notNull().default(1),
     condition: text('condition'),
   },
   (t) => [uniqueIndex('slots_page_slot_uq').on(t.pageId, t.slotIndex)],
@@ -138,7 +137,6 @@ export const collection = sqliteTable(
       .notNull()
       .references(() => cards.id),
     variant: text('variant').notNull(),
-    quantityOwned: integer('quantity_owned').notNull().default(0),
     hasSpares: integer('has_spares', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.cardId, t.variant] })],

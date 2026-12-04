@@ -7,8 +7,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
  * `collection` is the source of truth for "what I own", independent of
- * binder placement. Zero-quantity rows are deleted, so row existence
- * means owned.
+ * binder placement. Un-owning deletes the row, so row existence means owned.
  */
 
 export async function toggleOwned(
@@ -17,7 +16,7 @@ export async function toggleOwned(
   variant: string,
 ): Promise<boolean> {
   const [existing] = await db
-    .select({ quantity: collection.quantityOwned })
+    .select({ cardId: collection.cardId })
     .from(collection)
     .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
 

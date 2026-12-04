@@ -50,6 +50,13 @@
       "when": 1796355613585,
       "tag": "0006_step4a-spares",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796357165837,
+      "tag": "0007_step4a-drop-counts",
+      "breakpoints": true
     }
   ]
 }

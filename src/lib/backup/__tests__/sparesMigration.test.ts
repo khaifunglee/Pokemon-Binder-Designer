@@ -9,6 +9,7 @@ import { upgradeToSpares } from '../sparesUpgrade';
  * Migration 0006 rewrites the live database in SQL, while restoring a v6 backup
  * goes through upgradeToSpares. Both must land on the same data, so this runs the
  * real migration files against an in-memory SQLite and compares the results.
+ * It then runs 0007 to check that dropping the count columns loses nothing else.
  */
 
 const DRIZZLE_DIR = join(__dirname, '..', '..', '..', '..', 'drizzle');
@@ -89,6 +90,18 @@ function selectAll(db: DatabaseSync, table: string): RawRow[] {
     .map((row) => ({ ...(row as RawRow) }));
 }
 
+function columnNames(db: DatabaseSync, table: string): string[] {
+  return db
+    .prepare(`PRAGMA table_info(\`${table}\`)`)
+    .all()
+    .map((row) => String((row as RawRow).name));
+}
+
+function withoutKey(row: RawRow, key: string): RawRow {
+  const { [key]: _removed, ...rest } = row;
+  return rest;
+}
+
 const bySlotId = (a: RawRow, b: RawRow) => String(a.id).localeCompare(String(b.id));
 const byCollectionKey = (a: RawRow, b: RawRow) =>
   `${a.card_id}\u0000${a.variant}`.localeCompare(`${b.card_id}\u0000${b.variant}`);
@@ -134,8 +147,18 @@ function migrateFixture(fixture: BackupData) {
     slots: selectAll(db, 'slots').sort(bySlotId),
     collection: selectAll(db, 'collection').sort(byCollectionKey),
   };
+
+  runMigration(db, '0007');
+  const columnsAfter0007 = {
+    slots: columnNames(db, 'slots'),
+    collection: columnNames(db, 'collection'),
+  };
+  const rowsAfter0007 = {
+    slots: selectAll(db, 'slots').sort(bySlotId),
+    collection: selectAll(db, 'collection').sort(byCollectionKey),
+  };
   db.close();
-  return { snapshot, migrated };
+  return { snapshot, migrated, columnsAfter0007, rowsAfter0007 };
 }
 
 describe('migration 0006 agrees with upgradeToSpares', () => {
@@ -163,5 +186,23 @@ describe('migration 0006 agrees with upgradeToSpares', () => {
     expect(migrated.collection.filter((row) => row.card_id === 'c2')).toEqual([
       { card_id: 'c2', variant: 'holofoil', quantity_owned: 1, has_spares: 0 },
     ]);
+  });
+});
+
+describe('migration 0007 drops the copy count columns', () => {
+  it('removes slots.quantity and collection.quantity_owned', () => {
+    const { columnsAfter0007 } = migrateFixture(v6Fixture());
+    expect(columnsAfter0007.slots).not.toContain('quantity');
+    expect(columnsAfter0007.collection).not.toContain('quantity_owned');
+    expect(columnsAfter0007.slots).toEqual(['id', 'page_id', 'slot_index', 'card_id', 'variant', 'condition']);
+    expect(columnsAfter0007.collection).toEqual(['card_id', 'variant', 'has_spares']);
+  });
+
+  it('keeps every other column of every row', () => {
+    const { migrated, rowsAfter0007 } = migrateFixture(v6Fixture());
+    expect(rowsAfter0007.slots).toEqual(migrated.slots.map((row) => withoutKey(row, 'quantity')));
+    expect(rowsAfter0007.collection).toEqual(
+      migrated.collection.map((row) => withoutKey(row, 'quantity_owned')),
+    );
   });
 });

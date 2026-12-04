@@ -59,8 +59,7 @@ export async function computeMovePlan(
   const nameByOrdinal = new Map<number, string>();
   prep.organizeSlots.forEach((s, i) => {
     if (s.contents === null || s.sortable === null) return;
-    const stack = s.contents.quantity > 1 ? ` (stack of ${s.contents.quantity})` : '';
-    nameByOrdinal.set(i, `${s.sortable.cardName}${stack}`);
+    nameByOrdinal.set(i, s.sortable.cardName);
   });
 
   const steps = computeMoves(pockets, targetSources);
