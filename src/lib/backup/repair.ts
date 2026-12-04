@@ -1,6 +1,5 @@
 import { MAX_COPIES } from '../binder/limits';
-import { cleanBinderName } from '../binder/names';
-import { hasDeceptiveCharacters } from '../text';
+import { repairBinderName } from '../binder/names';
 
 /**
  * One-off repair of rows written before the 999-copy cap and the binder name
@@ -61,8 +60,6 @@ export interface RepairCounts {
   ownedCapped: number;
   namesCleaned: number;
 }
-
-const FALLBACK_BINDER_NAME = 'Binder';
 
 function overflowChunks(quantity: number): number[] {
   const chunks: number[] = [];
@@ -140,9 +137,8 @@ export function planRepair(input: RepairInput): RepairPlan {
   }
 
   for (const binder of input.binderNames) {
-    if (!hasDeceptiveCharacters(binder.name)) continue;
-    const cleaned = cleanBinderName(binder.name);
-    plan.renames.push({ binderId: binder.id, name: cleaned.length > 0 ? cleaned : FALLBACK_BINDER_NAME });
+    const repaired = repairBinderName(binder.name);
+    if (repaired !== null) plan.renames.push({ binderId: binder.id, name: repaired });
   }
 
   return plan;

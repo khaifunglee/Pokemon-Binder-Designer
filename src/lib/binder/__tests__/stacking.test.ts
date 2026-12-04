@@ -1,4 +1,4 @@
-import { planConsolidate, planUnstack, resolvePlacement } from '../stacking';
+import { planConsolidate, planStackOn, planUnstack, resolvePlacement } from '../stacking';
 import type { StackSlotState } from '../stacking';
 
 const existing = [
@@ -189,6 +189,32 @@ describe('planUnstack — edge cases', () => {
     expect(planUnstack([slot('s1', 'a'), slot('s2', null, 3)])).toEqual({
       updates: [],
       overflow: [],
+    });
+  });
+});
+
+describe('planStackOn', () => {
+  const s = (slotId: string, cardId: string | null, variant: string | null) => ({
+    slotId,
+    cardId,
+    variant,
+  });
+
+  it('merges other variants of a card into its first pocket', () => {
+    expect(
+      planStackOn([
+        s('a', 'c1', 'normal'),
+        s('b', 'c1', 'reverseHolofoil'),
+        s('c', 'c1', 'normal'),
+        s('d', 'c2', 'holofoil'),
+      ]),
+    ).toEqual({ clears: ['b'], ownVariants: [{ cardId: 'c1', variant: 'reverseHolofoil' }] });
+  });
+
+  it('never merges a pocket with a null variant and never keys on one', () => {
+    expect(planStackOn([s('a', 'c1', null), s('b', 'c1', 'normal'), s('c', 'c1', 'holofoil')])).toEqual({
+      clears: ['c'],
+      ownVariants: [{ cardId: 'c1', variant: 'holofoil' }],
     });
   });
 });
