@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useDbReady } from './src/db/hooks';
 import { OnboardingScreen } from './src/features/catalogue/OnboardingScreen';
+import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { BackupsScreen } from './src/features/backup/BackupsScreen';
 import { BinderListScreen } from './src/features/binders/BinderListScreen';
 import { BinderScreen } from './src/features/binders/BinderScreen';
@@ -83,6 +84,11 @@ export default function App() {
             name="ChecklistSets"
             component={ChecklistSetsScreen}
             options={{ title: 'Checklists' }}
+          />
+          <Stack.Screen
+            name="Settings"
+            component={SettingsScreen}
+            options={{ title: 'Settings' }}
           />
           <Stack.Screen
             name="Backups"

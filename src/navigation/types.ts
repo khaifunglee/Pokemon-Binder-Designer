@@ -7,6 +7,8 @@ export type RootStackParamList = {
   PickerSets: { binderId: string; slotId: string };
   /** Card picker step 2: choose a card from the set. */
   PickerCards: { binderId: string; slotId: string; setId: string };
+  /** App preferences, with a link to Backups. */
+  Settings: undefined;
   /** Local backups: back up, export, restore. */
   Backups: undefined;
   /** Collection checklists: pick a set, then tick owned cards. */

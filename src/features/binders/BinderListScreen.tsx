@@ -30,8 +30,13 @@ export function BinderListScreen() {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerRow}>
-          <Pressable onPress={() => navigation.navigate('Backups')} hitSlop={12}>
-            <Text style={styles.headerAction}>Backups</Text>
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+          >
+            <Text style={styles.gearIcon}>⚙</Text>
           </Pressable>
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
@@ -149,6 +154,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   headerAction: { fontSize: 15, color: '#e3350d', fontWeight: '600' },
+  gearIcon: { fontSize: 22, color: '#e3350d' },
   addButton: { fontSize: 22, color: '#e3350d' },
   list: { padding: 12, gap: 8 },
   row: {

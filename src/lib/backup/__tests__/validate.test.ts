@@ -412,6 +412,21 @@ describe('parseBackup', () => {
     if (!result.ok) return;
     expect(result.restore.settings).toEqual([{ key: 'displayCurrency', value: 'USD' }]);
   });
+
+  it('restores a boolean setting stored as "false"', () => {
+    const backup = validBackup();
+    backup.data.settings = { placeMarksOwned: 'false' };
+    const result = parse(backup);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.settings).toEqual([{ key: 'placeMarksOwned', value: 'false' }]);
+  });
+
+  it('treats a boolean setting that is not "true" or "false" as damaged', () => {
+    const backup = validBackup();
+    backup.data.settings = { showVariantBadges: 'yes' };
+    expectDamaged(parse(backup));
+  });
 });
 
 // A schema change without a matching validator change would make every new

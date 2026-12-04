@@ -7,7 +7,9 @@ export const MIN_SCHEMA_VERSION = 6;
 export const CURRENT_SCHEMA_VERSION: number = journal.entries.length;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 export const KEEP_BACKUPS = 5;
-export const USER_SETTING_KEYS = ['displayCurrency'] as const;
+// Stored as 'true' / 'false'; the validator rejects anything else for these keys.
+export const BOOLEAN_SETTING_KEYS = ['placeMarksOwned', 'showVariantBadges'] as const;
+export const USER_SETTING_KEYS = ['displayCurrency', ...BOOLEAN_SETTING_KEYS] as const;
 
 export type BackupReason = 'manual' | 'pre-restore' | 'pre-update';
 

@@ -19,6 +19,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   MAX_BACKUP_BYTES,
   MIN_SCHEMA_VERSION,
+  BOOLEAN_SETTING_KEYS,
   USER_SETTING_KEYS,
   type BackupData,
   type BackupFile,
@@ -321,6 +322,14 @@ function parseSettings(value: unknown): RestoreData['settings'] {
     if (!hasOwn(value, key)) continue;
     const settingValue = value[key];
     if (!isBoundedString(settingValue, MAX_SETTING_LENGTH)) damaged(`settings: ${key} invalid`);
+    // A boolean setting that is neither string means a corrupt file, not a newer app.
+    if (
+      (BOOLEAN_SETTING_KEYS as readonly string[]).includes(key) &&
+      settingValue !== 'true' &&
+      settingValue !== 'false'
+    ) {
+      damaged(`settings: ${key} invalid`);
+    }
     // Dropped, not damaged: another app version might support a currency this one doesn't.
     if (key === 'displayCurrency' && !isSupportedCurrency(settingValue)) continue;
     settings.push({ key, value: settingValue });
