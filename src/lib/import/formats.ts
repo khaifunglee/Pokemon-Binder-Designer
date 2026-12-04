@@ -132,7 +132,7 @@ export function parseImportCsv(text: string): ParsedImport {
     }
 
     const quantity = raw.quantity === undefined ? 1 : Number(raw.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
+    if (!Number.isFinite(quantity) || quantity < 1) {
       skipped.push({ line, reason: `bad quantity "${raw.quantity}"` });
       continue;
     }
