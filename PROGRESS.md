@@ -6,7 +6,43 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-02): steps 1–3 merged (PR #1, #2, #3). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Current work: roadmap step 4 on branch `feat/step4-import` (its "fix before or during" list is in docs/idea.md). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-04): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) implemented on branch `feat/step4-import`; the whole-branch review, security-auditor review and the Simulator check come next. Step 4b (CSV adapters) follows, waiting on the three export files. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-04) — implemented, NOT yet reviewed or Simulator-checked
+
+Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
+docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
+- **Model:** `collection` rows mean owned, with `has_spares`; `slots.quantity` and
+  `collection.quantity_owned` are gone. The 999 cap is gone (`MAX_COPIES`, `src/lib/ownedQuantity.ts`).
+- **Migrations:** 0006 adds `has_spares` and transforms data (spares from counts, variants
+  merged in stacking binders, counts set to 1); 0007 drops the count columns. UPGRADES[6]
+  (`upgradeToSpares`, `src/lib/backup/sparesUpgrade.ts`) does the same to old backups and
+  UPGRADES[7] is identity. `CURRENT_SCHEMA_VERSION` 8, `MIN` 6. A Jest test runs the real
+  0006 SQL on Node's `node:sqlite` and checks it agrees with UPGRADES[6] (needs Node >= 22.13;
+  prints an ExperimentalWarning).
+- **Plan-time decisions (user-approved):** two migrations instead of one, so every commit
+  stays green; two CSV rows of the same print also count as spares.
+- **Settings screen** (gear in the binder list header): "Placing a card marks it owned" and
+  "Show variant badges", both default on and backed up; a Backups row opens Backups.
+- **Checklist:** the -/+ stepper is now a ">1" spares chip; un-owning clears spares.
+- **Badges:** pockets show Normal / Holo / RH / 1st / 1st Holo / Unl / Unl Holo
+  (`src/lib/binder/badges.ts`); the base print is never badged; with stacking on, other owned
+  variants show as "+" badges read live from `collection`.
+- **Stacking:** on merges a card's other-variant pockets into its first pocket (marks the
+  merged variants owned); off gives each other owned variant its own pocket, bounded, with
+  pages appended (`src/db/appendPages.ts`). Duplicates are allowed silently; a second copy
+  sets spares when the setting is on. Mirror capture never merges.
+- **Import:** quantity > 1 or the same print on several rows gives spares; quantity < 1 is
+  skipped; no cap; prints already in the binder are not placed again, so re-importing adds no
+  pockets; always marks owned.
+- **Startup repair** now only cleans binder names. The roadmap task "run the repair before
+  the pre-update backup" was dropped: `parseBackup` upgrades before validating, so a v6
+  backup can't fail on counts, and running the repair before migrating would run new-schema
+  code on the old schema.
+- **Verified so far:** `tsc` clean, 793 Jest tests pass, lint 0 errors (2 old warnings), iOS
+  `expo export` builds.
+- **NOT done yet:** whole-branch code review, security-auditor review (data storage, backup
+  validation, file import), and the Simulator check listed in the spec's Testing section.
 
 ## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
 

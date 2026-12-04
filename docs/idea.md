@@ -183,10 +183,15 @@ The per-set **checklist** screen and a set template binder are two views of the 
     badges are read live from `collection` (so they show a variant owned anywhere, even if
     it sits in another binder; per-pocket overrides only if step 8 shows a need).
   - **Off:** one pocket per card + variant per binder.
-  - **Either way:** placing a card + variant already in the binder is refused with
-    "Already in this binder (page N)".
-  - **Badges:** TCGdex has one image per card, so every variant except the base print gets
-    one (RH, 1st, W, Holo). In TCGdex, WotC "unlimited" is the `normal` variant.
+  - **Either way:** duplicates are allowed silently (the same print in several pockets, no
+    "Already in this binder" refusal). Placing a second copy sets spares when "Placing a card
+    marks it owned" is on. The pocket keeps the variant it was placed with (approach A).
+  - **Settings** (gear in the binder list header, both default on, both backed up):
+    "Placing a card marks it owned" (`placeMarksOwned`) and "Show variant badges"
+    (`showVariantBadges`).
+  - **Badges:** TCGdex has one image per card, so every variant except the base print
+    (`cards.variants[0]`) gets one: Normal, Holo, RH, 1st, 1st Holo, Unl, Unl Holo.
+    `unlimited` is its own variant key in this app.
   - **Migration:** in a binder with stacking on, variant pockets of the same card merge into
     the first one. Freed pockets stay empty until the next re-sort (no surprise reshuffle).
 
@@ -215,10 +220,9 @@ Each step gets its own plan → approval → tested commits.
    `illustrator` column, the variant fix (checklist fix (a)), and missing-image placeholders.
 3. **Local backup / restore.**
 4. Split into two PRs on 2026-12-03:
-   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR. **First task:** run the
-      startup data repair before the pre-update backup (`src/db/hooks.ts`). 4a's migration
-      is the first to trigger that backup, and old over-limit data would make it fail on
-      the first launch (Continue without backup still works).
+   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR. The planned first task
+      "run the startup data repair before the pre-update backup" was dropped (2026-12-04):
+      `parseBackup` upgrades old data before validating it, so a v6 backup can't fail on counts.
    2. **4b. CSV import adapters** (D6): Collectr → TCGplayer → pkmnbindr, against my real
       exports, built on the 4a model. **I need to provide the three export files by then.**
 
