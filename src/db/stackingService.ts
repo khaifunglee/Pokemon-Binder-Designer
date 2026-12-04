@@ -1,16 +1,14 @@
-import { asc, eq, max } from 'drizzle-orm';
-import { randomUUID } from 'expo-crypto';
+import { asc, eq } from 'drizzle-orm';
 
 import { orderOwnedVariants } from '../lib/binder/badges';
-import { layoutSpec } from '../lib/binder/layout';
-import { buildPages } from '../lib/binder/provision';
 import { planStackOff, planStackOn } from '../lib/binder/stacking';
 import type { StackSlot } from '../lib/binder/stacking';
+import { appendPagesForSlotsSync } from './appendPages';
+import type { Tx } from './appendPages';
 import { markOwnedSync } from './collectionService';
 import type { Db } from './client';
 import { binders, cards, collection, pages, slots } from './schema';
 
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DbOrTx = Db | Tx;
 
 function loadStackSlots(db: DbOrTx, binderId: string): StackSlot[] {
@@ -103,27 +101,7 @@ export function unstackVariants(db: Db, binderId: string): number {
     const targetSlotIds = current.filter((s) => s.cardId === null).map((s) => s.slotId);
     const missing = fills.length - targetSlotIds.length;
     if (missing > 0) {
-      const [binder] = tx
-        .select({ layout: binders.layout })
-        .from(binders)
-        .where(eq(binders.id, binderId))
-        .all();
-      if (!binder) throw new Error(`binder ${binderId} not found`);
-      const [{ maxIndex }] = tx
-        .select({ maxIndex: max(pages.pageIndex) })
-        .from(pages)
-        .where(eq(pages.binderId, binderId))
-        .all();
-      const pageCount = Math.ceil(missing / layoutSpec(binder.layout).slotsPerPage);
-      const built = buildPages(binder.layout, binderId, (maxIndex ?? -1) + 1, pageCount, randomUUID);
-      tx.insert(pages).values(built.pages).run();
-      // One page of slots per insert keeps the bound-parameter count small.
-      for (const page of built.pages) {
-        tx.insert(slots)
-          .values(built.slots.filter((s) => s.pageId === page.id))
-          .run();
-      }
-      targetSlotIds.push(...built.slots.map((s) => s.id));
+      targetSlotIds.push(...appendPagesForSlotsSync(tx, binderId, missing));
     }
 
     fills.forEach((fill, i) => {

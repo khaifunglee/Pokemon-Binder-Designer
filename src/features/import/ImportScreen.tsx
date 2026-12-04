@@ -72,14 +72,16 @@ export function ImportScreen({ route, navigation }: Props) {
   const apply = async (resolution: ImportResolution) => {
     setPhase({ kind: 'applying' });
     try {
-      const result = await applyImport(db, binderId, resolution.matched);
+      const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
         'Import complete',
-        `${result.pocketsFilled} pockets filled` +
+        `${result.pocketsFilled} ${result.pocketsFilled === 1 ? 'pocket' : 'pockets'} filled` +
           (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
-          `, collection updated.` +
-          (result.ownedCapped > 0 ? `\n\n${result.ownedCapped} owned counts were capped at 999.` : ''),
+          ', collection updated.' +
+          (result.sparesMarked > 0
+            ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card had' : 'cards had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
+            : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {

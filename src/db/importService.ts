@@ -1,12 +1,12 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 
-import { matchCardInSet, planPlacements, resolveSetRef } from '../lib/import/resolve';
+import { matchCardInSet, planImport, resolveSetRef } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
 import type { ImportRow } from '../lib/import/types';
-import { addPages, touchBinder } from './binders';
+import { appendPagesForSlotsSync } from './appendPages';
 import { listSetCards } from './cards';
 import type { Db } from './client';
-import { addOwned } from './collectionService';
+import { markOwnedSync } from './collectionService';
 import { layoutSpec } from '../lib/binder/layout';
 import { binders, pages, sets, slots } from './schema';
 
@@ -105,96 +105,59 @@ export async function resolveImport(
 export interface ImportApplyResult {
   pocketsFilled: number;
   pagesAdded: number;
-  collectionEntries: number;
-  /** Owned counts that would have gone over 999 and were capped. */
-  ownedCapped: number;
+  /** Cards the file listed more than once; marked as having spares. */
+  sparesMarked: number;
 }
 
 /**
- * Fill the binder's empty pockets (page order) with the matched cards,
- * growing the binder when it runs out of room, and add everything to the
- * collection. Pinned pockets (merged/custom-image) are never targets.
+ * Mark everything in the file owned, and fill the binder's empty pockets (in
+ * page order) with prints it does not already hold, growing the binder when
+ * it runs out of room. Import marks owned whatever the "placing marks owned"
+ * setting says. One synchronous transaction, so all-or-nothing.
  */
-export async function applyImport(
+export function applyImport(
   db: Db,
   binderId: string,
   matched: MatchedImportRow[],
-): Promise<ImportApplyResult> {
-  const [binder] = await db.select().from(binders).where(eq(binders.id, binderId));
-  if (!binder) throw new Error(`binder ${binderId} not found`);
+): ImportApplyResult {
+  return db.transaction((tx) => {
+    const [binder] = tx.select().from(binders).where(eq(binders.id, binderId)).all();
+    if (!binder) throw new Error(`binder ${binderId} not found`);
 
-  const placements = planPlacements(
-    matched.map((m) => ({
-      cardId: m.cardId,
-      variant: m.variant,
-      quantity: m.row.quantity,
-    })),
-    binder.variantStacking,
-  );
-
-  // Ordinal-ordered empty pockets.
-  const emptySlots = (
-    await db
-      .select({
-        slotId: slots.id,
-        cardId: slots.cardId,
-      })
+    const pockets = tx
+      .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })
       .from(slots)
       .innerJoin(pages, eq(slots.pageId, pages.id))
       .where(eq(pages.binderId, binderId))
       .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
-  )
-    .filter((s) => s.cardId === null)
-    .map((s) => s.slotId);
+      .all();
 
-  let targets = emptySlots;
-  let pagesAdded = 0;
-  if (targets.length < placements.length) {
-    const { slotsPerPage } = layoutSpec(binder.layout);
-    const missing = placements.length - targets.length;
-    const newPages = Math.ceil(missing / slotsPerPage);
-    const added = await addPages(db, binderId, newPages);
-    pagesAdded = added.length;
-    const newSlotIds = (
-      await db
-        .select({ slotId: slots.id, slotIndex: slots.slotIndex, pageIndex: pages.pageIndex })
-        .from(slots)
-        .innerJoin(pages, eq(slots.pageId, pages.id))
-        .where(inArray(slots.pageId, added.map((p) => p.id)))
-        .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
-    ).map((s) => s.slotId);
-    targets = [...targets, ...newSlotIds];
-  }
+    const plan = planImport(
+      matched.map((m) => ({ cardId: m.cardId, variant: m.variant, quantity: m.row.quantity })),
+      binder.variantStacking,
+      pockets,
+    );
 
-  await db.transaction(async (tx) => {
-    for (let i = 0; i < placements.length; i++) {
-      const p = placements[i];
-      await tx
-        .update(slots)
-        .set({
-          cardId: p.cardId,
-          variant: p.variant,
-          quantity: p.quantity,
-          condition: null,
-        })
-        .where(eq(slots.id, targets[i]));
-    }
+    const targets = pockets.filter((p) => p.cardId === null).map((p) => p.slotId);
+    const missing = plan.placements.length - targets.length;
+    if (missing > 0) targets.push(...appendPagesForSlotsSync(tx, binderId, missing));
+
+    plan.placements.forEach((placement, i) => {
+      tx.update(slots)
+        .set({ cardId: placement.cardId, variant: placement.variant, quantity: 1, condition: null })
+        .where(eq(slots.id, targets[i]))
+        .run();
+    });
+
+    markOwnedSync(tx, plan.owned);
+    tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+
+    const pagesAdded =
+      missing > 0 ? Math.ceil(missing / layoutSpec(binder.layout).slotsPerPage) : 0;
+        return {
+      pocketsFilled: plan.placements.length,
+      pagesAdded,
+      sparesMarked: plan.sparesCount,
+    };
   });
-
-  const { cappedCount } = await addOwned(
-    db,
-    placements.map((p) => ({
-      cardId: p.cardId,
-      variant: p.variant ?? 'normal',
-      quantity: p.quantity,
-    })),
-  );
-  await touchBinder(db, binderId);
-
-  return {
-    pocketsFilled: placements.length,
-    pagesAdded,
-    collectionEntries: placements.length,
-    ownedCapped: cappedCount,
-  };
 }

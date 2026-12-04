@@ -1,6 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
 
-import { planOwnedAdds } from '../lib/ownedQuantity';
 import type { Db } from './client';
 import { collection } from './schema';
 
@@ -63,39 +62,4 @@ export function markOwnedSync(
       })
       .run();
   }
-}
-
-/**
- * Bulk add (CSV import): adds quantities, never decreases, capped at
- * MAX_COPIES. Returns how many card+variant rows hit the cap. The read and
- * the writes share one synchronous transaction (drizzle's expo-sqlite
- * transactions do not await), so no other write can land in between.
- */
-export async function addOwned(
-  db: Db,
-  entries: { cardId: string; variant: string; quantity: number }[],
-): Promise<{ cappedCount: number }> {
-  return db.transaction((tx) => {
-    const existing = new Map<string, number>();
-    for (const e of entries) {
-      const [row] = tx
-        .select({ quantity: collection.quantityOwned })
-        .from(collection)
-        .where(and(eq(collection.cardId, e.cardId), eq(collection.variant, e.variant)))
-        .all();
-      if (row) existing.set(`${e.cardId}::${e.variant}`, row.quantity);
-    }
-
-    const plan = planOwnedAdds(existing, entries);
-    for (const row of plan.rows) {
-      tx.insert(collection)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [collection.cardId, collection.variant],
-          set: { quantityOwned: row.quantityOwned },
-        })
-        .run();
-    }
-    return { cappedCount: plan.cappedCount };
-  });
 }
