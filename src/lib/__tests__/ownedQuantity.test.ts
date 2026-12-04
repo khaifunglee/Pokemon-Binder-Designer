@@ -1,30 +1,4 @@
-import { planOwnedAdds, planOwnedAdjust } from '../ownedQuantity';
-
-describe('planOwnedAdjust', () => {
-  it('adds and removes one copy', () => {
-    expect(planOwnedAdjust(3, 1)).toEqual({ next: 4, atLimit: false });
-    expect(planOwnedAdjust(3, -1)).toEqual({ next: 2, atLimit: false });
-  });
-
-  it('removes the row at zero', () => {
-    expect(planOwnedAdjust(1, -1)).toEqual({ next: null, atLimit: false });
-    expect(planOwnedAdjust(0, -1)).toEqual({ next: null, atLimit: false });
-  });
-
-  it('reaches 999 from 998', () => {
-    expect(planOwnedAdjust(998, 1)).toEqual({ next: 999, atLimit: false });
-  });
-
-  it('does not go past 999 and says the limit is reached', () => {
-    expect(planOwnedAdjust(999, 1)).toEqual({ next: 999, atLimit: true });
-    // A count stored before the cap is shown capped, never higher.
-    expect(planOwnedAdjust(1200, 1)).toEqual({ next: 999, atLimit: true });
-  });
-
-  it('can still go down from 999', () => {
-    expect(planOwnedAdjust(999, -1)).toEqual({ next: 998, atLimit: false });
-  });
-});
+import { planOwnedAdds } from '../ownedQuantity';
 
 describe('planOwnedAdds', () => {
   const key = (cardId: string, variant: string) => `${cardId}::${variant}`;

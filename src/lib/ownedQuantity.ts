@@ -1,19 +1,5 @@
 import { MAX_COPIES } from './binder/limits';
 
-export interface OwnedAdjust {
-  /** null removes the collection row. */
-  next: number | null;
-  /** + was tapped at the cap: nothing changes and the user is told why. */
-  atLimit: boolean;
-}
-
-/** One checklist +/- tap. The count never goes above MAX_COPIES. */
-export function planOwnedAdjust(current: number, delta: number): OwnedAdjust {
-  const atLimit = delta > 0 && current >= MAX_COPIES;
-  const next = Math.min(current + delta, MAX_COPIES);
-  return { next: next <= 0 ? null : next, atLimit };
-}
-
 export interface OwnedAddEntry {
   cardId: string;
   variant: string;

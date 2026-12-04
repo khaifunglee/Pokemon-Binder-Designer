@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { adjustOwnedQuantity, toggleOwned } from '../../db/collectionService';
+import { setSpares, toggleOwned } from '../../db/collectionService';
 import { resyncSet } from '../../db/catalogueSync';
 import { cards, collection, sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
@@ -31,7 +31,6 @@ import {
   removeManualVariant,
   VariantInUseError,
 } from '../../db/variantService';
-import { planOwnedAdjust } from '../../lib/ownedQuantity';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
 import { addableVariants } from '../../lib/tcgdex/variants';
 import { useSetBusy } from '../../state/syncStore';
@@ -53,10 +52,11 @@ interface ChecklistEntry {
 interface RowProps {
   card: CardRow;
   variant: string;
-  /** Owned quantity; undefined = not owned. */
-  quantity: number | undefined;
+  owned: boolean;
+  /** Has more than one copy; only meaningful when owned. */
+  spares: boolean;
   onToggle: (cardId: string, variant: string) => void;
-  onAdjust: (cardId: string, variant: string, delta: number) => void;
+  onToggleSpares: (cardId: string, variant: string) => void;
   onVariantMenu: (card: CardRow) => void;
 }
 
@@ -64,12 +64,12 @@ interface RowProps {
 const ChecklistRow = memo(function ChecklistRow({
   card,
   variant,
-  quantity,
+  owned,
+  spares,
   onToggle,
-  onAdjust,
+  onToggleSpares,
   onVariantMenu,
 }: RowProps) {
-  const owned = quantity !== undefined;
   return (
     <Pressable
       style={[styles.row, owned && styles.rowOwned]}
@@ -94,15 +94,15 @@ const ChecklistRow = memo(function ChecklistRow({
         </Text>
       </View>
       {owned ? (
-        <View style={styles.qtyControls}>
-          <Pressable hitSlop={8} onPress={() => onAdjust(card.id, variant, -1)}>
-            <Text style={styles.qtyBtn}>−</Text>
-          </Pressable>
-          <Text style={styles.qtyText}>{quantity}</Text>
-          <Pressable hitSlop={8} onPress={() => onAdjust(card.id, variant, 1)}>
-            <Text style={styles.qtyBtn}>＋</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          hitSlop={8}
+          onPress={() => onToggleSpares(card.id, variant)}
+          accessibilityLabel="Has spares"
+          accessibilityState={{ selected: spares }}
+          style={[styles.sparesChip, spares && styles.sparesChipOn]}
+        >
+          <Text style={[styles.sparesText, spares && styles.sparesTextOn]}>{'>1'}</Text>
+        </Pressable>
       ) : (
         <View style={styles.checkbox} />
       )}
@@ -119,8 +119,8 @@ export function ChecklistScreen({ route, navigation }: Props) {
   const { setId } = route.params;
   /** Being downloaded or topped up, by ↻ or the background sync. */
   const busy = useSetBusy(setId);
-  /** key → optimistic quantity (null = not owned); cleared on DB echo. */
-  const [overrides, setOverrides] = useState<Map<string, number | null>>(new Map());
+  /** key → optimistic state (null = not owned); cleared on DB echo. */
+  const [overrides, setOverrides] = useState<Map<string, { spares: boolean } | null>>(new Map());
 
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(eq(sets.id, setId)),
@@ -139,7 +139,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
       .select({
         cardId: collection.cardId,
         variant: collection.variant,
-        quantity: collection.quantityOwned,
+        spares: collection.hasSpares,
       })
       .from(collection)
       .innerJoin(cards, eq(collection.cardId, cards.id))
@@ -160,14 +160,14 @@ export function ChecklistScreen({ route, navigation }: Props) {
   );
 
   const dbOwnedByKey = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, { spares: boolean }>();
     for (const row of ownedRows ?? []) {
-      map.set(`${row.cardId}::${row.variant}`, row.quantity);
+      map.set(`${row.cardId}::${row.variant}`, { spares: row.spares });
     }
     return map;
   }, [ownedRows]);
 
-  // Collection writes are serialized: toggleOwned/adjust read-then-write,
+  // Collection writes are serialized: toggleOwned reads then writes,
   // so two in-flight calls could interleave their reads and corrupt the
   // result under rapid tapping.
   const writeQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -192,18 +192,19 @@ export function ChecklistScreen({ route, navigation }: Props) {
       const next = new Map(prev);
       for (const [key, value] of prev) {
         const dbValue = dbOwnedByKey.get(key);
-        const confirmed = value === null ? dbValue === undefined : dbValue === value;
+        const confirmed =
+          value === null ? dbValue === undefined : dbValue?.spares === value.spares;
         if (confirmed) next.delete(key);
       }
       return next.size === prev.size ? prev : next;
     });
   }, [dbOwnedByKey]);
 
-  const quantityFor = useCallback(
-    (key: string): number | undefined => {
+  const stateFor = useCallback(
+    (key: string): { spares: boolean } | null => {
       const override = overrides.get(key);
-      if (override !== undefined) return override ?? undefined;
-      return dbOwnedByKey.get(key);
+      if (override !== undefined) return override;
+      return dbOwnedByKey.get(key) ?? null;
     },
     [overrides, dbOwnedByKey],
   );
@@ -211,18 +212,17 @@ export function ChecklistScreen({ route, navigation }: Props) {
   const ownedCount = useMemo(() => {
     let n = 0;
     for (const e of entries) {
-      if (quantityFor(`${e.card.id}::${e.variant}`) !== undefined) n++;
+      if (stateFor(`${e.card.id}::${e.variant}`) !== null) n++;
     }
     return n;
-  }, [entries, quantityFor]);
+  }, [entries, stateFor]);
 
   const onToggle = useCallback(
     (cardId: string, variant: string) => {
       const key = `${cardId}::${variant}`;
       setOverrides((prev) => {
-        const current =
-          prev.get(key) !== undefined ? prev.get(key) : dbOwnedByKey.get(key);
-        return new Map(prev).set(key, current == null ? 1 : null);
+        const current = prev.has(key) ? prev.get(key) : (dbOwnedByKey.get(key) ?? null);
+        return new Map(prev).set(key, current ? null : { spares: false });
       });
       enqueueWrite(key, () => toggleOwned(db, cardId, variant));
       void Haptics.selectionAsync();
@@ -230,28 +230,24 @@ export function ChecklistScreen({ route, navigation }: Props) {
     [dbOwnedByKey, enqueueWrite],
   );
 
-  // A ref, so onAdjust stays stable (rows are memoized) while still seeing the
-  // count on screen for the limit check.
-  const quantityForRef = useRef(quantityFor);
+  // A ref, so onToggleSpares stays stable (rows are memoized) while still
+  // seeing the state on screen, which includes optimistic overrides.
+  const stateForRef = useRef(stateFor);
   useLayoutEffect(() => {
-    quantityForRef.current = quantityFor;
-  }, [quantityFor]);
+    stateForRef.current = stateFor;
+  }, [stateFor]);
 
-  const onAdjust = useCallback(
-    (cardId: string, variant: string, delta: number) => {
+  const onToggleSpares = useCallback(
+    (cardId: string, variant: string) => {
       const key = `${cardId}::${variant}`;
-      if (planOwnedAdjust(quantityForRef.current(key) ?? 0, delta).atLimit) {
-        Alert.alert('Limit reached', 'Owned copies are capped at 999 per card and variant.');
-        return;
-      }
-      setOverrides((prev) => {
-        const current =
-          (prev.get(key) !== undefined ? prev.get(key) : dbOwnedByKey.get(key)) ?? 0;
-        return new Map(prev).set(key, planOwnedAdjust(current, delta).next);
-      });
-      enqueueWrite(key, () => adjustOwnedQuantity(db, cardId, variant, delta));
+      const current = stateForRef.current(key);
+      // Not owned (e.g. un-owned by a rapid tap): nothing to flag.
+      if (!current) return;
+      const next = !current.spares;
+      setOverrides((prev) => new Map(prev).set(key, { spares: next }));
+      enqueueWrite(key, () => setSpares(db, cardId, variant, next));
     },
-    [dbOwnedByKey, enqueueWrite],
+    [enqueueWrite],
   );
 
   // Long-press: add a variant TCGdex doesn't list, or remove one you added.
@@ -366,14 +362,15 @@ export function ChecklistScreen({ route, navigation }: Props) {
         data={entries}
       keyExtractor={(e) => `${e.card.id}::${e.variant}`}
       renderItem={({ item }) => {
-        const key = `${item.card.id}::${item.variant}`;
+        const state = stateFor(`${item.card.id}::${item.variant}`);
         return (
           <ChecklistRow
             card={item.card}
             variant={item.variant}
-            quantity={quantityFor(key)}
+            owned={state !== null}
+            spares={state?.spares ?? false}
             onToggle={onToggle}
-            onAdjust={onAdjust}
+            onToggleSpares={onToggleSpares}
             onVariantMenu={onVariantMenu}
           />
         );
@@ -421,7 +418,14 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#cfd8dc',
   },
-  qtyControls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  qtyBtn: { fontSize: 18, color: '#66bb6a', fontWeight: '700' },
-  qtyText: { fontSize: 15, fontWeight: '600', minWidth: 18, textAlign: 'center' },
+  sparesChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cfd8dc',
+  },
+  sparesChipOn: { backgroundColor: '#66bb6a', borderColor: '#66bb6a' },
+  sparesText: { fontSize: 13, fontWeight: '700', color: '#90a4ae' },
+  sparesTextOn: { color: '#fff' },
 });
