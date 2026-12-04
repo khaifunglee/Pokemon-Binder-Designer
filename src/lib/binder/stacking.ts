@@ -1,7 +1,8 @@
 /**
  * Variant stacking: when a binder has variant_stacking on, adding a card
  * that already lives in the binder stacks onto the existing pocket
- * (quantity + 1) instead of filling a second pocket.
+ * (quantity + 1) instead of filling a second pocket. Task 7 replaces
+ * resolvePlacement; the stack on/off planners below are the new model.
  */
 
 import { MAX_COPIES } from './limits';
@@ -26,78 +27,6 @@ export function resolvePlacement(opts: {
   const match = opts.existing.find((s) => s.cardId === opts.cardId && s.quantity < MAX_COPIES);
   if (!match) return { action: 'place' };
   return { action: 'stack', slotId: match.slotId, newQuantity: match.quantity + 1 };
-}
-
-/** Slot state for retroactive stack/unstack planning, in ordinal order. */
-export interface StackSlotState {
-  slotId: string;
-  cardId: string | null;
-  variant: string | null;
-  quantity: number;
-  condition: string | null;
-}
-
-export interface ConsolidatePlan {
-  /** First pocket of each duplicated card gets the summed quantity. */
-  updates: { slotId: string; quantity: number }[];
-  /** The other duplicates empty out. */
-  clears: string[];
-}
-
-/**
- * Turning stacking ON with duplicates already placed: combine every
- * pocket holding the same card into the earliest pocket.
- */
-export function planConsolidate(slots: StackSlotState[]): ConsolidatePlan {
-  const byCard = new Map<string, StackSlotState[]>();
-  for (const s of slots) {
-    if (s.cardId === null) continue;
-    const list = byCard.get(s.cardId) ?? [];
-    list.push(s);
-    byCard.set(s.cardId, list);
-  }
-  const plan: ConsolidatePlan = { updates: [], clears: [] };
-  for (const group of byCard.values()) {
-    if (group.length < 2) continue;
-    let total = group[0].quantity;
-    const cleared: string[] = [];
-    for (const s of group.slice(1)) {
-      // Copies that would overfill the stack stay in their own pocket.
-      if (total + s.quantity > MAX_COPIES) continue;
-      total += s.quantity;
-      cleared.push(s.slotId);
-    }
-    if (cleared.length === 0) continue;
-    plan.updates.push({ slotId: group[0].slotId, quantity: total });
-    plan.clears.push(...cleared);
-  }
-  return plan;
-}
-
-export interface UnstackPlan {
-  /** Stacked pockets keep the copies that did not get a pocket of their own (1 normally). */
-  updates: { slotId: string; quantity: number }[];
-  /** Copies that need pockets of their own, in source order. */
-  overflow: { cardId: string; variant: string | null; condition: string | null }[];
-}
-
-/**
- * Turning stacking OFF: split every stacked pocket into singles. The
- * caller places the overflow into empty pockets (adding pages if needed).
- */
-export function planUnstack(slots: StackSlotState[]): UnstackPlan {
-  const plan: UnstackPlan = { updates: [], overflow: [] };
-  for (const s of slots) {
-    if (s.cardId === null || s.quantity <= 1) continue;
-    // Defensive cap for rows stored before MAX_COPIES existed: the original
-    // pocket keeps the rest rather than dropping them.
-    const overflowCount = Math.min(s.quantity - 1, MAX_COPIES - 1);
-    plan.updates.push({ slotId: s.slotId, quantity: s.quantity - overflowCount });
-    for (let i = 0; i < overflowCount; i++) {
-      plan.overflow.push({ cardId: s.cardId, variant: s.variant, condition: s.condition });
-    }
-  }
-  return plan;
 }
 
 /** A pocket for stack-on planning, in ordinal order (page, then slot). */
@@ -137,4 +66,35 @@ export function planStackOn(slots: readonly StackSlot[]): StackOnPlan {
     plan.ownVariants.push({ cardId: slot.cardId, variant: slot.variant });
   }
   return plan;
+}
+
+export interface StackOffPlan {
+  /** One new pocket each, in card order then owned-variant order. */
+  fills: { cardId: string; variant: string }[];
+}
+
+/**
+ * Turning stacking OFF: every owned variant of a card in the binder that has
+ * no pocket of its own gets one. Bounded by owned variants per card (a handful),
+ * never by copy counts. Null-variant pockets mark the card as present only.
+ */
+export function planStackOff(
+  slots: readonly StackSlot[],
+  ownedVariantsByCard: ReadonlyMap<string, readonly string[]>,
+): StackOffPlan {
+  const heldByCard = new Map<string, Set<string>>();
+  for (const slot of slots) {
+    if (slot.cardId === null) continue;
+    const held = heldByCard.get(slot.cardId) ?? new Set<string>();
+    if (slot.variant !== null) held.add(slot.variant);
+    heldByCard.set(slot.cardId, held);
+  }
+  const fills: StackOffPlan['fills'] = [];
+  // Map preserves insertion order, which is the order of first appearance.
+  for (const [cardId, held] of heldByCard) {
+    for (const variant of ownedVariantsByCard.get(cardId) ?? []) {
+      if (!held.has(variant)) fills.push({ cardId, variant });
+    }
+  }
+  return { fills };
 }

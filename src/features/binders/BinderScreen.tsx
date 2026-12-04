@@ -30,7 +30,12 @@ import { db } from '../../db/client';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
 import { clearSlot, setSlotQuantity, swapSlotContents } from '../../db/slots';
-import { consolidateDuplicates, unstackDuplicates } from '../../db/stackingService';
+import {
+  countStackOff,
+  countStackOn,
+  stackVariants,
+  unstackVariants,
+} from '../../db/stackingService';
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
@@ -573,43 +578,37 @@ export function BinderScreen({ route, navigation }: Props) {
           </Pressable>
         </View>
         <View style={styles.stackingRow}>
-          <Text style={styles.stackingLabel}>Stack duplicates</Text>
+          <Text style={styles.stackingLabel}>Stack variants</Text>
           <Switch
             value={binder.variantStacking}
             onValueChange={(value) => {
               void updateBinder(db, binderId, { variantStacking: value });
-              const pockets = pages.flatMap((p) => p.pockets);
               if (value) {
-                const cardCounts = new Map<string, number>();
-                for (const p of pockets) {
-                  if (p.slot.cardId)
-                    cardCounts.set(p.slot.cardId, (cardCounts.get(p.slot.cardId) ?? 0) + 1);
-                }
-                const dupes = [...cardCounts.values()].filter((n) => n > 1).length;
-                if (dupes > 0) {
+                const freed = countStackOn(db, binderId);
+                if (freed > 0) {
                   Alert.alert(
-                    'Stack existing duplicates?',
-                    `${dupes} card${dupes === 1 ? '' : 's'} appear in multiple pockets and can be combined.`,
+                    'Stack variants?',
+                    `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
                     [
                       { text: 'Not now', style: 'cancel' },
                       {
                         text: 'Stack them',
-                        onPress: () => void consolidateDuplicates(db, binderId),
+                        onPress: () => void stackVariants(db, binderId),
                       },
                     ],
                   );
                 }
               } else {
-                const stacks = pockets.filter((p) => p.slot.quantity > 1).length;
-                if (stacks > 0) {
+                const splits = countStackOff(db, binderId);
+                if (splits > 0) {
                   Alert.alert(
-                    'Unstack duplicates?',
-                    `${stacks} pocket${stacks === 1 ? '' : 's'} hold stacked copies; they can be split into separate pockets (pages are added if needed).`,
+                    'Give variants their own pockets?',
+                    `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
                     [
                       { text: 'Keep stacked', style: 'cancel' },
                       {
-                        text: 'Unstack',
-                        onPress: () => void unstackDuplicates(db, binderId),
+                        text: 'Split',
+                        onPress: () => void unstackVariants(db, binderId),
                       },
                     ],
                   );
