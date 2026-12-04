@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { db } from '../../db/client';
 import { appSettings, binders, cards, collection, pages, slots } from '../../db/schema';
 import type { BinderRow, SlotRow } from '../../db/schema';
-import { pocketBadges } from '../../lib/binder/badges';
+import { orderOwnedVariants, pocketBadges } from '../../lib/binder/badges';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
 
 export interface PocketVM {
@@ -22,20 +22,6 @@ export interface PageVM {
   pageId: string;
   pageIndex: number;
   pockets: PocketVM[];
-}
-
-/**
- * Owned variants in the card's own `variants` order, then unknown/manual ones
- * alphabetically, so badges keep a stable position between renders.
- */
-function orderOwnedVariants(
-  owned: ReadonlySet<string> | undefined,
-  cardVariants: readonly string[],
-): string[] {
-  if (!owned) return [];
-  const known = cardVariants.filter((variant) => owned.has(variant));
-  const extra = [...owned].filter((variant) => !cardVariants.includes(variant)).sort();
-  return [...known, ...extra];
 }
 
 /** Live view of a binder's pages and pockets; re-renders on any DB change. */
@@ -68,16 +54,25 @@ export function useBinderSpread(binderId: string): {
     [binderId],
   );
 
-  // Owned variants of the cards placed in this binder, read live so that
-  // checklist changes update the "+" badges without touching the slots.
+  // useLiveQuery only subscribes to the FROM table, so a join to slots would
+  // not refresh when cards are placed or moved. Query `collection` alone,
+  // filtered by the placed card ids, and re-subscribe when that set changes.
+  const placedCardIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of slotRows ?? []) {
+      if (row.slot.cardId !== null) ids.add(row.slot.cardId);
+    }
+    return [...ids].sort();
+  }, [slotRows]);
+  const placedCardKey = placedCardIds.join(',');
+
   const { data: ownedRows } = useLiveQuery(
     db
-      .selectDistinct({ cardId: collection.cardId, variant: collection.variant })
+      .select({ cardId: collection.cardId, variant: collection.variant })
       .from(collection)
-      .innerJoin(slots, eq(slots.cardId, collection.cardId))
-      .innerJoin(pages, eq(slots.pageId, pages.id))
-      .where(eq(pages.binderId, binderId)),
-    [binderId],
+      // An empty IN list matches nothing, so no special case is needed.
+      .where(inArray(collection.cardId, placedCardIds)),
+    [placedCardKey],
   );
 
   const { data: badgeSettingRows } = useLiveQuery(

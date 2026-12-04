@@ -1,4 +1,4 @@
-import { VARIANT_BADGE_LABELS, pocketBadges } from '../badges';
+import { VARIANT_BADGE_LABELS, orderOwnedVariants, pocketBadges } from '../badges';
 
 describe('pocketBadges', () => {
   it('badges the placed variant unless it is the base print', () => {
@@ -35,5 +35,21 @@ describe('pocketBadges', () => {
 
   it('exposes the verbatim label table', () => {
     expect(VARIANT_BADGE_LABELS.unlimitedHolofoil).toBe('Unl Holo');
+  });
+});
+
+describe('orderOwnedVariants', () => {
+  it('puts known variants in card order, then extras sorted', () => {
+    const owned = new Set(['zzManual', 'reverseHolofoil', 'aaManual', 'normal']);
+    expect(orderOwnedVariants(owned, ['normal', 'holofoil', 'reverseHolofoil'])).toEqual([
+      'normal',
+      'reverseHolofoil',
+      'aaManual',
+      'zzManual',
+    ]);
+  });
+
+  it('returns an empty list when nothing is owned', () => {
+    expect(orderOwnedVariants(undefined, ['normal'])).toEqual([]);
   });
 });

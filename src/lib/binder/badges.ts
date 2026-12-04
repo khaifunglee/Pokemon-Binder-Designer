@@ -41,3 +41,17 @@ export function pocketBadges(input: PocketBadgeInput): string[] {
   }
   return badges;
 }
+
+/**
+ * Owned variants in the card's own `variants` order, then unknown/manual ones
+ * alphabetically, so badges keep a stable position between renders.
+ */
+export function orderOwnedVariants(
+  owned: ReadonlySet<string> | undefined,
+  cardVariants: readonly string[],
+): string[] {
+  if (!owned) return [];
+  const known = cardVariants.filter((variant) => owned.has(variant));
+  const extra = [...owned].filter((variant) => !cardVariants.includes(variant)).sort();
+  return [...known, ...extra];
+}
