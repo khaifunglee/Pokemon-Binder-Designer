@@ -40,6 +40,7 @@ import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
 import { MAX_COPIES } from '../../lib/binder/limits';
+import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 import { DragOverlay } from './DragOverlay';
 import { CARD_ASPECT, PageGrid } from './PageGrid';
@@ -48,6 +49,26 @@ import { ShuffleOverlay } from './ShuffleOverlay';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
+
+/** Count for the confirm dialog; a failed read skips the dialog rather than crash the toggle. */
+function readStackCount(count: () => number): number {
+  try {
+    return count();
+  } catch (e) {
+    console.warn('[stacking] count failed', errorSummary(e));
+    return 0;
+  }
+}
+
+/** The writes are single transactions, so on failure the pockets are unchanged. */
+function applyStackChange(apply: () => number): void {
+  try {
+    apply();
+  } catch (e) {
+    console.warn('[stacking] change failed', errorSummary(e));
+    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+  }
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
 
@@ -584,7 +605,7 @@ export function BinderScreen({ route, navigation }: Props) {
             onValueChange={(value) => {
               void updateBinder(db, binderId, { variantStacking: value });
               if (value) {
-                const freed = countStackOn(db, binderId);
+                const freed = readStackCount(() => countStackOn(db, binderId));
                 if (freed > 0) {
                   Alert.alert(
                     'Stack variants?',
@@ -593,13 +614,13 @@ export function BinderScreen({ route, navigation }: Props) {
                       { text: 'Not now', style: 'cancel' },
                       {
                         text: 'Stack them',
-                        onPress: () => void stackVariants(db, binderId),
+                        onPress: () => applyStackChange(() => stackVariants(db, binderId)),
                       },
                     ],
                   );
                 }
               } else {
-                const splits = countStackOff(db, binderId);
+                const splits = readStackCount(() => countStackOff(db, binderId));
                 if (splits > 0) {
                   Alert.alert(
                     'Give variants their own pockets?',
@@ -608,7 +629,7 @@ export function BinderScreen({ route, navigation }: Props) {
                       { text: 'Keep stacked', style: 'cancel' },
                       {
                         text: 'Split',
-                        onPress: () => void unstackVariants(db, binderId),
+                        onPress: () => applyStackChange(() => unstackVariants(db, binderId)),
                       },
                     ],
                   );
