@@ -71,4 +71,40 @@ describe('upgradeToSpares', () => {
       has_spares: 0,
     });
   });
+
+  function twoPageStackingFixture(stackingValue: unknown): BackupData {
+    return {
+      binders: [{ id: 'b1', name: 'Kanto', variant_stacking: stackingValue as number }],
+      // Higher page_index is listed first on purpose: ordering must come from page_index, not array order.
+      pages: [
+        { id: 'p-late', binder_id: 'b1', page_index: 1 },
+        { id: 'p-early', binder_id: 'b1', page_index: 0 },
+      ],
+      slots: [
+        { id: 'late', page_id: 'p-late', slot_index: 0, card_id: 'c1', variant: 'reverseHolofoil', quantity: 1, condition: null },
+        { id: 'early', page_id: 'p-early', slot_index: 0, card_id: 'c1', variant: 'normal', quantity: 1, condition: null },
+      ],
+      collection: [],
+      manualVariants: [],
+      settings: {},
+    };
+  }
+
+  it('picks the keeper by page_index, not by array order', () => {
+    const out = upgradeToSpares(twoPageStackingFixture(1));
+    const byId = new Map(out.slots.map((s) => [s.id, s]));
+    expect(byId.get('early')).toMatchObject({ card_id: 'c1', variant: 'normal' });
+    expect(byId.get('late')).toMatchObject({ card_id: null, variant: null });
+    expect(out.collection).toContainEqual({
+      card_id: 'c1',
+      variant: 'reverseHolofoil',
+      quantity_owned: 1,
+      has_spares: 0,
+    });
+  });
+
+  it('treats variant_stacking true (boolean) as on', () => {
+    const out = upgradeToSpares(twoPageStackingFixture(true));
+    expect(out.slots.find((s) => s.id === 'late')).toMatchObject({ card_id: null });
+  });
 });
