@@ -1,13 +1,16 @@
 import { CURRENT_SCHEMA_VERSION, type BackupData } from './format';
+import { upgradeToSpares } from './sparesUpgrade';
 
 export type Upgrade = (data: BackupData) => BackupData;
 
 /**
  * Key = from-version; UPGRADES[v] turns version-v data into version v+1.
- * Empty today: MIN and CURRENT schema versions are both 6. upgrades.test.ts
- * fails when a migration is added without a matching entry here.
+ * upgrades.test.ts fails when a migration is added without a matching entry here.
  */
-export const UPGRADES: Readonly<Record<number, Upgrade>> = {};
+export const UPGRADES: Readonly<Record<number, Upgrade>> = {
+  // Migration 0006: copy counts become owned + has_spares (the SQL does the same to live data).
+  6: upgradeToSpares,
+};
 
 export function upgradeData(
   data: BackupData,

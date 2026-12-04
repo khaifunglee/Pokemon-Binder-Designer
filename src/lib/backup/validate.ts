@@ -93,7 +93,12 @@ export const SLOT_COLUMNS = [
   'quantity',
   'condition',
 ] as const;
-export const COLLECTION_COLUMNS = ['card_id', 'variant', 'quantity_owned'] as const;
+export const COLLECTION_COLUMNS = [
+  'card_id',
+  'variant',
+  'quantity_owned',
+  'has_spares',
+] as const;
 
 /** Carries a content-free detail ("table: field rule") up to parseBackup. */
 class DamagedError extends Error {}
@@ -158,6 +163,11 @@ function requireQuantity(value: unknown, table: string, field: string): number {
   if (!isInteger(value)) damaged(`${table}: ${field} not an integer`);
   if (value < 1 || value > MAX_COPIES) damaged(`${table}: ${field} out of range`);
   return value;
+}
+
+function requireFlag(value: unknown, table: string, field: string): boolean {
+  if (value !== 0 && value !== 1) damaged(`${table}: ${field} invalid`);
+  return value === 1;
 }
 
 function requireTimestamp(value: unknown, field: string): Date {
@@ -280,6 +290,8 @@ function parseCollectionRow(value: unknown): typeof collection.$inferInsert {
     cardId: row.card_id,
     variant: requireVariant(row.variant, 'collection'),
     quantityOwned: requireQuantity(row.quantity_owned, 'collection', 'quantity_owned'),
+    // SQLite stores the boolean as 0/1; anything else is not something the app wrote.
+    hasSpares: requireFlag(row.has_spares, 'collection', 'has_spares'),
   };
 }
 

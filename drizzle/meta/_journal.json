@@ -43,6 +43,13 @@
       "when": 1795414556983,
       "tag": "0005_step2-catalogue",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796355613585,
+      "tag": "0006_step4a-spares",
+      "breakpoints": true
     }
   ]
 }

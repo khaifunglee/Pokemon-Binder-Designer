@@ -7,6 +7,7 @@ import m0002 from './0002_refetch-set-cards.sql';
 import m0003 from './0003_mature_hitman.sql';
 import m0004 from './0004_step1-cleanup.sql';
 import m0005 from './0005_step2-catalogue.sql';
+import m0006 from './0006_step4a-spares.sql';
 
   export default {
     journal,
@@ -16,7 +17,8 @@ m0001,
 m0002,
 m0003,
 m0004,
-m0005
+m0005,
+m0006
     }
   }
   

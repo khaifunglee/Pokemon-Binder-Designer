@@ -69,8 +69,8 @@ function validBackup(): BackupFile {
         },
       ],
       collection: [
-        { card_id: 'sv01-001', variant: 'holofoil', quantity_owned: 2 },
-        { card_id: 'sv01-002', variant: 'normal', quantity_owned: 1 },
+        { card_id: 'sv01-001', variant: 'holofoil', quantity_owned: 2, has_spares: 1 },
+        { card_id: 'sv01-002', variant: 'normal', quantity_owned: 1, has_spares: 0 },
       ],
       manualVariants: [{ card_id: 'sv01-002', manual_variants: ['reverseHolofoil'] }],
       settings: { displayCurrency: 'EUR' },
@@ -117,6 +117,7 @@ describe('parseBackup', () => {
       cardId: 'sv01-001',
       variant: 'holofoil',
       quantityOwned: 2,
+      hasSpares: true,
     });
     expect(result.restore.manualVariants).toEqual([
       { cardId: 'sv01-002', variants: ['reverseHolofoil'] },
@@ -176,6 +177,12 @@ describe('parseBackup', () => {
     expect(result.restore.binders[0].name).toBe(longName);
     expect(result.restore.slots[0].quantity).toBe(999);
     expect(result.restore.collection[0].quantityOwned).toBe(999);
+  });
+
+  it('rejects has_spares other than 0 or 1', () => {
+    const backup = validBackup();
+    backup.data.collection[0].has_spares = 2;
+    expectReason(parse(backup), `${DAMAGED}collection: has_spares invalid.`);
   });
 
   it('rejects a binder name over 1000 characters', () => {
@@ -414,6 +421,39 @@ function sqlColumnNames(table: Table): string[] {
     .map((column) => column.name)
     .sort();
 }
+
+/** validBackup() as the v6 app wrote it: copy counts, no has_spares column. */
+function v6Backup(): BackupFile {
+  const backup = validBackup();
+  backup.schemaVersion = 6;
+  backup.data.collection = backup.data.collection.map(({ has_spares: _dropped, ...row }) => row);
+  return backup;
+}
+
+describe('parseBackup: v6 files', () => {
+  it('upgrades counts above the old cap before validating them', () => {
+    // A step 3 pre-update backup can hold more copies than the v7 validator would accept.
+    const backup = v6Backup();
+    backup.data.slots[0].quantity = 5000;
+    backup.data.collection[0].quantity_owned = 2000;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0].quantity).toBe(1);
+    expect(result.restore.collection[0]).toEqual({
+      cardId: 'sv01-001',
+      variant: 'holofoil',
+      quantityOwned: 1,
+      hasSpares: true,
+    });
+    expect(result.backup.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  });
+
+  it('keeps a filled pocket whose variant is null', () => {
+    const backup = v6Backup();
+    backup.data.slots[0].variant = null;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0]).toMatchObject({ id: 's1', cardId: 'sv01-001', variant: null });
+  });
+});
 
 describe('validator column lists', () => {
   it.each([
@@ -1063,6 +1103,7 @@ describe('parseBackup: type confusion', () => {
     ['collection', 'variant', null, 'collection: variant invalid'],
     ['collection', 'quantity_owned', '2', 'collection: quantity_owned not an integer'],
     ['collection', 'card_id', null, 'collection: card_id invalid'],
+    ['collection', 'has_spares', true, 'collection: has_spares invalid'],
     ['manualVariants', 'manual_variants', 'reverseHolofoil', 'manualVariants: manual_variants invalid'],
     ['manualVariants', 'manual_variants', { 0: 'normal' }, 'manualVariants: manual_variants invalid'],
     ['manualVariants', 'manual_variants', [['normal']], 'manualVariants: unknown variant'],
@@ -1280,6 +1321,7 @@ describe('parseBackup: deep nesting and size caps', () => {
       card_id: `c${index}`,
       variant: 'normal',
       quantity_owned: 1,
+      has_spares: 0,
     }));
   }
 
@@ -1418,7 +1460,7 @@ describe('parseBackup: referential edges', () => {
 
   it('allows the same card in collection with different variants', () => {
     const backup = validBackup();
-    backup.data.collection.push({ card_id: 'sv01-001', variant: 'normal', quantity_owned: 1 });
+    backup.data.collection.push({ card_id: 'sv01-001', variant: 'normal', quantity_owned: 1, has_spares: 0 });
     expect(ok(parse(backup)).restore.collection).toHaveLength(3);
   });
 

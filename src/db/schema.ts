@@ -139,6 +139,7 @@ export const collection = sqliteTable(
       .references(() => cards.id),
     variant: text('variant').notNull(),
     quantityOwned: integer('quantity_owned').notNull().default(0),
+    hasSpares: integer('has_spares', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.cardId, t.variant] })],
 );
