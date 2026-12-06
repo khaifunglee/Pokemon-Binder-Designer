@@ -71,6 +71,8 @@ export function ImportScreen({ route, navigation }: Props) {
 
   const apply = async (resolution: ImportResolution) => {
     setPhase({ kind: 'applying' });
+    // applyImport blocks the JS thread, so wait one frame for the spinner to paint first.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
       const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
