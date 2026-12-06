@@ -79,8 +79,8 @@ function applyStackChange(apply: () => number): void {
 
 /**
  * The stacking switch. When pockets would move, the change waits for the
- * user's confirmation; Cancel leaves the setting and the pockets as they were
- * (the switch shows the stored value, so it springs back).
+ * user's confirmation; Cancel leaves the setting and the pockets as they were.
+ * The switch only ever shows the stored value (see the stacking row).
  */
 function requestStackingChange(binderId: string, stacking: boolean): void {
   if (stacking) {
@@ -647,10 +647,20 @@ export function BinderScreen({ route, navigation }: Props) {
         </View>
         <View style={styles.stackingRow}>
           <Text style={styles.stackingLabel}>Stack variants</Text>
-          <Switch
-            value={binder.variantStacking}
-            onValueChange={(value) => requestStackingChange(binderId, value)}
-          />
+          {/* The Switch takes no touches itself: a native switch flips on tap before
+              the confirm dialog, then springs back on Cancel. The row handles the
+              tap, so the switch moves only once the setting is saved. */}
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Stack variants"
+            accessibilityState={{ checked: binder.variantStacking }}
+            onPress={() => requestStackingChange(binderId, !binder.variantStacking)}
+            hitSlop={8}
+          >
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+              <Switch value={binder.variantStacking} />
+            </View>
+          </Pressable>
         </View>
       </View>
 
