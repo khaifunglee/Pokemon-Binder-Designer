@@ -1,11 +1,12 @@
 import { useNavigation } from '@react-navigation/native';
 import { inArray } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { setSetting } from '../../db/appSettings';
 import { db } from '../../db/client';
 import { appSettings } from '../../db/schema';
+import { errorSummary } from '../../lib/errorSummary';
 import {
   PLACE_MARKS_OWNED_KEY,
   SHOW_VARIANT_BADGES_KEY,
@@ -36,7 +37,13 @@ export function SettingsScreen() {
             <Text style={styles.rowTitle}>{label}</Text>
             <Switch
               value={parseBoolSetting(stored.get(key) ?? null)}
-              onValueChange={(next) => void setSetting(db, key, next ? 'true' : 'false')}
+              onValueChange={(next) => {
+                // The switch shows the stored value, so a failed write leaves it where it was.
+                setSetting(db, key, next ? 'true' : 'false').catch((e: unknown) => {
+                  console.warn('[settings] save failed', errorSummary(e));
+                  Alert.alert("Couldn't save this setting. Please try again.");
+                });
+              }}
               accessibilityLabel={label}
             />
           </View>

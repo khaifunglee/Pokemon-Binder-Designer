@@ -604,7 +604,11 @@ export function BinderScreen({ route, navigation }: Props) {
           <Switch
             value={binder.variantStacking}
             onValueChange={(value) => {
-              void updateBinder(db, binderId, { variantStacking: value });
+              // The switch shows the stored value, so a failed write leaves it where it was.
+              updateBinder(db, binderId, { variantStacking: value }).catch((e: unknown) => {
+                console.warn('[stacking] setting save failed', errorSummary(e));
+                Alert.alert("Couldn't save this setting. Please try again.");
+              });
               if (value) {
                 const freed = readStackCount(() => countStackOn(db, binderId));
                 if (freed > 0) {
