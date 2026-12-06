@@ -18,9 +18,9 @@ function toError(value: unknown): Error {
 
 /**
  * Startup gate: a pre-update backup (when migrations are pending and there is
- * user data), schema migrations, a one-off repair of pre-cap data, then either
- * first-launch onboarding (the catalogue download) or a background refresh. After onboarding the UI never
- * waits on the network.
+ * user data), schema migrations, a repair of binder names saved before name
+ * cleaning, then either first-launch onboarding (the catalogue download) or a
+ * background refresh. After onboarding the UI never waits on the network.
  */
 export function useDbReady(): {
   ready: boolean;
@@ -77,8 +77,8 @@ export function useDbReady(): {
         return;
       }
 
-      // Rows from before the copy cap and name cleaning would fail every backup's
-      // self-check. Repair runs before onboarding and sync; a failure must not block start.
+      // Binder names from before name cleaning would fail every backup's self-check.
+      // Repair runs before onboarding and sync; a failure must not block start.
       let repairNotice: string | null = null;
       try {
         repairNotice = repairMessage(repairStoredData(db));
