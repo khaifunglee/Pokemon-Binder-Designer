@@ -271,7 +271,8 @@ Each step gets its own plan → approval → tested commits.
    list and as black-and-white placeholders where they'd sort into the binder. Reuses the
    template greyscale pockets and the price fetch.
 4. **Merged pockets + custom images** (cut 2026-11-22; restore from the commit recorded under D20).
-5. **Checklist rapid-tap lag**, a small fix.
+5. **Checklist rapid-tap lag**, a small fix. *2026-12-06: the step 4a flicker fix (overrides clear
+   only with no write pending) may cover it; confirm in the step 8 device pass.*
 6. Shareable web links. The most demo-able, but they need a backend (Phase 2).
 7. Cloud sync and accounts. The prerequisite for anything multi-device (Phase 2).
 8. AI binder and theme recommendations (Phase 2).
@@ -293,6 +294,13 @@ Each step gets its own plan → approval → tested commits.
     pockets after it, which can scatter them across later pages or add pages at the end. The
     user expects to change this to something more logical later (e.g. keep variants
     adjacent, or shift later cards along).
+14. **Per-pocket stacked variants** (added 2026-12-06). Today a stack pocket's "+" badges show
+    every variant you own of the card, even one never placed in this binder (Q17). Alternative:
+    the pocket remembers which variants were stacked into it, like a real sleeve. Needs a new
+    table, a migration, a backup entry and tests.
+15. **"Unlimited" naming in WotC-era sets** (added 2026-12-06). TCGdex calls the unlimited print
+    "normal"/"holofoil", so in sets with 1st editions the base print shows no "Unlimited" label.
+    Label the base print "Unlimited" where the card also has a 1st edition variant.
 
 ### Deferred minors (low risk, from reviews)
 
