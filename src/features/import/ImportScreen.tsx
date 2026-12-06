@@ -83,7 +83,7 @@ export function ImportScreen({ route, navigation }: Props) {
           (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
           ', collection updated.' +
           (result.sparesMarked > 0
-            ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card had' : 'cards had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
+            ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
             : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
