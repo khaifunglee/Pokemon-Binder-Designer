@@ -33,6 +33,7 @@ import {
 } from '../../db/variantService';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import { errorSummary } from '../../lib/errorSummary';
+import { isUserFacingError } from '../../lib/userFacingError';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
 import { addableVariants } from '../../lib/tcgdex/variants';
 import { useSetBusy } from '../../state/syncStore';
@@ -268,15 +269,18 @@ export function ChecklistScreen({ route, navigation }: Props) {
   // Three steps to add: long-press → Add variant → pick.
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const onVariantMenu = useCallback((card: CardRow) => {
-    const fail = (e: unknown) =>
-      Alert.alert(
-        e instanceof VariantInUseError ? "Can't remove variant" : 'Variant not changed',
-        e instanceof VariantInUseError
-          ? 'You own or have placed this variant. Remove it from your collection and binders first.'
-          : e instanceof Error
-            ? e.message
-            : String(e),
-      );
+    const fail = (e: unknown) => {
+      if (e instanceof VariantInUseError) {
+        Alert.alert(
+          "Can't remove variant",
+          'You own or have placed this variant. Remove it from your collection and binders first.',
+        );
+        return;
+      }
+      // Other errors can carry SQL with bound values; show fixed text, log the class only.
+      console.warn('[checklist] variant change failed', errorSummary(e));
+      Alert.alert('Variant not changed', 'Something went wrong. Please try again.');
+    };
     const addSheet: SheetSpec = {
       title: 'Add variant',
       message: "For variants TCGdex doesn't list.",
@@ -315,9 +319,15 @@ export function ChecklistScreen({ route, navigation }: Props) {
             accessibilityLabel={busy ? 'Syncing this set' : 'Re-sync this set'}
             // Re-download the set's cards (plus the variant top-up if needed).
             onPress={() => {
-              void resyncSet(db, setId).catch((e: unknown) =>
-                Alert.alert('Re-sync failed', e instanceof Error ? e.message : String(e)),
-              );
+              void resyncSet(db, setId).catch((e: unknown) => {
+                if (isUserFacingError(e)) {
+                  Alert.alert('Re-sync failed', e.message);
+                  return;
+                }
+                // Raw errors can carry URLs or SQL; show fixed text, log the class only.
+                console.warn('[checklist] re-sync failed', errorSummary(e));
+                Alert.alert('Re-sync failed', 'Check your connection and try again.');
+              });
             }}
           >
             <Text style={[styles.headerRefresh, busy && styles.headerRefreshOff]}>
