@@ -32,6 +32,7 @@ import {
   VariantInUseError,
 } from '../../db/variantService';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
+import { TapBursts, nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
@@ -179,44 +180,35 @@ export function ChecklistScreen({ route, navigation }: Props) {
     dbOwnedRef.current = dbOwnedByKey;
   }, [dbOwnedByKey]);
 
-  // Rows with a write scheduled or in flight. An override is only dropped
-  // once its row has none, so a late echo can't flash an old value.
-  const pendingWrites = useRef(new Map<string, number>());
-
-  // Writes run one at a time, so a burst on one row can't race another row's.
-  const writeQueue = useRef<Promise<unknown>>(Promise.resolve());
-  const runWrite = useCallback((key: string, write: () => Promise<unknown>) => {
-    const pending = pendingWrites.current;
-    writeQueue.current = writeQueue.current
-      .then(write)
-      .catch((e: unknown) => {
-        console.warn('[checklist] write failed', errorSummary(e));
-        // Write failed: drop the optimistic value so the row shows truth, unless
-        // a later write for this row is pending (it will settle the row). The
-        // count still includes this write until `finally` runs.
-        if ((pending.get(key) ?? 0) > 1) return;
-        setOverrides((prev) => {
-          if (!prev.has(key)) return prev;
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-      })
-      .finally(() => {
-        const left = (pending.get(key) ?? 1) - 1;
-        if (left > 0) pending.set(key, left);
-        else pending.delete(key);
-        // The echo may already have arrived while this write was pending.
-        setOverrides((prev) => reconcileOverrides(prev, dbOwnedRef.current, pending));
-      });
-  }, []);
+  // Taps change only the screen; each row's final state is written once,
+  // TAP_SETTLE_MS after its last tap (see TapBursts). An override is dropped
+  // only once its row has no burst waiting or being written.
+  const [bursts] = useState(
+    () =>
+      new TapBursts<{ spares: boolean } | null>({
+        settleMs: TAP_SETTLE_MS,
+        onWriteFailed: (key, e) => {
+          console.warn('[checklist] write failed', errorSummary(e));
+          // Show the database value again.
+          setOverrides((prev) => {
+            if (!prev.has(key)) return prev;
+            const next = new Map(prev);
+            next.delete(key);
+            return next;
+          });
+        },
+        // The echo may already have arrived while the write was pending.
+        onWriteSettled: () =>
+          setOverrides((prev) => reconcileOverrides(prev, dbOwnedRef.current, bursts.pending)),
+      }),
+  );
 
   // An override clears only when the DB echo CONFIRMS it and no write for the
   // row is pending. Clearing on write completion alone is too early (the live
   // query re-read lags the write), which flashed rows back to their old value.
   useEffect(() => {
-    setOverrides((prev) => reconcileOverrides(prev, dbOwnedByKey, pendingWrites.current));
-  }, [dbOwnedByKey]);
+    setOverrides((prev) => reconcileOverrides(prev, dbOwnedByKey, bursts.pending));
+  }, [dbOwnedByKey, bursts]);
 
   const stateFor = useCallback(
     (key: string): { spares: boolean } | null => {
@@ -242,37 +234,8 @@ export function ChecklistScreen({ route, navigation }: Props) {
     stateForRef.current = stateFor;
   }, [stateFor]);
 
-  // Taps change only the screen; each row's final state is written once,
-  // TAP_SETTLE_MS after its last tap. One write per burst means one echo, so
-  // there's no stream of intermediate echoes to flash back. `tapped` holds
-  // the latest tapped state synchronously, because two taps can land before
-  // a re-render updates stateForRef.
-  const tapped = useRef(
-    new Map<string, { cardId: string; variant: string; state: { spares: boolean } | null }>(),
-  );
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-
-  const flushRow = useCallback(
-    (key: string) => {
-      const timer = timers.current.get(key);
-      if (timer !== undefined) clearTimeout(timer);
-      timers.current.delete(key);
-      const entry = tapped.current.get(key);
-      if (!entry) return;
-      tapped.current.delete(key);
-      // The row's pending count was taken when the burst started.
-      runWrite(key, () => setOwnedState(db, entry.cardId, entry.variant, entry.state));
-    },
-    [runWrite],
-  );
-
   // Leaving the screen mid-burst still saves the last tap.
-  useEffect(() => {
-    const pendingTimers = timers.current;
-    return () => {
-      for (const key of [...pendingTimers.keys()]) flushRow(key);
-    };
-  }, [flushRow]);
+  useEffect(() => () => bursts.flushAll(), [bursts]);
 
   const tapRow = useCallback(
     (
@@ -281,43 +244,27 @@ export function ChecklistScreen({ route, navigation }: Props) {
       nextState: (current: { spares: boolean } | null) => { spares: boolean } | null | undefined,
     ) => {
       const key = `${cardId}::${variant}`;
-      const current = tapped.current.has(key)
-        ? (tapped.current.get(key)?.state ?? null)
-        : stateForRef.current(key);
-      const next = nextState(current);
-      if (next === undefined) return false;
-      tapped.current.set(key, { cardId, variant, state: next });
+      // A burst's latest state first: two taps can land before a re-render
+      // updates stateForRef.
+      const latest = bursts.latest(key);
+      const next = nextState(latest !== undefined ? latest : stateForRef.current(key));
+      if (next === undefined) return;
       setOverrides((prev) => new Map(prev).set(key, next));
-      const existing = timers.current.get(key);
-      if (existing === undefined) {
-        const pending = pendingWrites.current;
-        pending.set(key, (pending.get(key) ?? 0) + 1);
-      } else {
-        clearTimeout(existing);
-      }
-      timers.current.set(
-        key,
-        setTimeout(() => flushRow(key), TAP_SETTLE_MS),
-      );
-      return true;
+      bursts.tap(key, next, (state) => setOwnedState(db, cardId, variant, state));
     },
-    [flushRow],
+    [bursts],
   );
 
   const onToggle = useCallback(
     (cardId: string, variant: string) => {
-      // Re-owning starts without spares, as un-owning clears them.
-      tapRow(cardId, variant, (current) => (current ? null : { spares: false }));
+      tapRow(cardId, variant, nextOwnedState);
       void Haptics.selectionAsync();
     },
     [tapRow],
   );
 
   const onToggleSpares = useCallback(
-    (cardId: string, variant: string) => {
-      // Not owned (e.g. un-owned by a rapid tap): nothing to flag.
-      tapRow(cardId, variant, (current) => (current ? { spares: !current.spares } : undefined));
-    },
+    (cardId: string, variant: string) => tapRow(cardId, variant, nextSparesState),
     [tapRow],
   );
 
