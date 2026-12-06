@@ -128,6 +128,33 @@ describe('stackVariants / unstackVariants', () => {
     expect(stackingFlag('b1')).toBe(1);
   });
 
+  // Makes any pocket write fail after the setting write in the same transaction.
+  const failPocketWrites = () =>
+    t.raw.exec(
+      "CREATE TRIGGER fail_slot_update BEFORE UPDATE ON slots BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    );
+
+  it('a failed stack leaves both the setting and the pockets unchanged', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 1), 'c1', 'holofoil');
+    failPocketWrites();
+    expect(() => stackVariants(t.db, 'b1')).toThrow();
+    expect(stackingFlag('b1')).toBe(0);
+    expect(binderPockets(t.raw, 'b1')[1]).toMatchObject({ card_id: 'c1', variant: 'holofoil' });
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('a failed split leaves both the setting and the pockets unchanged', () => {
+    seedBinder(t.raw, 'b1', 1, true);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    own(t.raw, 'c1', 'holofoil');
+    failPocketWrites();
+    expect(() => unstackVariants(t.db, 'b1')).toThrow();
+    expect(stackingFlag('b1')).toBe(1);
+    expect(binderPockets(t.raw, 'b1')[1]).toMatchObject({ card_id: null });
+  });
+
   it('splitting turns the setting off in the same write, even with nothing to split', () => {
     seedBinder(t.raw, 'b1', 1, true);
     fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
