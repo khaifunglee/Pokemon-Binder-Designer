@@ -113,6 +113,25 @@ describe('binderBadges', () => {
     expect(result).toEqual(new Map([['a', ['+RH']]]));
   });
 
+  it('gives the stack a plain badge when the base print has its own pocket (base not in the stack)', () => {
+    const withHolo = new Map([['c1', new Set(['normal', 'reverseHolofoil', 'holofoil'])]]);
+    const cardVariants = ['normal', 'holofoil', 'reverseHolofoil'];
+    const result = binderBadges(
+      [
+        { slotId: 'a', cardId: 'c1', variant: 'reverseHolofoil', cardVariants },
+        { slotId: 'b', cardId: 'c1', variant: 'normal', cardVariants },
+      ],
+      withHolo,
+      true,
+    );
+    expect(result).toEqual(
+      new Map([
+        ['a', ['RH', '+Holo']],
+        ['b', []],
+      ]),
+    );
+  });
+
   it('gives no + badges anywhere with stacking off', () => {
     const result = binderBadges([pocket('a', 'c1', 'normal'), pocket('c', 'c1', 'reverseHolofoil')], owned, false);
     expect(result).toEqual(new Map([['a', []], ['c', ['RH']]]));
