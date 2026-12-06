@@ -9,8 +9,8 @@ import {
 /**
  * Step 4a edge cases for variant stacking: placement, drag-merge and the
  * on/off planners, including round trips that apply each plan the way
- * stackingService does (clear freed pockets; fill first empty pockets, then
- * append pages).
+ * stackingService does (clear freed pockets; fill the planned pockets, appending
+ * pages for fills with no pocket).
  */
 
 const pocket = (slotId: string, cardId: string | null, variant: string | null): StackSlot => ({
@@ -186,7 +186,7 @@ describe('planStackOff edge cases', () => {
     const owned = new Map([['c1', ['normal', 'reverseHolofoil']]]);
     expect(
       planStackOff([pocket('a', 'c1', 'normal'), pocket('b', 'c1', 'normal')], owned),
-    ).toEqual({ fills: [{ cardId: 'c1', variant: 'reverseHolofoil' }] });
+    ).toEqual({ fills: [{ cardId: 'c1', variant: 'reverseHolofoil', slotId: null }] });
   });
 
   it('gives a card in the binder but with nothing owned no fills', () => {
@@ -196,7 +196,7 @@ describe('planStackOff edge cases', () => {
   it('fills an owned manual variant key', () => {
     const owned = new Map([['c1', ['normal', 'promoStamp']]]);
     expect(planStackOff([pocket('a', 'c1', 'normal')], owned)).toEqual({
-      fills: [{ cardId: 'c1', variant: 'promoStamp' }],
+      fills: [{ cardId: 'c1', variant: 'promoStamp', slotId: null }],
     });
   });
 
@@ -208,8 +208,8 @@ describe('planStackOff edge cases', () => {
     expect(
       planStackOff([pocket('a', 'c1', 'normal'), pocket('b', 'c2', 'normal')], owned).fills,
     ).toEqual([
-      { cardId: 'c1', variant: 'holofoil' },
-      { cardId: 'c2', variant: 'holofoil' },
+      { cardId: 'c1', variant: 'holofoil', slotId: null },
+      { cardId: 'c2', variant: 'holofoil', slotId: null },
     ]);
   });
 
@@ -266,18 +266,22 @@ class SimBinder {
     const placed = new Set(this.slots.map((s) => s.cardId).filter((id): id is string => id !== null));
     const ownedHere = new Map([...this.owned].filter(([cardId]) => placed.has(cardId)));
     const { fills } = planStackOff(this.slots, ownedHere);
-    const empties = this.slots.filter((s) => s.cardId === null);
-    while (empties.length < fills.length) {
+    const appended: StackSlot[] = [];
+    const needed = fills.filter((fill) => fill.slotId === null).length;
+    while (appended.length < needed) {
       for (let i = 0; i < this.slotsPerPage; i++) {
-        const added = pocket(`new${this.nextId++}`, null, null);
-        this.slots.push(added);
-        empties.push(added);
+        appended.push(pocket(`new${this.nextId++}`, null, null));
       }
     }
-    fills.forEach((fill, i) => {
-      empties[i].cardId = fill.cardId;
-      empties[i].variant = fill.variant;
-    });
+    this.slots.push(...appended);
+    let next = 0;
+    for (const fill of fills) {
+      const target =
+        fill.slotId === null ? appended[next++] : this.slots.find((s) => s.slotId === fill.slotId);
+      if (!target) throw new Error(`unknown slot ${fill.slotId}`);
+      target.cardId = fill.cardId;
+      target.variant = fill.variant;
+    }
     return fills.length;
   }
 
@@ -367,10 +371,9 @@ describe('stacking round trips', () => {
     expect(binder.slots.find((s) => s.slotId === 'e')).toEqual(pocket('e', 'c3', null));
   });
 
-  it('pins a known quirk: a variant refilled into an earlier empty pocket becomes the keeper next time', () => {
-    // Page order: empty, empty, then normal, RH. On clears RH; off refills RH into
-    // the first empty pocket (slot x), so the next on keeps RH and clears the
-    // normal pocket. No variant is lost, but the card moves position.
+  it('keeps a card in its pocket through on -> off -> on when empty pockets sit before it', () => {
+    // Off fills the next empty pocket AFTER the card, never an earlier one, so
+    // the next on still keeps the card's front-most pocket.
     const binder = new SimBinder(
       [
         pocket('x', null, null),
@@ -382,9 +385,48 @@ describe('stacking round trips', () => {
     );
     binder.stackOn();
     binder.stackOff();
-    expect(binder.slots.find((s) => s.slotId === 'x')).toMatchObject({ variant: 'reverseHolofoil' });
+    expect(binder.slots.find((s) => s.slotId === 'x')).toMatchObject({ cardId: null });
+    expect(binder.slots.find((s) => s.slotId === 'b')).toMatchObject({ cardId: 'c1', variant: 'reverseHolofoil' });
     binder.stackOn();
-    expect(binder.slots.find((s) => s.slotId === 'x')).toMatchObject({ cardId: 'c1', variant: 'reverseHolofoil' });
-    expect(binder.slots.find((s) => s.slotId === 'a')).toMatchObject({ cardId: null });
+    expect(binder.slots.find((s) => s.slotId === 'a')).toMatchObject({ cardId: 'c1', variant: 'normal' });
+    expect(binder.slots.find((s) => s.slotId === 'x')).toMatchObject({ cardId: null });
+  });
+
+  it('unstacks into the next empty pockets after the card, skipping ones taken by an earlier card', () => {
+    const plan = planStackOff(
+      [
+        pocket('e0', null, null),
+        pocket('a', 'c1', 'normal'),
+        pocket('e1', null, null),
+        pocket('b', 'c2', 'normal'),
+        pocket('e2', null, null),
+        pocket('e3', null, null),
+      ],
+      new Map([
+        ['c1', ['normal', 'holofoil', 'reverseHolofoil']],
+        ['c2', ['normal', 'holofoil']],
+      ]),
+    );
+    expect(plan.fills).toEqual([
+      { cardId: 'c1', variant: 'holofoil', slotId: 'e1' },
+      { cardId: 'c1', variant: 'reverseHolofoil', slotId: 'e2' },
+      { cardId: 'c2', variant: 'holofoil', slotId: 'e3' },
+    ]);
+  });
+
+  it('asks for new pockets at the end when no empty pocket follows the card', () => {
+    const plan = planStackOff(
+      [pocket('e0', null, null), pocket('a', 'c1', 'normal')],
+      new Map([['c1', ['normal', 'holofoil']]]),
+    );
+    expect(plan.fills).toEqual([{ cardId: 'c1', variant: 'holofoil', slotId: null }]);
+  });
+
+  it('anchors on the first pocket with a variant, not an earlier null-variant pocket', () => {
+    const plan = planStackOff(
+      [pocket('n', 'c1', null), pocket('e0', null, null), pocket('a', 'c1', 'normal'), pocket('e1', null, null)],
+      new Map([['c1', ['normal', 'holofoil']]]),
+    );
+    expect(plan.fills).toEqual([{ cardId: 'c1', variant: 'holofoil', slotId: 'e1' }]);
   });
 });

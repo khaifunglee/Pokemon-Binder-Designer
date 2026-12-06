@@ -105,32 +105,92 @@ export function planStackOn(slots: readonly StackSlot[]): StackOnPlan {
 }
 
 export interface StackOffPlan {
-  /** One new pocket each, in card order then owned-variant order. */
-  fills: { cardId: string; variant: string }[];
+  /**
+   * One pocket each, in card order then owned-variant order. `slotId` is the
+   * empty pocket to fill, or null for a new pocket appended at the end of the
+   * binder (nulls are filled in order).
+   */
+  fills: { cardId: string; variant: string; slotId: string | null }[];
 }
 
 /**
  * Turning stacking OFF: every owned variant of a card in the binder that has
  * no pocket of its own gets one. Bounded by owned variants per card (a handful),
  * never by copy counts. Null-variant pockets mark the card as present only.
+ *
+ * Each variant goes into the next empty pocket AFTER the card's anchor (its
+ * first pocket with a variant), never an earlier one: planStackOn keeps the
+ * front-most pocket, so this way the card stays put across on/off toggles.
+ * When no empty pocket follows, the fill gets a new pocket at the end.
+ * (User rule of 2026-12-06; backlog may revisit it.)
  */
 export function planStackOff(
   slots: readonly StackSlot[],
   ownedVariantsByCard: ReadonlyMap<string, readonly string[]>,
 ): StackOffPlan {
   const heldByCard = new Map<string, Set<string>>();
-  for (const slot of slots) {
-    if (slot.cardId === null) continue;
+  const anchorByCard = new Map<string, number>();
+  const anchorHasVariant = new Set<string>();
+  const emptyIndexes: number[] = [];
+  slots.forEach((slot, index) => {
+    if (slot.cardId === null) {
+      emptyIndexes.push(index);
+      return;
+    }
     const held = heldByCard.get(slot.cardId) ?? new Set<string>();
     if (slot.variant !== null) held.add(slot.variant);
     heldByCard.set(slot.cardId, held);
-  }
+    // A null-variant pocket anchors only until a pocket with a variant appears,
+    // because that is the pocket planStackOn would keep.
+    if (!anchorByCard.has(slot.cardId) || (slot.variant !== null && !anchorHasVariant.has(slot.cardId))) {
+      anchorByCard.set(slot.cardId, index);
+      if (slot.variant !== null) anchorHasVariant.add(slot.cardId);
+    }
+  });
+
+  const takeEmptyAfter = nextEmptyFinder(emptyIndexes);
   const fills: StackOffPlan['fills'] = [];
   // Map preserves insertion order, which is the order of first appearance.
   for (const [cardId, held] of heldByCard) {
+    const anchor = anchorByCard.get(cardId) ?? -1;
     for (const variant of ownedVariantsByCard.get(cardId) ?? []) {
-      if (!held.has(variant)) fills.push({ cardId, variant });
+      if (held.has(variant)) continue;
+      const index = takeEmptyAfter(anchor);
+      fills.push({ cardId, variant, slotId: index === null ? null : slots[index].slotId });
     }
   }
   return { fills };
+}
+
+/**
+ * Hands out empty pocket indexes, each at most once: the smallest unused one
+ * greater than `after`, or null when none is left. Binary search plus a
+ * path-compressed "next unused" pointer keeps large binders near-linear.
+ */
+function nextEmptyFinder(emptyIndexes: readonly number[]): (after: number) => number | null {
+  // next[i] points at the first unused position >= i in emptyIndexes.
+  const next = Array.from({ length: emptyIndexes.length + 1 }, (_, i) => i);
+  const find = (i: number): number => {
+    let root = i;
+    while (next[root] !== root) root = next[root];
+    while (next[i] !== root) {
+      const following = next[i];
+      next[i] = root;
+      i = following;
+    }
+    return root;
+  };
+  return (after) => {
+    let low = 0;
+    let high = emptyIndexes.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (emptyIndexes[mid] > after) high = mid;
+      else low = mid + 1;
+    }
+    const position = find(low);
+    if (position === emptyIndexes.length) return null;
+    next[position] = position + 1;
+    return emptyIndexes[position];
+  };
 }

@@ -151,8 +151,10 @@ under one) can't be told apart, so only the recorded variant survives.
   merged variant would otherwise vanish, since badges come from `collection`. The confirm
   dialog says so. Drag-merge (below) follows the same rule.
 - **Turning stacking off:** for each pocket, every other **owned** variant of its card that
-  has no pocket of its own in this binder gets one. It goes into the first empty pockets
-  in page order, adding pages at the end if needed. This is bounded by the variant count
+  has no pocket of its own in this binder gets one. *Changed by the user on 2026-12-06:* it
+  goes into the next empty pocket **after** the card's pocket (never an earlier one), adding
+  pages at the end if none follows. Stacking on keeps the card's front-most pocket, so the
+  card stays in the same pocket however often stacking is toggled. This is bounded by the variant count
   (at most 6 extra per card), so it can't explode. The existing confirm dialog stays, with
   new wording ("N variants will get their own pockets"). Owned variants that sit in
   another binder also get a pocket here; that follows from live badges (Q17).

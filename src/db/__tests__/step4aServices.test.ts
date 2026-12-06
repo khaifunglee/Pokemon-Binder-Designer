@@ -159,7 +159,19 @@ describe('stackVariants / unstackVariants', () => {
     expect(binderPockets(t.raw, 'b1')[2]).toMatchObject({ card_id: 'c2', variant: 'reverseHolofoil' });
   });
 
-  it('unstack fills the first empty pockets in page order, then adds whole pages', () => {
+  it('unstack never fills an empty pocket before the card, so the card stays put across on/off', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 2), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 3), 'c1', 'reverseHolofoil');
+    stackVariants(t.db, 'b1');
+    expect(unstackVariants(t.db, 'b1')).toBe(1);
+    const pockets = binderPockets(t.raw, 'b1');
+    expect(pockets.slice(0, 4).map((p) => p.variant)).toEqual([null, null, 'normal', 'reverseHolofoil']);
+    stackVariants(t.db, 'b1');
+    expect(binderPockets(t.raw, 'b1')[2]).toMatchObject({ card_id: 'c1', variant: 'normal' });
+  });
+
+  it('unstack fills the next empty pockets after the card, then adds whole pages', () => {
     seedBinder(t.raw, 'b1', 1, true);
     for (let s = 0; s < 8; s++) fillSlot(t.raw, slotId('b1', 0, s), 'c3', 'normal');
     fillSlot(t.raw, slotId('b1', 0, 8), 'c1', 'normal');

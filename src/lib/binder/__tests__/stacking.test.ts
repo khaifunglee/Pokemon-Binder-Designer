@@ -156,12 +156,12 @@ describe('planStackOff', () => {
     ]);
     expect(planStackOff([s('a', 'c1', 'normal'), s('b', 'c2', 'normal'), s('c', 'c3', 'normal')], owned)).toEqual({
       fills: [
-        { cardId: 'c1', variant: 'holofoil' },
-        { cardId: 'c1', variant: 'reverseHolofoil' },
-        { cardId: 'c2', variant: 'holofoil' },
-        { cardId: 'c2', variant: 'reverseHolofoil' },
-        { cardId: 'c3', variant: 'holofoil' },
-        { cardId: 'c3', variant: 'reverseHolofoil' },
+        { cardId: 'c1', variant: 'holofoil', slotId: null },
+        { cardId: 'c1', variant: 'reverseHolofoil', slotId: null },
+        { cardId: 'c2', variant: 'holofoil', slotId: null },
+        { cardId: 'c2', variant: 'reverseHolofoil', slotId: null },
+        { cardId: 'c3', variant: 'holofoil', slotId: null },
+        { cardId: 'c3', variant: 'reverseHolofoil', slotId: null },
       ],
     });
   });
@@ -174,7 +174,7 @@ describe('planStackOff', () => {
   it('counts a null-variant pocket as the card being present but holding no variant', () => {
     const owned = new Map([['c1', ['normal']]]);
     expect(planStackOff([s('a', 'c1', null)], owned)).toEqual({
-      fills: [{ cardId: 'c1', variant: 'normal' }],
+      fills: [{ cardId: 'c1', variant: 'normal', slotId: null }],
     });
   });
 

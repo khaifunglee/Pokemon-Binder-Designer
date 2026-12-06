@@ -183,6 +183,10 @@ The per-set **checklist** screen and a set template binder are two views of the 
     badges are read live from `collection` (so they show a variant owned anywhere, even if
     it sits in another binder; per-pocket overrides only if step 8 shows a need).
   - **Off:** each placed card + variant gets its own pocket.
+  - **Toggling keeps cards put** (user, 2026-12-06): turning stacking on keeps the card's
+    front-most pocket; turning it off puts each other variant in the next empty pocket after
+    that pocket (pages added at the end if none follows), never in an earlier one. Interim
+    rule; see backlog #13.
   - **Either way:** duplicates are allowed silently (the same print in several pockets, no
     "Already in this binder" refusal). Placing a second copy sets spares when "Placing a card
     marks it owned" is on. The pocket keeps the variant it was placed with (approach A).
@@ -280,6 +284,11 @@ Each step gets its own plan → approval → tested commits.
     today's "Remove" that explains it's in use). E.g. "Reverse Holo (added by you, in use)".
 12. ~~**Is quantity worth recording as data?**~~ *Settled 2026-12-03: no. See D22 and D23,
     built as roadmap step 4a.*
+13. **Revisit where unstacked variants go** (added 2026-12-06). Today (D23): stacking on keeps
+    the card's front-most pocket, and stacking off puts the other variants in the next empty
+    pockets after it, which can scatter them across later pages or add pages at the end. The
+    user expects to change this to something more logical later (e.g. keep variants
+    adjacent, or shift later cards along).
 
 ### Deferred minors (low risk, from reviews)
 

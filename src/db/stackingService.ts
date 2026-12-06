@@ -88,9 +88,9 @@ export function stackVariants(db: Db, binderId: string): number {
 }
 
 /**
- * Stacking OFF: each owned variant without a pocket fills the first empty
- * pockets in order, adding pages at the end when the binder runs out.
- * Returns pockets filled.
+ * Stacking OFF: each owned variant without a pocket fills the next empty
+ * pocket after its card (see planStackOff), adding pages at the end when none
+ * follows. Returns pockets filled.
  */
 export function unstackVariants(db: Db, binderId: string): number {
   return db.transaction((tx) => {
@@ -98,18 +98,17 @@ export function unstackVariants(db: Db, binderId: string): number {
     const { fills } = planStackOff(current, loadOwnedVariantsByCard(tx, binderId));
     if (fills.length === 0) return 0;
 
-    const targetSlotIds = current.filter((s) => s.cardId === null).map((s) => s.slotId);
-    const missing = fills.length - targetSlotIds.length;
-    if (missing > 0) {
-      targetSlotIds.push(...appendPagesForSlotsSync(tx, binderId, missing));
-    }
+    const needNew = fills.filter((fill) => fill.slotId === null).length;
+    const appended = needNew > 0 ? appendPagesForSlotsSync(tx, binderId, needNew) : [];
+    let nextAppended = 0;
 
-    fills.forEach((fill, i) => {
+    for (const fill of fills) {
+      const targetSlotId = fill.slotId ?? appended[nextAppended++];
       tx.update(slots)
         .set({ cardId: fill.cardId, variant: fill.variant, condition: null })
-        .where(eq(slots.id, targetSlotIds[i]))
+        .where(eq(slots.id, targetSlotId))
         .run();
-    });
+    }
     touchBinderSync(tx, binderId);
     return fills.length;
   });
