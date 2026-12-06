@@ -179,10 +179,10 @@ The per-set **checklist** screen and a set template binder are two views of the 
     −/+ stepper becomes a ">1" spares chip. Un-owning a card clears its spares.
   - **Import:** a "4×" row imports as owned + spares, with a summary line. Counts aren't stored.
 - **D23. Variant stacking, redefined.** Collection binders only.
-  - **On:** one pocket per card per binder, holding each owned variant at most once. Its
+  - **On:** a card's variants share its pocket, each owned variant at most once. Its
     badges are read live from `collection` (so they show a variant owned anywhere, even if
     it sits in another binder; per-pocket overrides only if step 8 shows a need).
-  - **Off:** one pocket per card + variant per binder.
+  - **Off:** each placed card + variant gets its own pocket.
   - **Either way:** duplicates are allowed silently (the same print in several pockets, no
     "Already in this binder" refusal). Placing a second copy sets spares when "Placing a card
     marks it owned" is on. The pocket keeps the variant it was placed with (approach A).
@@ -327,7 +327,7 @@ Kept for reference. The verdicts above decide what survives.
 | Moving cards | Long-press drag & drop with haptics and edge auto-flip, tap-to-place fallback, Skia page-turn |
 | Variant stacking | Per-binder toggle. Retroactively stacks or unstacks existing duplicates |
 | Auto-organize | One tap. Master-set / colour / Pokédex (gaps or no gaps) / rarity / custom. Shuffle animation acts as the loading state |
-| Checklists | Per-set, variant-level rows, rapid multi-tap toggles, quantity steppers, prices |
+| Checklists | Per-set, variant-level rows, rapid multi-tap toggles, quantity steppers (a spares chip since step 4a), prices |
 | CSV import | TCGplayer, pkmnbindr, Collectr (the last two are unverified), preview with per-line problems |
 | Merged pockets | Rectangular merges in four directions, custom pocket images |
 | Stats | Completion %, missing cards, cost-to-complete in a chosen currency (24h price + FX refresh) |

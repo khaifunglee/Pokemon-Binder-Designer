@@ -13,11 +13,12 @@ always be enough for a fresh session to resume.
 Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
 docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
 - **Model:** `collection` rows mean owned, with `has_spares`; `slots.quantity` and
-  `collection.quantity_owned` are gone. The 999 cap is gone (`MAX_COPIES`, `src/lib/ownedQuantity.ts`).
+  `collection.quantity_owned` are gone. The 999 cap is gone: `MAX_COPIES` (was in
+  `src/lib/binder/limits.ts`) and the owned-count helpers (`src/lib/ownedQuantity.ts`) are deleted.
 - **Migrations:** 0006 adds `has_spares` and transforms data (spares from counts, variants
   merged in stacking binders, counts set to 1); 0007 drops the count columns. UPGRADES[6]
   (`upgradeToSpares`, `src/lib/backup/sparesUpgrade.ts`) does the same to old backups and
-  UPGRADES[7] is identity. `CURRENT_SCHEMA_VERSION` 8, `MIN` 6. A Jest test runs the real
+  UPGRADES[7] (`dropCopyCounts`, `src/lib/backup/upgrades.ts`) drops the count keys. `CURRENT_SCHEMA_VERSION` 8, `MIN` 6. A Jest test runs the real
   0006 SQL on Node's `node:sqlite` and checks it agrees with UPGRADES[6] (needs Node >= 22.13;
   prints an ExperimentalWarning).
 - **Plan-time decisions (user-approved):** two migrations instead of one, so every commit
@@ -68,6 +69,7 @@ docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
   reported; merged totals split into pockets of ≤ 999), stacking, collection writes and
   the checklist ("Limit reached"). A one-time startup repair splits older pockets over
   999, caps owned counts and cleans binder names, with one "Data adjusted" message.
+  *Superseded by step 4a:* the cap and the split/cap repair passes are gone; only name cleaning stays.
 - **Reviews:** 8 task reviews, a final whole-branch review, two security audits (no
   Critical/High; injection paths SQL, prototype pollution, paths, URIs verified safe),
   a test-writer pass (321 hostile/malformed-input tests). 784 Jest tests.
