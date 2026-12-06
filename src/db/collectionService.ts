@@ -11,6 +11,10 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * and no read, so the checklist can write once per tap burst instead of once
  * per tap. `collection` is the source of truth for "what I own", independent
  * of binder placement; a row existing means owned.
+ *
+ * Last write wins on purpose: the state is absolute, so it overrides any
+ * change made to the row elsewhere during the tap burst. Nothing else writes
+ * `collection` while the checklist is on screen.
  */
 export async function setOwnedState(
   db: Db,
