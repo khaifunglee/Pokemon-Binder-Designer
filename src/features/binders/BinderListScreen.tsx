@@ -14,6 +14,7 @@ import { db } from '../../db/client';
 import { binders } from '../../db/schema';
 import type { BinderRow } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
+import { errorSummary } from '../../lib/errorSummary';
 import { BinderFormModal } from './BinderFormModal';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
@@ -143,7 +144,11 @@ export function BinderListScreen() {
         onSubmit={(values) => {
           const target = renaming;
           setRenaming(null);
-          if (target) void updateBinder(db, target.id, { name: values.name });
+          if (!target) return;
+          updateBinder(db, target.id, { name: values.name }).catch((e: unknown) => {
+            console.warn('[binders] rename failed', errorSummary(e));
+            Alert.alert("Couldn't rename this binder. Please try again.");
+          });
         }}
       />
     </View>
