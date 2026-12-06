@@ -3,6 +3,8 @@
  * sync is doing. Info lines are dev-only; failures always warn. Only ids
  * and counts are logged (public catalogue data), never response bodies.
  */
+import { errorSummary } from './errorSummary';
+
 const PREFIX = '[catalogue] ';
 
 export function logCatalogue(message: string): void {
@@ -10,7 +12,7 @@ export function logCatalogue(message: string): void {
 }
 
 export function warnCatalogue(message: string, error?: unknown): void {
-  const detail =
-    error === undefined ? '' : `: ${error instanceof Error ? error.message : String(error)}`;
+  // Class only: Drizzle errors carry SQL with bound values, fetch errors URLs.
+  const detail = error === undefined ? '' : `: ${errorSummary(error)}`;
   console.warn(PREFIX + message + detail);
 }
