@@ -1,7 +1,7 @@
 import {
   matchCardInSet,
   numberKey,
-  planPlacements,
+  planImport,
   resolveSetRef,
 } from '../resolve';
 import type { CardRef, SetRef } from '../resolve';
@@ -106,65 +106,62 @@ describe('matchCardInSet', () => {
   });
 });
 
-describe('planPlacements', () => {
+describe('planImport', () => {
   const rows = [
     { cardId: 'a', variant: 'normal', quantity: 1 },
-    { cardId: 'a', variant: 'holofoil', quantity: 2 },
-    { cardId: 'a', variant: 'normal', quantity: 3 },
+    { cardId: 'a', variant: 'holofoil', quantity: 1 },
+    { cardId: 'a', variant: 'normal', quantity: 1 },
     { cardId: 'b', variant: 'normal', quantity: 1 },
   ];
 
-  it('merges same card+variant without stacking', () => {
-    expect(planPlacements(rows, false)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 4 },
-      { cardId: 'a', variant: 'holofoil', quantity: 2 },
-      { cardId: 'b', variant: 'normal', quantity: 1 },
+  it('marks one owned entry per print, spares when the summed quantity is over 1', () => {
+    const plan = planImport(rows, false, []);
+    expect(plan.owned).toEqual([
+      { cardId: 'a', variant: 'normal', spares: true },
+      { cardId: 'a', variant: 'holofoil', spares: false },
+      { cardId: 'b', variant: 'normal', spares: false },
+    ]);
+    expect(plan.sparesCount).toBe(1);
+  });
+
+  it('places one pocket per distinct print without stacking', () => {
+    expect(planImport(rows, false, []).placements).toEqual([
+      { cardId: 'a', variant: 'normal' },
+      { cardId: 'a', variant: 'holofoil' },
+      { cardId: 'b', variant: 'normal' },
     ]);
   });
 
-  it('splits merged copies over 999 into pockets of at most 999, in order', () => {
-    const twoFull = [
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-    ];
-    expect(planPlacements(twoFull, false)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 999 },
+  it('places one pocket per card with stacking, keeping other variants only in owned', () => {
+    const plan = planImport(rows, true, []);
+    expect(plan.placements).toEqual([
+      { cardId: 'a', variant: 'normal' },
+      { cardId: 'b', variant: 'normal' },
     ]);
+    expect(plan.owned).toHaveLength(3);
+  });
 
-    const fifteenHundred = [
-      { cardId: 'a', variant: 'normal', quantity: 900 },
-      { cardId: 'b', variant: 'normal', quantity: 1 },
-      { cardId: 'a', variant: 'normal', quantity: 600 },
+  it('skips prints already in the binder (importing the same file twice)', () => {
+    const pockets = [
+      { slotId: 's1', cardId: 'a', variant: 'normal' },
+      { slotId: 's2', cardId: 'a', variant: 'holofoil' },
+      { slotId: 's3', cardId: 'b', variant: 'normal' },
+      { slotId: 's4', cardId: null, variant: null },
     ];
-    expect(planPlacements(fifteenHundred, false)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 501 },
-      { cardId: 'b', variant: 'normal', quantity: 1 },
-    ]);
+    expect(planImport(rows, false, pockets).placements).toEqual([]);
+    expect(planImport(rows, true, pockets).placements).toEqual([]);
+  });
 
-    expect(planPlacements([{ cardId: 'a', variant: 'normal', quantity: 999 }], false)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 999 },
+  it('with stacking, a card already in the binder under any variant is not re-placed', () => {
+    const pockets = [{ slotId: 's1', cardId: 'a', variant: 'holofoil' }];
+    expect(planImport(rows, true, pockets).placements).toEqual([
+      { cardId: 'b', variant: 'normal' },
     ]);
   });
 
-  it('splits per card with stacking on', () => {
-    const big = [
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'holofoil', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 5 },
-    ];
-    expect(planPlacements(big, true)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 999 },
-      { cardId: 'a', variant: 'normal', quantity: 5 },
-    ]);
-  });
-
-  it('merges per card with stacking on', () => {
-    expect(planPlacements(rows, true)).toEqual([
-      { cardId: 'a', variant: 'normal', quantity: 6 },
-      { cardId: 'b', variant: 'normal', quantity: 1 },
-    ]);
+  it('has no cap: quantity 5000 is one placement with spares', () => {
+    const plan = planImport([{ cardId: 'a', variant: 'normal', quantity: 5000 }], false, []);
+    expect(plan.placements).toEqual([{ cardId: 'a', variant: 'normal' }]);
+    expect(plan.owned).toEqual([{ cardId: 'a', variant: 'normal', spares: true }]);
   });
 });

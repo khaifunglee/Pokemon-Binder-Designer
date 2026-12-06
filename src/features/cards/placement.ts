@@ -1,53 +1,94 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
+import { Alert } from 'react-native';
 
-import { touchBinder } from '../../db/binders';
+import { getBoolSettingSync } from '../../db/appSettings';
 import type { Db } from '../../db/client';
+import { markOwnedSync } from '../../db/collectionService';
 import { binders, pages, slots } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
-import { placeCard, setSlotQuantity } from '../../db/slots';
 import { resolvePlacement } from '../../lib/binder/stacking';
+import type { PlacementResolution } from '../../lib/binder/stacking';
+import { errorSummary } from '../../lib/errorSummary';
+import { PLACE_MARKS_OWNED_KEY } from '../../lib/settings';
 import { useUiStore } from '../../state/uiStore';
 
 /**
  * Put a card in a pocket — the given variant, or its default (first) one.
- * When the binder stacks variants, a card already in the binder bumps
- * that pocket's quantity instead of filling the tapped pocket.
+ * With stacking on, another variant of a card already in the binder joins
+ * that pocket instead. `neverStack` is for mirror capture, which must record
+ * the physical pocket as it is. Errors are logged and reported here, so
+ * callers can fire and forget; the result says whether the card was placed.
  */
-export async function placeIntoSlot(
+export function placeIntoSlot(
   db: Db,
   binderId: string,
   slotId: string,
   card: CardRow,
   variant?: string,
-): Promise<void> {
-  const [binder] = await db
-    .select({ variantStacking: binders.variantStacking })
-    .from(binders)
-    .where(eq(binders.id, binderId));
+  options?: { neverStack?: boolean },
+): boolean {
+  const chosenVariant = variant ?? card.variants[0] ?? 'normal';
+  let resolution: PlacementResolution;
+  try {
+    // One synchronous transaction: the reads and writes can't interleave with another write.
+    resolution = db.transaction((tx) => {
+      const [binder] = tx
+        .select({ variantStacking: binders.variantStacking })
+        .from(binders)
+        .where(eq(binders.id, binderId))
+        .all();
+      if (!binder) throw new Error('binder not found');
 
-  const existing = binder?.variantStacking
-    ? await db
-        .select({ slotId: slots.id, cardId: slots.cardId, quantity: slots.quantity })
+      const binderPockets = tx
+        .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })
         .from(slots)
         .innerJoin(pages, eq(slots.pageId, pages.id))
-        .where(and(eq(pages.binderId, binderId), eq(slots.cardId, card.id)))
-    : [];
+        .where(eq(pages.binderId, binderId))
+        .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
+        .all();
 
-  const resolution = resolvePlacement({
-    variantStacking: binder?.variantStacking ?? false,
-    cardId: card.id,
-    existing,
-  });
+      const elsewhere = tx
+        .select({ id: slots.id })
+        .from(slots)
+        .where(
+          and(eq(slots.cardId, card.id), eq(slots.variant, chosenVariant), ne(slots.id, slotId)),
+        )
+        .limit(1)
+        .all();
 
-  if (resolution.action === 'stack') {
-    await setSlotQuantity(db, resolution.slotId, resolution.newQuantity);
-    useUiStore.getState().notePlacement(resolution.slotId);
-  } else {
-    await placeCard(db, slotId, {
-      cardId: card.id,
-      variant: variant ?? card.variants[0] ?? 'normal',
+      const result = resolvePlacement({
+        stacking: binder.variantStacking && !options?.neverStack,
+        placeMarksOwned: getBoolSettingSync(tx, PLACE_MARKS_OWNED_KEY),
+        targetSlotId: slotId,
+        cardId: card.id,
+        variant: chosenVariant,
+        binderPockets,
+        printPlacedElsewhere: elsewhere.length > 0,
+      });
+
+      if (result.action === 'stack') {
+        // Marked owned whatever the setting: the user explicitly added this variant to the pocket.
+        markOwnedSync(tx, [{ cardId: card.id, variant: chosenVariant, spares: false }]);
+      } else {
+        tx.update(slots)
+          .set({ cardId: card.id, variant: chosenVariant, condition: null })
+          .where(eq(slots.id, result.slotId))
+          .run();
+        if (result.markOwned) {
+          markOwnedSync(tx, [
+            { cardId: card.id, variant: chosenVariant, spares: result.markSpares },
+          ]);
+        }
+      }
+      tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+      return result;
     });
-    useUiStore.getState().notePlacement(slotId);
+  } catch (e) {
+    console.warn('[placement] place failed', errorSummary(e));
+    Alert.alert('Card not placed', 'Something went wrong. Your binder was not changed.');
+    return false;
   }
-  await touchBinder(db, binderId);
+  // Flash only after the commit, so a rolled-back write never looks placed.
+  useUiStore.getState().notePlacement(resolution.slotId);
+  return true;
 }

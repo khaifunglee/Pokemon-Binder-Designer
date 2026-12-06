@@ -14,6 +14,7 @@ import { db } from '../../db/client';
 import { binders } from '../../db/schema';
 import type { BinderRow } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
+import { errorSummary } from '../../lib/errorSummary';
 import { BinderFormModal } from './BinderFormModal';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
@@ -30,8 +31,13 @@ export function BinderListScreen() {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerRow}>
-          <Pressable onPress={() => navigation.navigate('Backups')} hitSlop={12}>
-            <Text style={styles.headerAction}>Backups</Text>
+          <Pressable
+            onPress={() => navigation.navigate('Settings')}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
+          >
+            <Text style={styles.gearIcon}>⚙</Text>
           </Pressable>
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
@@ -125,7 +131,10 @@ export function BinderListScreen() {
         onClose={() => setCreating(false)}
         onSubmit={(values) => {
           setCreating(false);
-          void createBinder(db, values);
+          createBinder(db, values).catch((e: unknown) => {
+            console.warn('[binders] create failed', errorSummary(e));
+            Alert.alert("Couldn't create this binder. Please try again.");
+          });
         }}
       />
       <BinderFormModal
@@ -138,7 +147,11 @@ export function BinderListScreen() {
         onSubmit={(values) => {
           const target = renaming;
           setRenaming(null);
-          if (target) void updateBinder(db, target.id, { name: values.name });
+          if (!target) return;
+          updateBinder(db, target.id, { name: values.name }).catch((e: unknown) => {
+            console.warn('[binders] rename failed', errorSummary(e));
+            Alert.alert("Couldn't rename this binder. Please try again.");
+          });
         }}
       />
     </View>
@@ -149,6 +162,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   headerAction: { fontSize: 15, color: '#e3350d', fontWeight: '600' },
+  gearIcon: { fontSize: 22, color: '#e3350d' },
   addButton: { fontSize: 22, color: '#e3350d' },
   list: { padding: 12, gap: 8 },
   row: {

@@ -73,9 +73,13 @@ function PocketFace({
           contentFit="cover"
           transition={100}
         />
-        {pocket.slot.quantity > 1 && (
-          <View style={styles.qtyBadge}>
-            <Text style={styles.qtyText}>×{pocket.slot.quantity}</Text>
+        {pocket.badges.length > 0 && (
+          <View style={styles.badgeColumn} pointerEvents="none">
+            {pocket.badges.map((badge) => (
+              <View key={badge} style={styles.badge}>
+                <Text style={styles.badgeText}>{badge}</Text>
+              </View>
+            ))}
           </View>
         )}
       </>
@@ -183,14 +187,12 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-12deg' }],
   },
   plus: { fontSize: 22, color: '#bbb' },
-  qtyBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
+  badgeColumn: { position: 'absolute', top: 4, right: 4, alignItems: 'flex-end', gap: 2 },
+  badge: {
     backgroundColor: 'rgba(0,0,0,0.7)',
-    borderRadius: 8,
-    paddingHorizontal: 5,
+    borderRadius: 6,
+    paddingHorizontal: 4,
     paddingVertical: 1,
   },
-  qtyText: { color: '#fff', fontSize: 11, fontWeight: '600' },
+  badgeText: { color: '#fff', fontSize: 9, fontWeight: '600' },
 });

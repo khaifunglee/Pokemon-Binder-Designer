@@ -16,11 +16,25 @@ import {
 import { db } from '../../db/client';
 import { applyImport, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
+import { errorSummary } from '../../lib/errorSummary';
+import { displayCount, displayCsvText } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
 import type { ImportFormat } from '../../lib/import/types';
+import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Import'>;
+
+/**
+ * Only messages we wrote are shown: other errors can carry SQL with bound
+ * values (card ids, binder names) or local file paths, so they are logged by
+ * class name only.
+ */
+function importErrorMessage(error: unknown, fallback: string): string {
+  if (isUserFacingError(error)) return error.message;
+  console.warn('Import failed', errorSummary(error));
+  return fallback;
+}
 
 type Phase =
   | { kind: 'idle' }
@@ -52,26 +66,30 @@ export function ImportScreen({ route, navigation }: Props) {
       });
     } catch (e) {
       setPhase({ kind: 'idle' });
-      Alert.alert('Import failed', e instanceof Error ? e.message : 'Could not read file');
+      Alert.alert('Import failed', importErrorMessage(e, 'Could not read or match this file.'));
     }
   };
 
   const apply = async (resolution: ImportResolution) => {
     setPhase({ kind: 'applying' });
+    // applyImport blocks the JS thread, so wait one frame for the spinner to paint first.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
-      const result = await applyImport(db, binderId, resolution.matched);
+      const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
         'Import complete',
-        `${result.pocketsFilled} pockets filled` +
+        `${result.pocketsFilled} ${result.pocketsFilled === 1 ? 'pocket' : 'pockets'} filled` +
           (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
-          `, collection updated.` +
-          (result.ownedCapped > 0 ? `\n\n${result.ownedCapped} owned counts were capped at 999.` : ''),
+          ', collection updated.' +
+          (result.sparesMarked > 0
+            ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
+            : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {
       setPhase({ kind: 'idle' });
-      Alert.alert('Import failed', e instanceof Error ? e.message : 'Unknown error');
+      Alert.alert('Import failed', importErrorMessage(e, 'Something went wrong while filling the binder.'));
     }
   };
 
@@ -111,7 +129,7 @@ export function ImportScreen({ route, navigation }: Props) {
     <View style={styles.container}>
       <View style={styles.summary}>
         <Text style={styles.summaryTitle}>
-          {resolution.matched.length} rows matched ({totalCards} cards)
+          {resolution.matched.length} rows matched ({displayCount(totalCards)} cards)
         </Text>
         <Text style={styles.summarySub}>
           Format: {format}
@@ -128,7 +146,7 @@ export function ImportScreen({ route, navigation }: Props) {
             <Text style={styles.sectionHeader}>Won&apos;t be imported</Text>
             {resolution.problems.map((p) => (
               <Text key={`p-${p.line}`} style={styles.problemRow}>
-                line {p.line}: {p.detail}
+                line {p.line}: {displayCsvText(p.detail)}
               </Text>
             ))}
           </>
@@ -136,7 +154,7 @@ export function ImportScreen({ route, navigation }: Props) {
         <Text style={styles.sectionHeader}>Will be imported</Text>
         {resolution.matched.map((m) => (
           <Text key={`m-${m.row.line}-${m.cardId}`} style={styles.matchRow}>
-            {m.row.quantity}× {m.cardName} ({m.setId} · {m.variant})
+            {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
           </Text>
         ))}
       </ScrollView>

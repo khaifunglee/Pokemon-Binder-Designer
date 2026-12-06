@@ -1,10 +1,12 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { db } from '../../db/client';
-import { binders, cards, pages, slots } from '../../db/schema';
+import { appSettings, binders, cards, collection, pages, slots } from '../../db/schema';
 import type { BinderRow, SlotRow } from '../../db/schema';
+import { binderBadges } from '../../lib/binder/badges';
+import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
 
 export interface PocketVM {
   slot: SlotRow;
@@ -12,6 +14,8 @@ export interface PocketVM {
   imageLargeUri: string | null;
   cardName: string | null;
   cardNumber: string | null;
+  /** Variant chips for the pocket corner; empty when badges are switched off. */
+  badges: string[];
 }
 
 export interface PageVM {
@@ -40,6 +44,7 @@ export function useBinderSpread(binderId: string): {
         imageLargeUri: cards.imageLargeUri,
         cardName: cards.name,
         cardNumber: cards.number,
+        cardVariants: cards.variants,
       })
       .from(slots)
       .innerJoin(pages, eq(slots.pageId, pages.id))
@@ -49,7 +54,55 @@ export function useBinderSpread(binderId: string): {
     [binderId],
   );
 
+  // useLiveQuery only subscribes to the FROM table, so a join to slots would
+  // not refresh when cards are placed or moved. Query `collection` alone,
+  // filtered by the placed card ids, and re-subscribe when that set changes.
+  const placedCardIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of slotRows ?? []) {
+      if (row.slot.cardId !== null) ids.add(row.slot.cardId);
+    }
+    return [...ids].sort();
+  }, [slotRows]);
+  const placedCardKey = placedCardIds.join(',');
+
+  const { data: ownedRows } = useLiveQuery(
+    db
+      .select({ cardId: collection.cardId, variant: collection.variant })
+      .from(collection)
+      // An empty IN list matches nothing, so no special case is needed.
+      .where(inArray(collection.cardId, placedCardIds)),
+    [placedCardKey],
+  );
+
+  const { data: badgeSettingRows } = useLiveQuery(
+    db.select().from(appSettings).where(inArray(appSettings.key, [SHOW_VARIANT_BADGES_KEY])),
+  );
+  const showBadges = parseBoolSetting(badgeSettingRows?.[0]?.value ?? null);
+  const stacking = binderRows?.[0]?.variantStacking ?? false;
+
   const pageVMs = useMemo(() => {
+    const ownedByCard = new Map<string, Set<string>>();
+    for (const row of ownedRows ?? []) {
+      const set = ownedByCard.get(row.cardId) ?? new Set<string>();
+      set.add(row.variant);
+      ownedByCard.set(row.cardId, set);
+    }
+
+    // Only a card's stack pocket shows its other variants; extra copies don't.
+    const badgesBySlot = showBadges
+      ? binderBadges(
+          (slotRows ?? []).map((row) => ({
+            slotId: row.slot.id,
+            cardId: row.slot.cardId,
+            variant: row.slot.variant,
+            cardVariants: row.cardVariants ?? [],
+          })),
+          ownedByCard,
+          stacking,
+        )
+      : null;
+
     const byPage = new Map<string, PageVM>();
     for (const row of slotRows ?? []) {
       let page = byPage.get(row.pageId);
@@ -63,10 +116,11 @@ export function useBinderSpread(binderId: string): {
         imageLargeUri: row.imageLargeUri,
         cardName: row.cardName,
         cardNumber: row.cardNumber,
+        badges: badgesBySlot?.get(row.slot.id) ?? [],
       });
     }
     return [...byPage.values()].sort((a, b) => a.pageIndex - b.pageIndex);
-  }, [slotRows]);
+  }, [slotRows, ownedRows, showBadges, stacking]);
 
   return { binder: binderRows?.[0] ?? null, pages: pageVMs };
 }

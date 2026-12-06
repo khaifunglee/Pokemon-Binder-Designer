@@ -25,16 +25,22 @@ import {
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 
-import { addPages, touchBinder, updateBinder } from '../../db/binders';
+import { addPages, touchBinder } from '../../db/binders';
 import { db } from '../../db/client';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
-import { clearSlot, setSlotQuantity, swapSlotContents } from '../../db/slots';
-import { consolidateDuplicates, unstackDuplicates } from '../../db/stackingService';
+import { clearSlot, mergeSlotVariant, swapSlotContents } from '../../db/slots';
+import {
+  countStackOff,
+  countStackOn,
+  stackVariants,
+  unstackVariants,
+} from '../../db/stackingService';
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
-import { MAX_COPIES } from '../../lib/binder/limits';
+import { resolveDrop } from '../../lib/binder/stacking';
+import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 import { DragOverlay } from './DragOverlay';
 import { CARD_ASPECT, PageGrid } from './PageGrid';
@@ -43,6 +49,72 @@ import { ShuffleOverlay } from './ShuffleOverlay';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
+
+/**
+ * Count for the confirm dialog, or null when the read failed. A failure must
+ * not read as 0, which would apply the change without asking.
+ */
+function readStackCount(count: () => number): number | null {
+  try {
+    return count();
+  } catch (e) {
+    console.warn('[stacking] count failed', errorSummary(e));
+    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+    return null;
+  }
+}
+
+/**
+ * Each write sets the stacking setting and rearranges pockets in one
+ * transaction, so on failure neither changes.
+ */
+function applyStackChange(apply: () => number): void {
+  try {
+    apply();
+  } catch (e) {
+    console.warn('[stacking] change failed', errorSummary(e));
+    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+  }
+}
+
+/**
+ * The stacking switch. When pockets would move, the change waits for the
+ * user's confirmation; Cancel leaves the setting and the pockets as they were.
+ * The switch only ever shows the stored value (see the stacking row).
+ */
+function requestStackingChange(binderId: string, stacking: boolean): void {
+  if (stacking) {
+    const freed = readStackCount(() => countStackOn(db, binderId));
+    if (freed === null) return;
+    if (freed === 0) {
+      applyStackChange(() => stackVariants(db, binderId));
+      return;
+    }
+    Alert.alert(
+      'Stack variants?',
+      `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Stack them', onPress: () => applyStackChange(() => stackVariants(db, binderId)) },
+      ],
+    );
+  } else {
+    const splits = readStackCount(() => countStackOff(db, binderId));
+    if (splits === null) return;
+    if (splits === 0) {
+      applyStackChange(() => unstackVariants(db, binderId));
+      return;
+    }
+    Alert.alert(
+      'Give variants their own pockets?',
+      `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Split', onPress: () => applyStackChange(() => unstackVariants(db, binderId)) },
+      ],
+    );
+  }
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
 
@@ -176,12 +248,12 @@ export function BinderScreen({ route, navigation }: Props) {
   }, [runOrganize]);
 
   // Export the visible page as a PNG into the share sheet. Capture and
-  // share fail for different reasons, so report which stage broke and why.
+  // share fail for different reasons, so report which stage broke. The raw
+  // error can carry local file paths, so only its class is logged.
   const exportPage = useCallback(async () => {
     const reportFailure = (stage: 'capture' | 'share', e: unknown) => {
-      console.warn(`[export] ${stage} failed`, e);
-      const message = e instanceof Error ? e.message : String(e);
-      Alert.alert('Export failed', `Could not ${stage} this page: ${message}`);
+      console.warn(`[export] ${stage} failed`, errorSummary(e));
+      Alert.alert('Export failed', `Could not ${stage} this page. Please try again.`);
     };
 
     try {
@@ -299,23 +371,24 @@ export function BinderScreen({ route, navigation }: Props) {
   const finishSwap = useCallback(
     (source: PocketVM, target: PocketVM) => {
       if (target.slot.id === source.slot.id) return;
-      // Dropping onto the same card while stacking combines the pockets,
-      // unless the combined stack would pass MAX_COPIES; then they just swap.
-      const stacks =
-        stackingRef.current &&
-        source.slot.cardId !== null &&
-        source.slot.cardId === target.slot.cardId &&
-        target.slot.quantity + source.slot.quantity <= MAX_COPIES;
-      const action = stacks
-        ? setSlotQuantity(
-            db,
-            target.slot.id,
-            target.slot.quantity + source.slot.quantity,
-          ).then(() => clearSlot(db, source.slot.id))
-        : swapSlotContents(db, source.slot, target.slot);
-      void action
-        .then(() => touchBinder(db, binderId))
-        .then(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
+      const drop = resolveDrop({
+        stacking: stackingRef.current,
+        source: source.slot,
+        target: target.slot,
+      });
+      try {
+        if (drop === 'merge') {
+          mergeSlotVariant(db, source.slot);
+        } else {
+          swapSlotContents(db, source.slot, target.slot);
+        }
+      } catch (e) {
+        console.warn('[dnd] drop failed', errorSummary(e));
+        Alert.alert('Card not moved', 'Something went wrong. Your pockets were not changed.');
+        return;
+      }
+      void touchBinder(db, binderId);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
     [binderId],
   );
@@ -573,50 +646,21 @@ export function BinderScreen({ route, navigation }: Props) {
           </Pressable>
         </View>
         <View style={styles.stackingRow}>
-          <Text style={styles.stackingLabel}>Stack duplicates</Text>
-          <Switch
-            value={binder.variantStacking}
-            onValueChange={(value) => {
-              void updateBinder(db, binderId, { variantStacking: value });
-              const pockets = pages.flatMap((p) => p.pockets);
-              if (value) {
-                const cardCounts = new Map<string, number>();
-                for (const p of pockets) {
-                  if (p.slot.cardId)
-                    cardCounts.set(p.slot.cardId, (cardCounts.get(p.slot.cardId) ?? 0) + 1);
-                }
-                const dupes = [...cardCounts.values()].filter((n) => n > 1).length;
-                if (dupes > 0) {
-                  Alert.alert(
-                    'Stack existing duplicates?',
-                    `${dupes} card${dupes === 1 ? '' : 's'} appear in multiple pockets and can be combined.`,
-                    [
-                      { text: 'Not now', style: 'cancel' },
-                      {
-                        text: 'Stack them',
-                        onPress: () => void consolidateDuplicates(db, binderId),
-                      },
-                    ],
-                  );
-                }
-              } else {
-                const stacks = pockets.filter((p) => p.slot.quantity > 1).length;
-                if (stacks > 0) {
-                  Alert.alert(
-                    'Unstack duplicates?',
-                    `${stacks} pocket${stacks === 1 ? '' : 's'} hold stacked copies; they can be split into separate pockets (pages are added if needed).`,
-                    [
-                      { text: 'Keep stacked', style: 'cancel' },
-                      {
-                        text: 'Unstack',
-                        onPress: () => void unstackDuplicates(db, binderId),
-                      },
-                    ],
-                  );
-                }
-              }
-            }}
-          />
+          <Text style={styles.stackingLabel}>Stack variants</Text>
+          {/* The Switch takes no touches itself: a native switch flips on tap before
+              the confirm dialog, then springs back on Cancel. The row handles the
+              tap, so the switch moves only once the setting is saved. */}
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Stack variants"
+            accessibilityState={{ checked: binder.variantStacking }}
+            onPress={() => requestStackingChange(binderId, !binder.variantStacking)}
+            hitSlop={8}
+          >
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+              <Switch value={binder.variantStacking} />
+            </View>
+          </Pressable>
         </View>
       </View>
 

@@ -1,4 +1,4 @@
-import { cleanBinderName, copyName, MAX_BINDER_NAME_LENGTH } from '../names';
+import { cleanBinderName, copyName, MAX_BINDER_NAME_LENGTH, repairBinderName } from '../names';
 
 describe('cleanBinderName', () => {
   it('strips control and bidi characters from a typed name', () => {
@@ -46,5 +46,19 @@ describe('copyName', () => {
     // 192 'x' + one emoji (2 code units) = 194; the cut at 193 lands mid-emoji.
     const copy = copyName('x'.repeat(192) + '🔥🔥');
     expect(copy).toBe(`${'x'.repeat(192)} (copy)`);
+  });
+});
+
+describe('repairBinderName', () => {
+  it('returns null for a name with no deceptive characters', () => {
+    expect(repairBinderName('Kanto')).toBeNull();
+  });
+
+  it('strips a bidi control', () => {
+    expect(repairBinderName('Kan\u202Eto')).toBe('Kanto');
+  });
+
+  it('falls back to "Binder" when nothing visible is left', () => {
+    expect(repairBinderName('\u202E\u0000')).toBe('Binder');
   });
 });

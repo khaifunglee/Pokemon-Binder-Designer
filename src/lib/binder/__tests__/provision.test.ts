@@ -13,7 +13,6 @@ describe('buildPageSlots', () => {
     for (const slot of slots) {
       expect(slot.pageId).toBe('page-1');
       expect(slot.cardId).toBeNull();
-      expect(slot.quantity).toBe(1);
     }
   });
 
@@ -26,7 +25,6 @@ describe('buildPageSlots', () => {
       slotIndex: 0,
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     });
   });

@@ -1,4 +1,4 @@
-import { MAX_COPIES } from '../binder/limits';
+import type { StackSlot } from '../binder/stacking';
 import type { ImportRow } from './types';
 
 /**
@@ -89,43 +89,55 @@ export function matchCardInSet(
   return { status: 'matched', card, variant };
 }
 
-export interface PlannedPlacement {
-  cardId: string;
-  variant: string;
-  quantity: number;
+export interface ImportPlan {
+  /** Prints that need a new pocket (never ones the binder already holds). */
+  placements: { cardId: string; variant: string }[];
+  /** Every distinct print in the file; spares when the file lists more than one copy. */
+  owned: { cardId: string; variant: string; spares: boolean }[];
+  sparesCount: number;
 }
 
 /**
- * Collapse matched rows into pocket contents. With variant stacking on,
- * rows for the same card merge into one pocket (quantities summed);
- * otherwise same card+variant rows still merge (a CSV listing the same
- * printing twice means more copies, not more pockets), but distinct
- * variants get their own pockets. A merged total over MAX_COPIES is split
- * into consecutive pockets of at most MAX_COPIES, so no copy is dropped.
+ * Plan an import. Owned counts are not tracked, only "owned" and "has spares",
+ * so a quantity just decides the spares flag; there is no cap to hit. Pockets
+ * hold one print each, so a print already in the binder is never placed again
+ * (re-importing the same file is a no-op for pockets). With stacking, variants
+ * of one card share a pocket, so only the first row's variant gets one.
  */
-export function planPlacements(
-  matched: { cardId: string; variant: string; quantity: number }[],
-  variantStacking: boolean,
-): PlannedPlacement[] {
-  const byKey = new Map<string, PlannedPlacement>();
+export function planImport(
+  matched: readonly { cardId: string; variant: string; quantity: number }[],
+  stacking: boolean,
+  binderPockets: readonly StackSlot[],
+): ImportPlan {
+  const quantityByPrint = new Map<string, { cardId: string; variant: string; quantity: number }>();
   for (const m of matched) {
-    const key = variantStacking ? m.cardId : `${m.cardId}::${m.variant}`;
-    const existing = byKey.get(key);
-    if (existing) {
-      existing.quantity += m.quantity;
-    } else {
-      byKey.set(key, { ...m });
-    }
+    const key = `${m.cardId}::${m.variant}`;
+    const existing = quantityByPrint.get(key);
+    if (existing) existing.quantity += m.quantity;
+    else quantityByPrint.set(key, { ...m });
+  }
+  const owned = [...quantityByPrint.values()].map((p) => ({
+    cardId: p.cardId,
+    variant: p.variant,
+    spares: p.quantity > 1,
+  }));
+
+  const placedPrints = new Set<string>();
+  const placedCards = new Set<string>();
+  for (const pocket of binderPockets) {
+    if (pocket.cardId === null) continue;
+    placedCards.add(pocket.cardId);
+    // A pocket with an unknown variant says nothing about which print it holds.
+    if (pocket.variant !== null) placedPrints.add(`${pocket.cardId}::${pocket.variant}`);
   }
 
-  const placements: PlannedPlacement[] = [];
-  for (const merged of byKey.values()) {
-    let remaining = merged.quantity;
-    while (remaining > MAX_COPIES) {
-      placements.push({ ...merged, quantity: MAX_COPIES });
-      remaining -= MAX_COPIES;
-    }
-    placements.push({ ...merged, quantity: remaining });
+  const placements: ImportPlan['placements'] = [];
+  for (const m of matched) {
+    const key = stacking ? m.cardId : `${m.cardId}::${m.variant}`;
+    const taken = stacking ? placedCards : placedPrints;
+    if (taken.has(key)) continue;
+    taken.add(key);
+    placements.push({ cardId: m.cardId, variant: m.variant });
   }
-  return placements;
+  return { placements, owned, sparesCount: owned.filter((o) => o.spares).length };
 }

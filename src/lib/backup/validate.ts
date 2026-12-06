@@ -10,7 +10,6 @@ import {
   type VisualTheme,
 } from '../../db/schema';
 import { layoutSpec } from '../binder/layout';
-import { MAX_COPIES } from '../binder/limits';
 import { isSupportedCurrency } from '../currency';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
 import { hasDeceptiveCharacters } from '../text';
@@ -19,6 +18,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   MAX_BACKUP_BYTES,
   MIN_SCHEMA_VERSION,
+  BOOLEAN_SETTING_KEYS,
   USER_SETTING_KEYS,
   type BackupData,
   type BackupFile,
@@ -64,10 +64,18 @@ const MAX_THEME_VALUE_LENGTH = 2000;
 // Largest millisecond value a JS Date can hold (ECMAScript time range).
 const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
-const MAX_ROWS = 100_000;
+export const MAX_ROWS = 100_000;
 // Page ordinal maths loses precision on huge indexes; far above any real binder.
-const MAX_PAGE_INDEX = 99_999;
+export const MAX_PAGE_INDEX = 99_999;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
+// Every array in BackupData; checked against MAX_ROWS before the upgrade chain runs.
+const UPGRADED_TABLES = [
+  'binders',
+  'pages',
+  'slots',
+  'collection',
+  'manualVariants',
+] as const satisfies readonly (keyof BackupData)[];
 const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
@@ -90,10 +98,13 @@ export const SLOT_COLUMNS = [
   'slot_index',
   'card_id',
   'variant',
-  'quantity',
   'condition',
 ] as const;
-export const COLLECTION_COLUMNS = ['card_id', 'variant', 'quantity_owned'] as const;
+export const COLLECTION_COLUMNS = [
+  'card_id',
+  'variant',
+  'has_spares',
+] as const;
 
 /** Carries a content-free detail ("table: field rule") up to parseBackup. */
 class DamagedError extends Error {}
@@ -152,12 +163,9 @@ function requireColumns(value: unknown, table: string, columns: readonly string[
   return value;
 }
 
-// Capped at MAX_COPIES: every app write path is, and an uncapped slot quantity
-// would make unstacking create one pocket per copy.
-function requireQuantity(value: unknown, table: string, field: string): number {
-  if (!isInteger(value)) damaged(`${table}: ${field} not an integer`);
-  if (value < 1 || value > MAX_COPIES) damaged(`${table}: ${field} out of range`);
-  return value;
+function requireFlag(value: unknown, table: string, field: string): boolean {
+  if (value !== 0 && value !== 1) damaged(`${table}: ${field} invalid`);
+  return value === 1;
 }
 
 function requireTimestamp(value: unknown, field: string): Date {
@@ -241,7 +249,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
   if (!isId(row.id)) damaged('slots: id invalid');
   if (!isId(row.page_id)) damaged('slots: page_id invalid');
   if (!isInteger(row.slot_index)) damaged('slots: slot_index not an integer');
-  const quantity = requireQuantity(row.quantity, 'slots', 'quantity');
   if (row.card_id === null) {
     // An empty pocket carries no card details.
     if (row.variant !== null || row.condition !== null) {
@@ -253,7 +260,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
       slotIndex: row.slot_index,
       cardId: null,
       variant: null,
-      quantity,
       condition: null,
     };
   }
@@ -268,7 +274,6 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
     slotIndex: row.slot_index,
     cardId: row.card_id,
     variant,
-    quantity,
     condition: row.condition,
   };
 }
@@ -279,7 +284,8 @@ function parseCollectionRow(value: unknown): typeof collection.$inferInsert {
   return {
     cardId: row.card_id,
     variant: requireVariant(row.variant, 'collection'),
-    quantityOwned: requireQuantity(row.quantity_owned, 'collection', 'quantity_owned'),
+    // SQLite stores the boolean as 0/1; anything else is not something the app wrote.
+    hasSpares: requireFlag(row.has_spares, 'collection', 'has_spares'),
   };
 }
 
@@ -309,6 +315,14 @@ function parseSettings(value: unknown): RestoreData['settings'] {
     if (!hasOwn(value, key)) continue;
     const settingValue = value[key];
     if (!isBoundedString(settingValue, MAX_SETTING_LENGTH)) damaged(`settings: ${key} invalid`);
+    // A boolean setting that is neither string means a corrupt file, not a newer app.
+    if (
+      (BOOLEAN_SETTING_KEYS as readonly string[]).includes(key) &&
+      settingValue !== 'true' &&
+      settingValue !== 'false'
+    ) {
+      damaged(`settings: ${key} invalid`);
+    }
     // Dropped, not damaged: another app version might support a currency this one doesn't.
     if (key === 'displayCurrency' && !isSupportedCurrency(settingValue)) continue;
     settings.push({ key, value: settingValue });
@@ -414,6 +428,8 @@ function checkMetadata(file: PlainObject): void {
 function parseValidated(file: PlainObject, schemaVersion: number): ParseResult {
   checkMetadata(file);
   if (!isPlainObject(file.data)) damaged('file: data missing');
+  // Size-check the tables first: upgrade work grows with row count, so a crafted file could stall it.
+  for (const table of UPGRADED_TABLES) requireArray(file.data[table], table);
   // Rows are re-checked below; the upgrade chain only reshapes data.
   const data = upgradeData(file.data as unknown as BackupData, schemaVersion);
 

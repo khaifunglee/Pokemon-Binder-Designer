@@ -1,95 +1,124 @@
 import { asc, eq } from 'drizzle-orm';
 
-import { planConsolidate, planUnstack } from '../lib/binder/stacking';
-import type { StackSlotState } from '../lib/binder/stacking';
-import { layoutSpec } from '../lib/binder/layout';
-import { addPages, touchBinder } from './binders';
+import { orderOwnedVariants } from '../lib/binder/badges';
+import { planStackOff, planStackOn } from '../lib/binder/stacking';
+import type { StackSlot } from '../lib/binder/stacking';
+import { appendPagesForSlotsSync } from './appendPages';
+import type { Tx } from './appendPages';
+import { markOwnedSync } from './collectionService';
 import type { Db } from './client';
-import { binders, pages, slots } from './schema';
+import { binders, cards, collection, pages, slots } from './schema';
 
-async function loadStackSlots(db: Db, binderId: string): Promise<StackSlotState[]> {
-  const rows = await db
-    .select({
-      slotId: slots.id,
-      cardId: slots.cardId,
-      variant: slots.variant,
-      quantity: slots.quantity,
-      condition: slots.condition,
-    })
+type DbOrTx = Db | Tx;
+
+function loadStackSlots(db: DbOrTx, binderId: string): StackSlot[] {
+  return db
+    .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })
     .from(slots)
     .innerJoin(pages, eq(slots.pageId, pages.id))
     .where(eq(pages.binderId, binderId))
-    .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
-  return rows.map((r) => ({
-    slotId: r.slotId,
-    cardId: r.cardId,
-    variant: r.variant,
-    quantity: r.quantity,
-    condition: r.condition,
-  }));
+    .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
+    .all();
 }
 
-/** Combine duplicate cards into single stacked pockets. Returns pockets freed. */
-export async function consolidateDuplicates(
-  db: Db,
-  binderId: string,
-): Promise<number> {
-  const plan = planConsolidate(await loadStackSlots(db, binderId));
-  if (plan.updates.length === 0) return 0;
+/** Owned variants of the cards placed in this binder, in card-variant order. */
+function loadOwnedVariantsByCard(db: DbOrTx, binderId: string): Map<string, string[]> {
+  const rows = db
+    .selectDistinct({
+      cardId: collection.cardId,
+      variant: collection.variant,
+      cardVariants: cards.variants,
+    })
+    .from(collection)
+    .innerJoin(cards, eq(collection.cardId, cards.id))
+    .innerJoin(slots, eq(slots.cardId, collection.cardId))
+    .innerJoin(pages, eq(slots.pageId, pages.id))
+    .where(eq(pages.binderId, binderId))
+    .all();
 
-  await db.transaction(async (tx) => {
-    for (const u of plan.updates) {
-      await tx.update(slots).set({ quantity: u.quantity }).where(eq(slots.id, u.slotId));
-    }
-    for (const slotId of plan.clears) {
-      await tx
-        .update(slots)
-        .set({ cardId: null, variant: null, quantity: 1, condition: null })
-        .where(eq(slots.id, slotId));
-    }
-  });
-  await touchBinder(db, binderId);
-  return plan.clears.length;
-}
-
-/** Split stacked pockets into singles, growing the binder if needed. */
-export async function unstackDuplicates(db: Db, binderId: string): Promise<number> {
-  const state = await loadStackSlots(db, binderId);
-  const plan = planUnstack(state);
-  if (plan.overflow.length === 0) return 0;
-
-  let empties = state
-    .filter((s) => s.cardId === null)
-    .map((s) => s.slotId);
-
-  if (empties.length < plan.overflow.length) {
-    const [binder] = await db.select().from(binders).where(eq(binders.id, binderId));
-    if (!binder) throw new Error(`binder ${binderId} not found`);
-    const { slotsPerPage } = layoutSpec(binder.layout);
-    const missing = plan.overflow.length - empties.length;
-    await addPages(db, binderId, Math.ceil(missing / slotsPerPage));
-    const newSlots = await db
-      .select({ slotId: slots.id })
-      .from(slots)
-      .innerJoin(pages, eq(slots.pageId, pages.id))
-      .where(eq(pages.binderId, binderId))
-      .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
-    const known = new Set(state.map((s) => s.slotId));
-    empties = [...empties, ...newSlots.map((s) => s.slotId).filter((id) => !known.has(id))];
+  const ownedSets = new Map<string, Set<string>>();
+  const cardVariants = new Map<string, readonly string[]>();
+  for (const row of rows) {
+    const set = ownedSets.get(row.cardId) ?? new Set<string>();
+    set.add(row.variant);
+    ownedSets.set(row.cardId, set);
+    cardVariants.set(row.cardId, row.cardVariants);
   }
+  const ordered = new Map<string, string[]>();
+  for (const [cardId, owned] of ownedSets) {
+    ordered.set(cardId, orderOwnedVariants(owned, cardVariants.get(cardId) ?? []));
+  }
+  return ordered;
+}
 
-  await db.transaction(async (tx) => {
-    for (const u of plan.updates) {
-      await tx.update(slots).set({ quantity: u.quantity }).where(eq(slots.id, u.slotId));
+/**
+ * The binder's stacking setting is written in the same transaction as the
+ * pocket changes, so the two can never disagree (a declined or failed change
+ * leaves both as they were).
+ */
+function setStackingSync(tx: Tx, binderId: string, stacking: boolean): void {
+  tx.update(binders)
+    .set({ variantStacking: stacking, updatedAt: new Date() })
+    .where(eq(binders.id, binderId))
+    .run();
+}
+
+/** How many pockets stacking would free. Pure read, for the confirm dialog. */
+export function countStackOn(db: DbOrTx, binderId: string): number {
+  return planStackOn(loadStackSlots(db, binderId)).clears.length;
+}
+
+/** How many variants splitting would give their own pocket. Pure read. */
+export function countStackOff(db: DbOrTx, binderId: string): number {
+  return planStackOff(loadStackSlots(db, binderId), loadOwnedVariantsByCard(db, binderId)).fills
+    .length;
+}
+
+/**
+ * Turns stacking ON: other variants of a card move into its first pocket and
+ * show as badges. Their variants are marked owned (without spares) so the
+ * badges survive. Returns pockets freed. One synchronous transaction with the
+ * setting itself, so all-or-nothing.
+ */
+export function stackVariants(db: Db, binderId: string): number {
+  return db.transaction((tx) => {
+    setStackingSync(tx, binderId, true);
+    const plan = planStackOn(loadStackSlots(tx, binderId));
+    if (plan.clears.length === 0) return 0;
+    markOwnedSync(tx, plan.ownVariants.map((own) => ({ ...own, spares: false })));
+    for (const slotId of plan.clears) {
+      tx.update(slots)
+        .set({ cardId: null, variant: null, condition: null })
+        .where(eq(slots.id, slotId))
+        .run();
     }
-    for (let i = 0; i < plan.overflow.length; i++) {
-      const o = plan.overflow[i];
-      await tx
-        .update(slots)
-        .set({ cardId: o.cardId, variant: o.variant, quantity: 1, condition: o.condition })
-        .where(eq(slots.id, empties[i]));
-    }
+    return plan.clears.length;
   });
-  await touchBinder(db, binderId);
-  return plan.overflow.length;
+}
+
+/**
+ * Turns stacking OFF: each owned variant without a pocket fills the next empty
+ * pocket after its card (see planStackOff), adding pages at the end when none
+ * follows. Returns pockets filled. One transaction with the setting itself.
+ */
+export function unstackVariants(db: Db, binderId: string): number {
+  return db.transaction((tx) => {
+    setStackingSync(tx, binderId, false);
+    const current = loadStackSlots(tx, binderId);
+    const { fills } = planStackOff(current, loadOwnedVariantsByCard(tx, binderId));
+    if (fills.length === 0) return 0;
+
+    const needNew = fills.filter((fill) => fill.slotId === null).length;
+    const appended = needNew > 0 ? appendPagesForSlotsSync(tx, binderId, needNew) : [];
+    let nextAppended = 0;
+
+    for (const fill of fills) {
+      const targetSlotId = fill.slotId ?? appended[nextAppended++];
+      tx.update(slots)
+        .set({ cardId: fill.cardId, variant: fill.variant, condition: null })
+        .where(eq(slots.id, targetSlotId))
+        .run();
+    }
+    return fills.length;
+  });
 }

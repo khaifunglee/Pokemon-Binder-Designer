@@ -21,7 +21,6 @@ import type { SortableEntry } from './sort';
 export interface PocketContents {
   cardId: string;
   variant: string | null;
-  quantity: number;
   condition: string | null;
 }
 
@@ -138,7 +137,6 @@ export function planFromSequence(
         newContents !== null &&
         old.cardId === newContents.cardId &&
         old.variant === newContents.variant &&
-        old.quantity === newContents.quantity &&
         old.condition === newContents.condition);
     if (!same) changes.push({ slotId: target.slotId, contents: newContents });
   }

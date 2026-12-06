@@ -23,7 +23,6 @@ async function loadOrganizeSlots(db: Db, binderId: string): Promise<OrganizeSlot
       slotId: slots.id,
       cardId: slots.cardId,
       variant: slots.variant,
-      quantity: slots.quantity,
       condition: slots.condition,
       cardName: cards.name,
       number: cards.number,
@@ -49,7 +48,6 @@ async function loadOrganizeSlots(db: Db, binderId: string): Promise<OrganizeSlot
         : {
             cardId: r.cardId,
             variant: r.variant,
-            quantity: r.quantity,
             condition: r.condition,
           },
     sortable:
@@ -126,11 +124,10 @@ export async function autoOrganize(
         .update(slots)
         .set(
           change.contents === null
-            ? { cardId: null, variant: null, quantity: 1, condition: null }
+            ? { cardId: null, variant: null, condition: null }
             : {
                 cardId: change.contents.cardId,
                 variant: change.contents.variant,
-                quantity: change.contents.quantity,
                 condition: change.contents.condition,
               },
         )

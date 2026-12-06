@@ -31,9 +31,10 @@ export function parseBackupFileName(
 }
 
 /**
- * Names to delete so only the newest `keep` backups remain. Names that do not
- * parse are never candidates, and `protectedName` (e.g. the file being restored)
- * is never returned even when it is old enough to be pruned.
+ * Names to delete so the newest `keep` backups remain, plus the newest
+ * pre-update backup when it is older than those (so at most `keep + 1`).
+ * Names that do not parse are never candidates, and `protectedName` (e.g. the
+ * file being restored) is never returned even when it is old enough to be pruned.
  */
 export function selectForDeletion(
   names: string[],
@@ -42,12 +43,19 @@ export function selectForDeletion(
 ): string[] {
   const parsed = names.flatMap((name) => {
     const info = parseBackupFileName(name);
-    return info ? [{ name, time: info.createdAt.getTime() }] : [];
+    return info ? [{ name, time: info.createdAt.getTime(), reason: info.reason }] : [];
   });
   parsed.sort((a, b) => b.time - a.time);
-  // The protected file occupies one of the kept slots, so the total left on disk stays at `keep`.
+  // The protected file occupies one of the `keep` slots rather than adding one.
   const protectedPresent = parsed.some((entry) => entry.name === protectedName);
   const candidates = parsed.filter((entry) => entry.name !== protectedName);
   const keepOthers = protectedPresent ? Math.max(keep - 1, 0) : keep;
-  return candidates.slice(keepOthers).map((entry) => entry.name);
+  // The newest pre-update backup is the only copy of data from before a
+  // migration, so restores (which each add a pre-restore backup) must never
+  // push it out. It is kept on top of `keep` when it falls outside the newest.
+  const newestPreUpdate = parsed.find((entry) => entry.reason === 'pre-update')?.name;
+  return candidates
+    .slice(keepOthers)
+    .map((entry) => entry.name)
+    .filter((name) => name !== newestPreUpdate);
 }

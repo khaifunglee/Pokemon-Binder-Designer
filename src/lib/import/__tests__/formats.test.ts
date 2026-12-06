@@ -125,12 +125,15 @@ describe('parseImportCsv — generic fallback and row validation', () => {
     expect(parsed.skipped).toEqual([]);
   });
 
-  it('skips a quantity over 999 instead of storing it', () => {
-    const parsed = parseImportCsv('Name,Qty\nMew,1000\nMewtwo,9007199254740991\n');
-    expect(parsed.rows).toEqual([]);
-    expect(parsed.skipped).toEqual([
-      { line: 2, reason: 'quantity over 999 ("1000")' },
-      { line: 3, reason: 'quantity over 999 ("9007199254740991")' },
-    ]);
+  it('skips a fractional quantity under 1 and floors 1.9 to 1', () => {
+    const parsed = parseImportCsv('Name,Qty\nMew,0.5\nMewtwo,1.9\n');
+    expect(parsed.rows.map((r) => [r.name, r.quantity])).toEqual([['Mewtwo', 1]]);
+    expect(parsed.skipped).toEqual([{ line: 2, reason: 'bad quantity "0.5"' }]);
+  });
+
+  it('keeps a quantity of 5000 (no cap)', () => {
+    const parsed = parseImportCsv('Name,Qty\nMew,5000\n');
+    expect(parsed.rows[0].quantity).toBe(5000);
+    expect(parsed.skipped).toEqual([]);
   });
 });

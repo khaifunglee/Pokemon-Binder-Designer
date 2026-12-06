@@ -128,7 +128,7 @@ describe('buildSequence — colour/rarity page grouping', () => {
 describe('planFromSequence', () => {
   const filled = (slotId: string, cardId: string): OrganizeSlot => ({
     slotId,
-    contents: { cardId, variant: 'normal', quantity: 1, condition: null },
+    contents: { cardId, variant: 'normal', condition: null },
     sortable: null,
   });
   const empty = (slotId: string): OrganizeSlot => ({
@@ -141,9 +141,9 @@ describe('planFromSequence', () => {
     const slots = [empty('s1'), filled('s2', 'b'), filled('s3', 'a'), empty('s4')];
     const sequence = [entry('s3', 'a'), null, entry('s2', 'b')];
     expect(planFromSequence(slots, sequence)).toEqual([
-      { slotId: 's1', contents: { cardId: 'a', variant: 'normal', quantity: 1, condition: null } },
+      { slotId: 's1', contents: { cardId: 'a', variant: 'normal', condition: null } },
       { slotId: 's2', contents: null },
-      { slotId: 's3', contents: { cardId: 'b', variant: 'normal', quantity: 1, condition: null } },
+      { slotId: 's3', contents: { cardId: 'b', variant: 'normal', condition: null } },
     ]);
   });
 
@@ -239,10 +239,9 @@ describe('buildSequence — edge cases', () => {
 });
 
 describe('planFromSequence — edge cases', () => {
-  const contents = (cardId: string, extra: Partial<{ variant: string | null; quantity: number; condition: string | null }> = {}) => ({
+  const contents = (cardId: string, extra: Partial<{ variant: string | null; condition: string | null }> = {}) => ({
     cardId,
     variant: 'normal' as string | null,
-    quantity: 1,
     condition: null as string | null,
     ...extra,
   });
@@ -255,17 +254,6 @@ describe('planFromSequence — edge cases', () => {
   it('emits no changes when identical duplicates only swap places', () => {
     const slots = [slotWith('s1', contents('a')), slotWith('s2', contents('a'))];
     expect(planFromSequence(slots, [entry('s2', 'a'), entry('s1', 'a')])).toEqual([]);
-  });
-
-  it('moves duplicates of a card that differ in quantity', () => {
-    const slots = [
-      slotWith('s1', contents('a', { quantity: 2 })),
-      slotWith('s2', contents('a', { quantity: 1 })),
-    ];
-    expect(planFromSequence(slots, [entry('s2', 'a'), entry('s1', 'a')])).toEqual([
-      { slotId: 's1', contents: contents('a', { quantity: 1 }) },
-      { slotId: 's2', contents: contents('a', { quantity: 2 }) },
-    ]);
   });
 
   it('moves duplicates of a card that differ in variant or condition', () => {

@@ -59,22 +59,23 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
 
 - `binders`: id, name, layout (2x2 | 3x3 | 3x4 | 4x4), kind (template | collection),
   template_scope (nullable; e.g. set + complete/master, Pokédex range, artist),
-  sort_strategy, visual_theme, variant_stacking (bool, collection binders only),
-  created_at, updated_at
+  sort_strategy, visual_theme, variant_stacking (bool, collection binders only: on = a card's variants share one pocket
+  as badges, off = one pocket per owned variant), created_at, updated_at
 - `pages`: id, binder_id, page_index
 - `slots`: id, page_id, slot_index, card_id (nullable = empty pocket), variant,
-  quantity, condition (nullable)
+  condition (nullable). One card per pocket; no quantity.
 - `cards` (from TCGdex): id, name, set_id, number, rarity, supertype, types[], dex_ids[]
   (column `national_pokedex_numbers`), illustrator (nullable), image_small_uri,
   image_large_uri, variants[] (merged), flag_variants[], price_variants[] (null = not
   checked, [] = no TCGplayer data), price_checked_at, manual_variants[] (user-only)
 - `sets`: TCGdex set row + cards_ingested_at (GraphQL-synced), placeholder_flags,
   variants_checked_at
-- `collection`: card_id, variant, quantity_owned (source of truth for "what I own").
+- `collection`: card_id, variant, has_spares (a row = owned; source of truth for "what I own").
   Template binders and checklists are both views over it.
 - `kind` and `template_scope` are planned (roadmap step 5). `illustrator` and the variant
   columns landed in step 2 (migration 0005); the merged-slot columns were removed in step 1
-  (migration 0004). Until each planned change lands, `src/db/schema.ts` is the truth.
+  (migration 0004). Step 4a (migrations 0006–0007) replaced copy counts with `has_spares` and
+  dropped `slots.quantity`; there is no copy cap. Until each planned change lands, `src/db/schema.ts` is the truth.
 
 ## UX quality bars (measurable, non-negotiable)
 

@@ -19,6 +19,6 @@ describe('schemaVersionFor', () => {
 
 describe('CURRENT_SCHEMA_VERSION', () => {
   it('is the journal length', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(6);
+    expect(CURRENT_SCHEMA_VERSION).toBe(8);
   });
 });

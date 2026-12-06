@@ -204,7 +204,10 @@ export async function shareBackup(fileName: string): Promise<void> {
   });
 }
 
-/** Keeps the newest KEEP_BACKUPS; `protectedName` (the restore source) is never deleted. */
+/**
+ * Keeps the newest KEEP_BACKUPS plus the newest pre-update backup;
+ * `protectedName` (the restore source) is never deleted.
+ */
 export async function pruneBackups(protectedName?: string): Promise<void> {
   const names = await readBackupNames();
   for (const name of selectForDeletion(names, KEEP_BACKUPS, protectedName)) {

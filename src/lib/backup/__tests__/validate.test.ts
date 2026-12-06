@@ -55,7 +55,6 @@ function validBackup(): BackupFile {
           slot_index: 0,
           card_id: 'sv01-001',
           variant: 'holofoil',
-          quantity: 2,
           condition: 'NM',
         },
         {
@@ -64,13 +63,12 @@ function validBackup(): BackupFile {
           slot_index: 8,
           card_id: null,
           variant: null,
-          quantity: 1,
           condition: null,
         },
       ],
       collection: [
-        { card_id: 'sv01-001', variant: 'holofoil', quantity_owned: 2 },
-        { card_id: 'sv01-002', variant: 'normal', quantity_owned: 1 },
+        { card_id: 'sv01-001', variant: 'holofoil', has_spares: 1 },
+        { card_id: 'sv01-002', variant: 'normal', has_spares: 0 },
       ],
       manualVariants: [{ card_id: 'sv01-002', manual_variants: ['reverseHolofoil'] }],
       settings: { displayCurrency: 'EUR' },
@@ -110,13 +108,12 @@ describe('parseBackup', () => {
       slotIndex: 8,
       cardId: null,
       variant: null,
-      quantity: 1,
       condition: null,
     });
     expect(result.restore.collection[0]).toEqual({
       cardId: 'sv01-001',
       variant: 'holofoil',
-      quantityOwned: 2,
+      hasSpares: true,
     });
     expect(result.restore.manualVariants).toEqual([
       { cardId: 'sv01-002', variants: ['reverseHolofoil'] },
@@ -149,7 +146,7 @@ describe('parseBackup', () => {
   });
 
   it('round-trips the largest values the app can store', () => {
-    // Shaped like raw `SELECT *` rows: a full 999-copy stack and a name after many "(copy)" suffixes.
+    // Shaped like raw `SELECT *` rows: a name after many "(copy)" suffixes.
     const { data } = validBackup();
     const longName = 'Main binder' + ' (copy)'.repeat(85);
     expect(longName.length).toBeGreaterThan(600);
@@ -157,8 +154,8 @@ describe('parseBackup', () => {
       {
         binders: [{ ...data.binders[0], name: longName }],
         pages: data.pages,
-        slots: [{ ...data.slots[0], quantity: 999 }, data.slots[1]],
-        collection: [{ ...data.collection[0], quantity_owned: 999 }, data.collection[1]],
+        slots: data.slots,
+        collection: data.collection,
         manualVariants: data.manualVariants,
         settings: [{ key: 'displayCurrency', value: 'EUR' }],
         cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
@@ -174,8 +171,12 @@ describe('parseBackup', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.restore.binders[0].name).toBe(longName);
-    expect(result.restore.slots[0].quantity).toBe(999);
-    expect(result.restore.collection[0].quantityOwned).toBe(999);
+  });
+
+  it('rejects has_spares other than 0 or 1', () => {
+    const backup = validBackup();
+    backup.data.collection[0].has_spares = 2;
+    expectReason(parse(backup), `${DAMAGED}collection: has_spares invalid.`);
   });
 
   it('rejects a binder name over 1000 characters', () => {
@@ -241,43 +242,16 @@ describe('parseBackup', () => {
     expectDamaged(parse(backup));
   });
 
-  it('rejects a non-integer quantity', () => {
+  it('rejects a current-version slot that still has a quantity column', () => {
     const backup = validBackup();
-    backup.data.slots[0].quantity = 1.5;
-    expectDamaged(parse(backup));
+    backup.data.slots[0].quantity = 1;
+    expectReason(parse(backup), `${DAMAGED}slots: unknown column.`);
   });
 
-  it('rejects quantity 0', () => {
+  it('rejects a current-version collection row that still has quantity_owned', () => {
     const backup = validBackup();
-    backup.data.collection[0].quantity_owned = 0;
-    expectDamaged(parse(backup));
-  });
-
-  it('accepts quantity and quantity_owned of exactly 999', () => {
-    const backup = validBackup();
-    backup.data.slots[0].quantity = 999;
-    backup.data.collection[0].quantity_owned = 999;
-    const result = ok(parse(backup));
-    expect(result.restore.slots[0].quantity).toBe(999);
-    expect(result.restore.collection[0].quantityOwned).toBe(999);
-  });
-
-  it('rejects a slot quantity of 1000', () => {
-    const backup = validBackup();
-    backup.data.slots[0].quantity = 1000;
-    expectReason(parse(backup), `${DAMAGED}slots: quantity out of range.`);
-  });
-
-  it('rejects a collection quantity_owned of 1000', () => {
-    const backup = validBackup();
-    backup.data.collection[0].quantity_owned = 1000;
-    expectReason(parse(backup), `${DAMAGED}collection: quantity_owned out of range.`);
-  });
-
-  it('rejects the largest safe integer quantity (would crash unstacking)', () => {
-    const backup = validBackup();
-    backup.data.slots[0].quantity = Number.MAX_SAFE_INTEGER;
-    expectReason(parse(backup), `${DAMAGED}slots: quantity out of range.`);
+    backup.data.collection[0].quantity_owned = 1;
+    expectReason(parse(backup), `${DAMAGED}collection: unknown column.`);
   });
 
   it('rejects a slot index beyond the layout', () => {
@@ -313,7 +287,7 @@ describe('parseBackup', () => {
 
   it('rejects a duplicate collection card and variant', () => {
     const backup = validBackup();
-    backup.data.collection.push({ ...backup.data.collection[0], quantity_owned: 5 });
+    backup.data.collection.push({ ...backup.data.collection[0], has_spares: 0 });
     expectReason(parse(backup), `${DAMAGED}collection: duplicate card_id and variant.`);
   });
 
@@ -405,6 +379,21 @@ describe('parseBackup', () => {
     if (!result.ok) return;
     expect(result.restore.settings).toEqual([{ key: 'displayCurrency', value: 'USD' }]);
   });
+
+  it('restores a boolean setting stored as "false"', () => {
+    const backup = validBackup();
+    backup.data.settings = { placeMarksOwned: 'false' };
+    const result = parse(backup);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.settings).toEqual([{ key: 'placeMarksOwned', value: 'false' }]);
+  });
+
+  it('treats a boolean setting that is not "true" or "false" as damaged', () => {
+    const backup = validBackup();
+    backup.data.settings = { showVariantBadges: 'yes' };
+    expectDamaged(parse(backup));
+  });
 });
 
 // A schema change without a matching validator change would make every new
@@ -414,6 +403,74 @@ function sqlColumnNames(table: Table): string[] {
     .map((column) => column.name)
     .sort();
 }
+
+/** validBackup() as the v7 app wrote it: counts always 1, plus has_spares. */
+function v7Backup(): BackupFile {
+  const backup = validBackup();
+  backup.schemaVersion = 7;
+  backup.data.slots = backup.data.slots.map((slot) => ({ ...slot, quantity: 1 }));
+  backup.data.collection = backup.data.collection.map((row) => ({ ...row, quantity_owned: 1 }));
+  return backup;
+}
+
+/** validBackup() as the v6 app wrote it: copy counts, no has_spares column. */
+function v6Backup(): BackupFile {
+  const backup = validBackup();
+  backup.schemaVersion = 6;
+  backup.data.slots = backup.data.slots.map((slot) => ({ ...slot, quantity: 1 }));
+  backup.data.collection = backup.data.collection.map(({ has_spares, ...row }) => ({
+    ...row,
+    quantity_owned: has_spares === 1 ? 2 : 1,
+  }));
+  return backup;
+}
+
+describe('parseBackup: v7 files', () => {
+  it('drops the count columns and restores everything else', () => {
+    const result = ok(parse(v7Backup()));
+    const current = ok(parse(validBackup()));
+    expect(result.restore.slots).toEqual(current.restore.slots);
+    expect(result.restore.collection).toEqual(current.restore.collection);
+    expect(result.backup.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe('parseBackup: v6 files', () => {
+  it('upgrades counts above the old cap before validating them', () => {
+    // A step 3 pre-update backup can hold more copies than the old 999 cap allowed.
+    const backup = v6Backup();
+    backup.data.slots[0].quantity = 5000;
+    backup.data.collection[0].quantity_owned = 2000;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0]).toMatchObject({ id: 's1', cardId: 'sv01-001', variant: 'holofoil' });
+    expect(result.restore.collection[0]).toEqual({
+      cardId: 'sv01-001',
+      variant: 'holofoil',
+      hasSpares: true,
+    });
+    expect(result.backup.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  });
+
+  it('rejects an over-limit table before running the upgrade', () => {
+    // Null rows would make the v6 upgrade throw, so the size message proves the check ran first.
+    const backup = v6Backup();
+    backup.data.slots = Array.from({ length: 100_001 }, () => null) as unknown as typeof backup.data.slots;
+    expectReason(parse(backup), `${DAMAGED}slots: too many rows.`);
+  });
+
+  it('rejects a table that is not a list before running the upgrade', () => {
+    const backup = v6Backup();
+    (backup.data as unknown as Record<string, unknown>).pages = { length: 1 };
+    expectReason(parse(backup), `${DAMAGED}pages: not a list.`);
+  });
+
+  it('keeps a filled pocket whose variant is null', () => {
+    const backup = v6Backup();
+    backup.data.slots[0].variant = null;
+    const result = ok(parse(backup));
+    expect(result.restore.slots[0]).toMatchObject({ id: 's1', cardId: 'sv01-001', variant: null });
+  });
+});
 
 describe('validator column lists', () => {
   it.each([
@@ -1002,11 +1059,6 @@ describe('parseBackup: type confusion', () => {
     expectReason(parseBackup(text), `${DAMAGED}pages: duplicate page_index in binder.`);
   });
 
-  it('rejects quantity -0 as out of range', () => {
-    const text = rawReplace('"quantity":2', '"quantity":-0');
-    expectReason(parseBackup(text), `${DAMAGED}slots: quantity out of range.`);
-  });
-
   function rowFor(backup: BackupFile, table: string): Loose {
     const rows: Record<string, object> = {
       binders: backup.data.binders[0],
@@ -1048,12 +1100,8 @@ describe('parseBackup: type confusion', () => {
     ['pages', 'binder_id', ['b1'], 'pages: binder_id invalid'],
     ['slots', 'slot_index', '0', 'slots: slot_index not an integer'],
     ['slots', 'slot_index', null, 'slots: slot_index not an integer'],
-    ['slots', 'quantity', '2', 'slots: quantity not an integer'],
-    ['slots', 'quantity', true, 'slots: quantity not an integer'],
-    ['slots', 'quantity', null, 'slots: quantity not an integer'],
-    ['slots', 'quantity', -1, 'slots: quantity out of range'],
-    ['slots', 'quantity', 2 ** 53, 'slots: quantity not an integer'],
-    ['slots', 'quantity', 1e21, 'slots: quantity not an integer'],
+    ['slots', 'slot_index', 2 ** 53, 'slots: slot_index not an integer'],
+    ['slots', 'slot_index', 1e21, 'slots: slot_index not an integer'],
     ['slots', 'card_id', 5, 'slots: card_id invalid'],
     ['slots', 'card_id', ['sv01-001'], 'slots: card_id invalid'],
     ['slots', 'variant', ['holofoil'], 'slots: variant invalid'],
@@ -1061,8 +1109,8 @@ describe('parseBackup: type confusion', () => {
     ['slots', 'condition', { grade: 10 }, 'slots: condition invalid'],
     ['slots (empty pocket)', 'condition', 'NM', 'slots: empty pocket has card details'],
     ['collection', 'variant', null, 'collection: variant invalid'],
-    ['collection', 'quantity_owned', '2', 'collection: quantity_owned not an integer'],
     ['collection', 'card_id', null, 'collection: card_id invalid'],
+    ['collection', 'has_spares', true, 'collection: has_spares invalid'],
     ['manualVariants', 'manual_variants', 'reverseHolofoil', 'manualVariants: manual_variants invalid'],
     ['manualVariants', 'manual_variants', { 0: 'normal' }, 'manualVariants: manual_variants invalid'],
     ['manualVariants', 'manual_variants', [['normal']], 'manualVariants: unknown variant'],
@@ -1079,20 +1127,18 @@ describe('parseBackup: type confusion', () => {
     expectReason(parse(backup), `${DAMAGED}${detail}.`);
   });
 
-  it('accepts the 999 quantity cap and timestamps at the Date range edges', () => {
+  it('accepts timestamps at the Date range edges', () => {
     const backup = validBackup();
-    backup.data.slots[0].quantity = 999;
     backup.data.binders[0].created_at = 0;
     backup.data.binders[0].updated_at = 8.64e15;
     const result = ok(parse(backup));
-    expect(result.restore.slots[0].quantity).toBe(999);
     expect(result.restore.binders[0].createdAt.getTime()).toBe(0);
     expect(result.restore.binders[0].updatedAt.getTime()).toBe(8.64e15);
   });
 
   it('rejects a very large integer written out in full (rounds past safe range)', () => {
-    const text = rawReplace('"quantity_owned":2', '"quantity_owned":9007199254740993');
-    expectReason(parseBackup(text), `${DAMAGED}collection: quantity_owned not an integer.`);
+    const text = rawReplace('"page_index":1', '"page_index":9007199254740993');
+    expectReason(parseBackup(text), `${DAMAGED}pages: page_index invalid.`);
   });
 
   const containerCases: [string, (backup: Loose) => void, string][] = [
@@ -1279,7 +1325,7 @@ describe('parseBackup: deep nesting and size caps', () => {
     return Array.from({ length: count }, (_, index) => ({
       card_id: `c${index}`,
       variant: 'normal',
-      quantity_owned: 1,
+      has_spares: 0,
     }));
   }
 
@@ -1418,7 +1464,7 @@ describe('parseBackup: referential edges', () => {
 
   it('allows the same card in collection with different variants', () => {
     const backup = validBackup();
-    backup.data.collection.push({ card_id: 'sv01-001', variant: 'normal', quantity_owned: 1 });
+    backup.data.collection.push({ card_id: 'sv01-001', variant: 'normal', has_spares: 0 });
     expect(ok(parse(backup)).restore.collection).toHaveLength(3);
   });
 

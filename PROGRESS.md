@@ -6,7 +6,63 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-11-30): roadmap step 3 (local backup / restore) Simulator-checked on branch `feat/step3-backup`; PR next. Steps 1–2 merged (PR #1, #2). Then: get the app onto the phone on its own branch (EAS dev build, D11, and/or the SDK upgrade, D12 — not chosen yet), then roadmap step 4 (its "fix before or during" list is in docs/idea.md). Verdicts, decisions D1–D21 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-06): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) is done on branch `feat/step4-import`: reviewed, security-audited and Simulator-checked over three rounds; PR next. Step 4b (CSV adapters) follows, waiting on the three export files. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — reviewed and Simulator-checked, PR next
+
+Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
+docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
+- **Model:** `collection` rows mean owned, with `has_spares`; `slots.quantity` and
+  `collection.quantity_owned` are gone. The 999 cap is gone: `MAX_COPIES` (was in
+  `src/lib/binder/limits.ts`) and the owned-count helpers (`src/lib/ownedQuantity.ts`) are deleted.
+- **Migrations:** 0006 adds `has_spares` and transforms data (spares from counts, variants
+  merged in stacking binders, counts set to 1); 0007 drops the count columns. UPGRADES[6]
+  (`upgradeToSpares`, `src/lib/backup/sparesUpgrade.ts`) does the same to old backups and
+  UPGRADES[7] (`dropCopyCounts`, `src/lib/backup/upgrades.ts`) drops the count keys. `CURRENT_SCHEMA_VERSION` 8, `MIN` 6. A Jest test runs the real
+  0006 SQL on Node's `node:sqlite` and checks it agrees with UPGRADES[6] (needs Node >= 22.13;
+  prints an ExperimentalWarning).
+- **Plan-time decisions (user-approved):** two migrations instead of one, so every commit
+  stays green; two CSV rows of the same print also count as spares.
+- **Settings screen** (gear in the binder list header): "Placing a card marks it owned" and
+  "Show variant badges", both default on and backed up; a Backups row opens Backups.
+- **Checklist:** the -/+ stepper is now a ">1" spares chip; un-owning clears spares.
+- **Badges:** pockets show Normal / Holo / RH / 1st / 1st Holo / Unl / Unl Holo
+  (`src/lib/binder/badges.ts`); with stacking on, other owned variants show as "+" badges
+  read live from `collection`. When the base print is in the pocket it is the main card with
+  no badge and every other variant gets "+" (base + RH → "+RH"; user change, 2026-12-06).
+- **Stacking:** on merges a card's other-variant pockets into its first pocket (marks the
+  merged variants owned); off gives each other owned variant its own pocket, bounded, with
+  pages appended (`src/db/appendPages.ts`). Duplicates are allowed silently; a second copy
+  sets spares when the setting is on. Mirror capture never merges.
+- **Import:** quantity > 1 or the same print on several rows gives spares; quantity < 1 is
+  skipped; no cap; prints already in the binder are not placed again, so re-importing adds no
+  pockets; always marks owned.
+- **Startup repair** now only cleans binder names. The roadmap task "run the repair before
+  the pre-update backup" was dropped: `parseBackup` upgrades before validating, so a v6
+  backup can't fail on counts, and running the repair before migrating would run new-schema
+  code on the old schema.
+- **Changes from review and the Simulator check (2026-12-06, user-decided):**
+  - Stacking: the switch moves only when the user confirms; Stack them / Split write the
+    setting and the pockets in one transaction, Cancel changes nothing. Unstacking fills the
+    next empty pocket after the card (never earlier), so cards stay put (backlog #13 to revisit).
+    Only a card's stack pocket shows "+" badges, and not for variants that have their own pocket
+    in the binder (`binderBadges`).
+  - Checklist: taps change only the screen; each row writes its final state once, 300 ms after
+    its last tap (`src/lib/checklist/tapBursts.ts`, `setOwnedState`), which fixed rapid-tap flicker.
+  - Backups: pruning always keeps the newest pre-update backup on top of the 5; the v6 upgrade
+    no longer invents spares from an unreadable count; row limits are checked before upgrading.
+  - Import: refuses an import that would exceed the backup limits; the spinner paints before the
+    write; the summary says "card prints had duplicates"; odd quantities and hidden characters
+    are cleaned for display.
+  - Errors: no alert shows raw error text, and logs keep only the error class (`errorSummary`).
+  - Tests: 1,002 Jest tests, including DB-service tests on `node:sqlite`
+    (`src/db/__tests__/helpers/nodeSqliteDb.ts`) against the real migrations.
+- **Verified:** `tsc` clean, 1,002 Jest tests pass, lint 0 errors (2 old warnings), iOS
+  `expo export` builds; whole-branch review + security audit, then scoped reviews of every
+  later fix; Simulator rounds 1–3 pass (migration over step 3 data, backups, stacking,
+  drag-merge, mirror capture, badges, import with the fixture CSVs, checklist taps).
+- **Backlog added:** #13 unstack placement, #14 per-pocket stacked variants, #15 "Unlimited"
+  naming in WotC sets, #16 sorting huge binders.
 
 ## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
 
@@ -17,7 +73,7 @@ docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
   Backups are versioned JSON of user data only (binders, pages, slots, collection,
   `cards.manual_variants`, `displayCurrency`); the catalogue is re-downloaded instead.
   Automatic backups before every restore (if there is data) and before a database
-  update. 5 newest kept in total; the restore source is never deleted.
+  update. 5 newest kept in total, plus the newest pre-update backup always (2026-12-06); the restore source is never deleted.
 - **Trust boundary:** `parseBackup` (`src/lib/backup/validate.ts`) checks a file fully
   before anything is written: exact columns (own keys), enums, `KNOWN_VARIANTS`,
   quantities 1–999, strict ISO `createdAt`, supported currencies (others dropped),
@@ -31,6 +87,7 @@ docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
   reported; merged totals split into pockets of ≤ 999), stacking, collection writes and
   the checklist ("Limit reached"). A one-time startup repair splits older pockets over
   999, caps owned counts and cleans binder names, with one "Data adjusted" message.
+  *Superseded by step 4a:* the cap and the split/cap repair passes are gone; only name cleaning stays.
 - **Reviews:** 8 task reviews, a final whole-branch review, two security audits (no
   Critical/High; injection paths SQL, prototype pollution, paths, URIs verified safe),
   a test-writer pass (321 hostile/malformed-input tests). 784 Jest tests.
