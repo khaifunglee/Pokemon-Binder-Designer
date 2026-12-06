@@ -184,6 +184,8 @@ under one) can't be told apart, so only the recorded variant survives.
 - **Copies** (*changed by the user on 2026-12-06*): with stacking on, only the card's stack
   pocket (its first pocket in the binder, the one stacking keeps) gets "+" badges. Further
   copies of the card show only their own variant's badge, as with stacking off.
+  A variant that has its own pocket in this binder (e.g. from mirror capture) is not repeated
+  as a "+" badge on the stack pocket.
 - **Live:** badges re-read when `collection` changes (the binder screen already reacts to
   live queries).
 - **"Show variant badges" off** hides all of them. Nothing else changes.

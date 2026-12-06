@@ -87,8 +87,9 @@ export interface BadgePocket {
 /**
  * Badges for every pocket of a binder, keyed by slot id. `pockets` must be in
  * page then slot order. With stacking on, only each card's stack pocket (see
- * stackPocketByCard) shows "+" badges for its other owned variants; further
- * copies show just their own variant, as with stacking off.
+ * stackPocketByCard) shows "+" badges for its other owned variants, except
+ * variants that have a pocket of their own in this binder; further copies
+ * show just their own variant, as with stacking off.
  */
 export function binderBadges(
   pockets: readonly BadgePocket[],
@@ -96,19 +97,33 @@ export function binderBadges(
   stacking: boolean,
 ): Map<string, string[]> {
   const stackPockets = stackPocketByCard(pockets);
+  // Variants with a pocket of their own here (e.g. from mirror capture) are
+  // already visible, so the stack pocket doesn't repeat them as "+" badges.
+  const pocketedByCard = new Map<string, Set<string>>();
+  for (const pocket of pockets) {
+    if (pocket.cardId === null || pocket.variant === null) continue;
+    const set = pocketedByCard.get(pocket.cardId) ?? new Set<string>();
+    set.add(pocket.variant);
+    pocketedByCard.set(pocket.cardId, set);
+  }
   const result = new Map<string, string[]>();
   for (const pocket of pockets) {
-    if (pocket.cardId === null) {
+    const cardId = pocket.cardId;
+    if (cardId === null) {
       result.set(pocket.slotId, []);
       continue;
     }
+    const pocketed = pocketedByCard.get(cardId);
     result.set(
       pocket.slotId,
       pocketBadges({
         placedVariant: pocket.variant,
         baseVariant: pocket.cardVariants[0] ?? null,
-        ownedVariants: orderOwnedVariants(ownedByCard.get(pocket.cardId), pocket.cardVariants),
-        stacking: stacking && stackPockets.get(pocket.cardId) === pocket.slotId,
+        ownedVariants: orderOwnedVariants(
+          ownedByCard.get(cardId),
+          pocket.cardVariants,
+        ).filter((variant) => variant === pocket.variant || !pocketed?.has(variant)),
+        stacking: stacking && stackPockets.get(cardId) === pocket.slotId,
       }),
     );
   }

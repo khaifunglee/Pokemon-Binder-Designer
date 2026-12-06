@@ -187,6 +187,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
     changes only on "Stack them" / "Split", in one write with the pockets; Cancel changes nothing.
   - **Copies with stacking on** (user, 2026-12-06): only the card's stack pocket (its first
     pocket in the binder) shows "+" badges for other variants; extra copies show only their own.
+    A variant with its own pocket in the binder (e.g. from mirror capture) isn't repeated as "+".
   - **Toggling keeps cards put** (user, 2026-12-06): turning stacking on keeps the card's
     front-most pocket; turning it off puts each other variant in the next empty pocket after
     that pocket (pages added at the end if none follows), never in an earlier one. Interim

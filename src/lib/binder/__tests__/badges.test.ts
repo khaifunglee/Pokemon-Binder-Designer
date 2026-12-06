@@ -86,7 +86,7 @@ describe('binderBadges', () => {
 
   it("gives stacked + badges only to the card's stack pocket; other copies show their own variant", () => {
     const result = binderBadges(
-      [pocket('a', 'c1', 'normal'), pocket('e', null, null), pocket('b', 'c1', 'normal'), pocket('c', 'c1', 'reverseHolofoil')],
+      [pocket('a', 'c1', 'normal'), pocket('e', null, null), pocket('b', 'c1', 'normal')],
       owned,
       true,
     );
@@ -95,9 +95,22 @@ describe('binderBadges', () => {
         ['a', ['+RH']],
         ['e', []],
         ['b', []],
-        ['c', ['RH']],
       ]),
     );
+  });
+
+  it('leaves out a variant that has its own pocket in the binder (e.g. mirror capture)', () => {
+    const result = binderBadges(
+      [pocket('a', 'c1', 'normal'), pocket('b', 'c1', 'reverseHolofoil')],
+      owned,
+      true,
+    );
+    expect(result).toEqual(new Map([['a', []], ['b', ['RH']]]));
+  });
+
+  it('still shows an owned variant that has no pocket in this binder', () => {
+    const result = binderBadges([pocket('a', 'c1', 'normal')], owned, true);
+    expect(result).toEqual(new Map([['a', ['+RH']]]));
   });
 
   it('gives no + badges anywhere with stacking off', () => {
