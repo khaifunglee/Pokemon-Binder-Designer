@@ -248,12 +248,12 @@ export function BinderScreen({ route, navigation }: Props) {
   }, [runOrganize]);
 
   // Export the visible page as a PNG into the share sheet. Capture and
-  // share fail for different reasons, so report which stage broke and why.
+  // share fail for different reasons, so report which stage broke. The raw
+  // error can carry local file paths, so only its class is logged.
   const exportPage = useCallback(async () => {
     const reportFailure = (stage: 'capture' | 'share', e: unknown) => {
-      console.warn(`[export] ${stage} failed`, e);
-      const message = e instanceof Error ? e.message : String(e);
-      Alert.alert('Export failed', `Could not ${stage} this page: ${message}`);
+      console.warn(`[export] ${stage} failed`, errorSummary(e));
+      Alert.alert('Export failed', `Could not ${stage} this page. Please try again.`);
     };
 
     try {
