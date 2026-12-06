@@ -131,7 +131,10 @@ export function BinderListScreen() {
         onClose={() => setCreating(false)}
         onSubmit={(values) => {
           setCreating(false);
-          void createBinder(db, values);
+          createBinder(db, values).catch((e: unknown) => {
+            console.warn('[binders] create failed', errorSummary(e));
+            Alert.alert("Couldn't create this binder. Please try again.");
+          });
         }}
       />
       <BinderFormModal
