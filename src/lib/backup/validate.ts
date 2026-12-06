@@ -64,9 +64,9 @@ const MAX_THEME_VALUE_LENGTH = 2000;
 // Largest millisecond value a JS Date can hold (ECMAScript time range).
 const MAX_DATE_MS = 8.64e15;
 // Caps the work a crafted file can make us do; far above any real collection.
-const MAX_ROWS = 100_000;
+export const MAX_ROWS = 100_000;
 // Page ordinal maths loses precision on huge indexes; far above any real binder.
-const MAX_PAGE_INDEX = 99_999;
+export const MAX_PAGE_INDEX = 99_999;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
 // Every array in BackupData; checked against MAX_ROWS before the upgrade chain runs.
 const UPGRADED_TABLES = [

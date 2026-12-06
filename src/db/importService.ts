@@ -1,5 +1,6 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, count, eq, max } from 'drizzle-orm';
 
+import { growthFitsBackup } from '../lib/import/limits';
 import { matchCardInSet, planImport, resolveSetRef } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
 import type { ImportRow } from '../lib/import/types';
@@ -8,6 +9,7 @@ import { listSetCards } from './cards';
 import type { Db } from './client';
 import { markOwnedSync } from './collectionService';
 import { layoutSpec } from '../lib/binder/layout';
+import { UserFacingError } from '../lib/userFacingError';
 import { binders, pages, sets, slots } from './schema';
 
 export interface MatchedImportRow {
@@ -140,7 +142,31 @@ export function applyImport(
 
     const targets = pockets.filter((p) => p.cardId === null).map((p) => p.slotId);
     const missing = plan.placements.length - targets.length;
-    if (missing > 0) targets.push(...appendPagesForSlotsSync(tx, binderId, missing));
+    const slotsPerPage = layoutSpec(binder.layout).slotsPerPage;
+    const pagesAdded = missing > 0 ? Math.ceil(missing / slotsPerPage) : 0;
+
+    if (pagesAdded > 0) {
+      // Checked before any write: past these limits the next backup would not restore.
+      const [{ slotRows }] = tx.select({ slotRows: count() }).from(slots).all();
+      const [{ lastPageIndex }] = tx
+        .select({ lastPageIndex: max(pages.pageIndex) })
+        .from(pages)
+        .where(eq(pages.binderId, binderId))
+        .all();
+      const fits = growthFitsBackup({
+        existingSlotRows: slotRows,
+        lastPageIndex,
+        pagesToAdd: pagesAdded,
+        slotsPerPage,
+      });
+      if (!fits) {
+        throw new UserFacingError(
+          'This import would make the binder too big to back up. Split the file and import it into separate binders.',
+        );
+      }
+      // A loop, not push(...spread): spreading a huge array can hit the engine's argument limit.
+      for (const slotId of appendPagesForSlotsSync(tx, binderId, missing)) targets.push(slotId);
+    }
 
     plan.placements.forEach((placement, i) => {
       tx.update(slots)
@@ -152,9 +178,7 @@ export function applyImport(
     markOwnedSync(tx, plan.owned);
     tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
 
-    const pagesAdded =
-      missing > 0 ? Math.ceil(missing / layoutSpec(binder.layout).slotsPerPage) : 0;
-        return {
+    return {
       pocketsFilled: plan.placements.length,
       pagesAdded,
       sparesMarked: plan.sparesCount,
