@@ -1,3 +1,5 @@
+import { stackPocketByCard } from './stacking';
+
 /** Short pocket-badge text per TCGdex variant key. */
 export const VARIANT_BADGE_LABELS: Readonly<Record<string, string>> = {
   normal: 'Normal',
@@ -72,4 +74,43 @@ export function orderOwnedVariants(
   const known = cardVariants.filter((variant) => owned.has(variant));
   const extra = [...owned].filter((variant) => !cardVariants.includes(variant)).sort();
   return [...known, ...extra];
+}
+
+export interface BadgePocket {
+  slotId: string;
+  cardId: string | null;
+  variant: string | null;
+  /** The card's `variants` (base print first); empty for an empty pocket. */
+  cardVariants: readonly string[];
+}
+
+/**
+ * Badges for every pocket of a binder, keyed by slot id. `pockets` must be in
+ * page then slot order. With stacking on, only each card's stack pocket (see
+ * stackPocketByCard) shows "+" badges for its other owned variants; further
+ * copies show just their own variant, as with stacking off.
+ */
+export function binderBadges(
+  pockets: readonly BadgePocket[],
+  ownedByCard: ReadonlyMap<string, ReadonlySet<string>>,
+  stacking: boolean,
+): Map<string, string[]> {
+  const stackPockets = stackPocketByCard(pockets);
+  const result = new Map<string, string[]>();
+  for (const pocket of pockets) {
+    if (pocket.cardId === null) {
+      result.set(pocket.slotId, []);
+      continue;
+    }
+    result.set(
+      pocket.slotId,
+      pocketBadges({
+        placedVariant: pocket.variant,
+        baseVariant: pocket.cardVariants[0] ?? null,
+        ownedVariants: orderOwnedVariants(ownedByCard.get(pocket.cardId), pocket.cardVariants),
+        stacking: stacking && stackPockets.get(pocket.cardId) === pocket.slotId,
+      }),
+    );
+  }
+  return result;
 }

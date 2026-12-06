@@ -1,4 +1,4 @@
-import { VARIANT_BADGE_LABELS, orderOwnedVariants, pocketBadges } from '../badges';
+import { VARIANT_BADGE_LABELS, binderBadges, orderOwnedVariants, pocketBadges } from '../badges';
 
 describe('pocketBadges', () => {
   const RH = 'reverseHolofoil';
@@ -72,5 +72,36 @@ describe('orderOwnedVariants', () => {
 
   it('returns an empty list when nothing is owned', () => {
     expect(orderOwnedVariants(undefined, ['normal'])).toEqual([]);
+  });
+});
+
+describe('binderBadges', () => {
+  const pocket = (slotId: string, cardId: string | null, variant: string | null) => ({
+    slotId,
+    cardId,
+    variant,
+    cardVariants: ['normal', 'reverseHolofoil'],
+  });
+  const owned = new Map([['c1', new Set(['normal', 'reverseHolofoil'])]]);
+
+  it("gives stacked + badges only to the card's stack pocket; other copies show their own variant", () => {
+    const result = binderBadges(
+      [pocket('a', 'c1', 'normal'), pocket('e', null, null), pocket('b', 'c1', 'normal'), pocket('c', 'c1', 'reverseHolofoil')],
+      owned,
+      true,
+    );
+    expect(result).toEqual(
+      new Map([
+        ['a', ['+RH']],
+        ['e', []],
+        ['b', []],
+        ['c', ['RH']],
+      ]),
+    );
+  });
+
+  it('gives no + badges anywhere with stacking off', () => {
+    const result = binderBadges([pocket('a', 'c1', 'normal'), pocket('c', 'c1', 'reverseHolofoil')], owned, false);
+    expect(result).toEqual(new Map([['a', []], ['c', ['RH']]]));
   });
 });

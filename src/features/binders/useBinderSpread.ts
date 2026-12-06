@@ -5,8 +5,7 @@ import { useMemo } from 'react';
 import { db } from '../../db/client';
 import { appSettings, binders, cards, collection, pages, slots } from '../../db/schema';
 import type { BinderRow, SlotRow } from '../../db/schema';
-import { orderOwnedVariants, pocketBadges } from '../../lib/binder/badges';
-import { stackPocketByCard } from '../../lib/binder/stacking';
+import { binderBadges } from '../../lib/binder/badges';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
 
 export interface PocketVM {
@@ -91,13 +90,18 @@ export function useBinderSpread(binderId: string): {
     }
 
     // Only a card's stack pocket shows its other variants; extra copies don't.
-    const stackPockets = stackPocketByCard(
-      (slotRows ?? []).map((row) => ({
-        slotId: row.slot.id,
-        cardId: row.slot.cardId,
-        variant: row.slot.variant,
-      })),
-    );
+    const badgesBySlot = showBadges
+      ? binderBadges(
+          (slotRows ?? []).map((row) => ({
+            slotId: row.slot.id,
+            cardId: row.slot.cardId,
+            variant: row.slot.variant,
+            cardVariants: row.cardVariants ?? [],
+          })),
+          ownedByCard,
+          stacking,
+        )
+      : null;
 
     const byPage = new Map<string, PageVM>();
     for (const row of slotRows ?? []) {
@@ -112,18 +116,7 @@ export function useBinderSpread(binderId: string): {
         imageLargeUri: row.imageLargeUri,
         cardName: row.cardName,
         cardNumber: row.cardNumber,
-        badges:
-          showBadges && row.slot.cardId !== null
-            ? pocketBadges({
-                placedVariant: row.slot.variant,
-                baseVariant: row.cardVariants?.[0] ?? null,
-                ownedVariants: orderOwnedVariants(
-                  ownedByCard.get(row.slot.cardId),
-                  row.cardVariants ?? [],
-                ),
-                stacking: stacking && stackPockets.get(row.slot.cardId) === row.slot.id,
-              })
-            : [],
+        badges: badgesBySlot?.get(row.slot.id) ?? [],
       });
     }
     return [...byPage.values()].sort((a, b) => a.pageIndex - b.pageIndex);
