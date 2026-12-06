@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-04): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) implemented on branch `feat/step4-import`; the whole-branch review, security-auditor review and the Simulator check come next. Step 4b (CSV adapters) follows, waiting on the three export files. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-06): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) is done on branch `feat/step4-import`: reviewed, security-audited and Simulator-checked over three rounds; PR next. Step 4b (CSV adapters) follows, waiting on the three export files. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-04) — implemented, NOT yet reviewed or Simulator-checked
+## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — reviewed and Simulator-checked, PR next
 
 Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
 docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
@@ -41,10 +41,28 @@ docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23
   the pre-update backup" was dropped: `parseBackup` upgrades before validating, so a v6
   backup can't fail on counts, and running the repair before migrating would run new-schema
   code on the old schema.
-- **Verified so far:** `tsc` clean, 793 Jest tests pass, lint 0 errors (2 old warnings), iOS
-  `expo export` builds.
-- **NOT done yet:** whole-branch code review, security-auditor review (data storage, backup
-  validation, file import), and the Simulator check listed in the spec's Testing section.
+- **Changes from review and the Simulator check (2026-12-06, user-decided):**
+  - Stacking: the switch moves only when the user confirms; Stack them / Split write the
+    setting and the pockets in one transaction, Cancel changes nothing. Unstacking fills the
+    next empty pocket after the card (never earlier), so cards stay put (backlog #13 to revisit).
+    Only a card's stack pocket shows "+" badges, and not for variants that have their own pocket
+    in the binder (`binderBadges`).
+  - Checklist: taps change only the screen; each row writes its final state once, 300 ms after
+    its last tap (`src/lib/checklist/tapBursts.ts`, `setOwnedState`), which fixed rapid-tap flicker.
+  - Backups: pruning always keeps the newest pre-update backup on top of the 5; the v6 upgrade
+    no longer invents spares from an unreadable count; row limits are checked before upgrading.
+  - Import: refuses an import that would exceed the backup limits; the spinner paints before the
+    write; the summary says "card prints had duplicates"; odd quantities and hidden characters
+    are cleaned for display.
+  - Errors: no alert shows raw error text, and logs keep only the error class (`errorSummary`).
+  - Tests: 1,002 Jest tests, including DB-service tests on `node:sqlite`
+    (`src/db/__tests__/helpers/nodeSqliteDb.ts`) against the real migrations.
+- **Verified:** `tsc` clean, 1,002 Jest tests pass, lint 0 errors (2 old warnings), iOS
+  `expo export` builds; whole-branch review + security audit, then scoped reviews of every
+  later fix; Simulator rounds 1–3 pass (migration over step 3 data, backups, stacking,
+  drag-merge, mirror capture, badges, import with the fixture CSVs, checklist taps).
+- **Backlog added:** #13 unstack placement, #14 per-pocket stacked variants, #15 "Unlimited"
+  naming in WotC sets, #16 sorting huge binders.
 
 ## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
 
