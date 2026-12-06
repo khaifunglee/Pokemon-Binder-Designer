@@ -68,6 +68,14 @@ const MAX_ROWS = 100_000;
 // Page ordinal maths loses precision on huge indexes; far above any real binder.
 const MAX_PAGE_INDEX = 99_999;
 // #RRGGBB or #RRGGBBAA only, so a theme value can never carry a url() or other CSS.
+// Every array in BackupData; checked against MAX_ROWS before the upgrade chain runs.
+const UPGRADED_TABLES = [
+  'binders',
+  'pages',
+  'slots',
+  'collection',
+  'manualVariants',
+] as const satisfies readonly (keyof BackupData)[];
 const ACCENT_COLOR_PATTERN = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const BACKUP_REASONS: readonly BackupReason[] = ['manual', 'pre-restore', 'pre-update'];
@@ -420,6 +428,8 @@ function checkMetadata(file: PlainObject): void {
 function parseValidated(file: PlainObject, schemaVersion: number): ParseResult {
   checkMetadata(file);
   if (!isPlainObject(file.data)) damaged('file: data missing');
+  // Size-check the tables first: upgrade work grows with row count, so a crafted file could stall it.
+  for (const table of UPGRADED_TABLES) requireArray(file.data[table], table);
   // Rows are re-checked below; the upgrade chain only reshapes data.
   const data = upgradeData(file.data as unknown as BackupData, schemaVersion);
 

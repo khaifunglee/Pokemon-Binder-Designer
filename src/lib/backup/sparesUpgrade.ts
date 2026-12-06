@@ -38,11 +38,20 @@ export function upgradeToSpares(data: BackupData): BackupData {
   const slots: RawRow[] = data.slots.map((slot) => ({ ...slot }));
   const pageIndexById = new Map(data.pages.map((page) => [String(page.id), Number(page.page_index)]));
   const binderIdByPage = new Map(data.pages.map((page) => [String(page.id), String(page.binder_id)]));
+  // One pass instead of a filter per binder, so a large backup stays linear.
+  const slotsByBinder = new Map<string, RawRow[]>();
+  for (const slot of slots) {
+    const binderId = binderIdByPage.get(String(slot.page_id));
+    if (binderId === undefined) continue;
+    const group = slotsByBinder.get(binderId);
+    if (group) group.push(slot);
+    else slotsByBinder.set(binderId, [slot]);
+  }
 
   for (const binder of data.binders) {
     if (!(Number(binder.variant_stacking) === 1)) continue;
-    const binderSlots = slots
-      .filter((slot) => binderIdByPage.get(String(slot.page_id)) === String(binder.id))
+    const binderSlots = (slotsByBinder.get(String(binder.id)) ?? [])
+      .slice()
       .sort(
         (a, b) =>
           (pageIndexById.get(String(a.page_id)) ?? 0) - (pageIndexById.get(String(b.page_id)) ?? 0) ||

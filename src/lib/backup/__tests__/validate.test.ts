@@ -451,6 +451,19 @@ describe('parseBackup: v6 files', () => {
     expect(result.backup.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
+  it('rejects an over-limit table before running the upgrade', () => {
+    // Null rows would make the v6 upgrade throw, so the size message proves the check ran first.
+    const backup = v6Backup();
+    backup.data.slots = Array.from({ length: 100_001 }, () => null) as unknown as typeof backup.data.slots;
+    expectReason(parse(backup), `${DAMAGED}slots: too many rows.`);
+  });
+
+  it('rejects a table that is not a list before running the upgrade', () => {
+    const backup = v6Backup();
+    (backup.data as unknown as Record<string, unknown>).pages = { length: 1 };
+    expectReason(parse(backup), `${DAMAGED}pages: not a list.`);
+  });
+
   it('keeps a filled pocket whose variant is null', () => {
     const backup = v6Backup();
     backup.data.slots[0].variant = null;
