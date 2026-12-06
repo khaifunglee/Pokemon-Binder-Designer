@@ -16,9 +16,10 @@ export function upgradeToSpares(data: BackupData): BackupData {
   const keyOf = (cardId: string, variant: string) => `${cardId}\u0000${variant}`;
   for (const row of collection) rowFor.set(keyOf(String(row.card_id), String(row.variant)), row);
 
-  // Extra copies placed in a pocket count as spares of that variant.
+  // Extra copies placed in a pocket count as spares of that variant. Written as
+  // !(> 1) so a missing or non-numeric count (NaN) is skipped, as in migration 0006.
   for (const slot of data.slots) {
-    if (slot.card_id === null || slot.variant === null || Number(slot.quantity) <= 1) continue;
+    if (slot.card_id === null || slot.variant === null || !(Number(slot.quantity) > 1)) continue;
     const key = keyOf(String(slot.card_id), String(slot.variant));
     const existing = rowFor.get(key);
     if (existing) {

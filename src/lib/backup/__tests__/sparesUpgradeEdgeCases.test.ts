@@ -44,19 +44,19 @@ describe('upgradeToSpares with odd v6 values', () => {
     expect(out.collection).toEqual([]);
   });
 
-  // BUG (it.failing): sparesUpgrade.ts:21 skips only when Number(quantity) <= 1,
-  // and NaN <= 1 is false, so an unreadable count is treated as "more than one".
-  it.failing('creates no collection row for a pocket with no quantity key (SQL treats it as not > 1)', () => {
+  // An unreadable count must not read as "more than one" (Number() gives NaN),
+  // matching migration 0006, where `quantity > 1` is false for NULL.
+  it('creates no collection row for a pocket with no quantity key (SQL treats it as not > 1)', () => {
     const out = upgradeToSpares(v6([slot('s1', 0, 'c1', 'normal', undefined)]));
     expect(out.collection).toEqual([]);
   });
 
-  it.failing('creates no collection row for a pocket with a non-numeric quantity', () => {
+  it('creates no collection row for a pocket with a non-numeric quantity', () => {
     const out = upgradeToSpares(v6([slot('s1', 0, 'c1', 'normal', 'lots')]));
     expect(out.collection).toEqual([]);
   });
 
-  it.failing('does not set spares on an owned row from a pocket with no quantity key', () => {
+  it('does not set spares on an owned row from a pocket with no quantity key', () => {
     const out = upgradeToSpares(
       v6([slot('s1', 0, 'c1', 'normal', undefined)], [{ card_id: 'c1', variant: 'normal', quantity_owned: 1 }]),
     );
@@ -124,9 +124,9 @@ describe('parseBackup on an odd v6 file', () => {
     };
   }
 
-  // BUG (it.failing): same cause as above, and nothing downstream catches it,
-  // because the validator only sees the v8 shape after quantity is dropped.
-  it.failing('does not invent ownership from a v6 pocket that lacks its quantity', () => {
+  // The validator only sees the upgraded shape, where quantity is already
+  // dropped, so the upgrade itself must not invent the row.
+  it('does not invent ownership from a v6 pocket that lacks its quantity', () => {
     const result = parseBackup(JSON.stringify(fileFor(v6([slot('s1', 0, 'c1', 'normal', undefined)]))));
     expect(result.ok).toBe(true);
     if (!result.ok) return;
