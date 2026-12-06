@@ -191,7 +191,11 @@ export function ChecklistScreen({ route, navigation }: Props) {
       .then(write)
       .catch((e: unknown) => {
         console.warn('[checklist] write failed', errorSummary(e));
-        // Write failed: drop the optimistic value so the row shows truth.
+        // Write failed: drop the optimistic value so the row shows truth, unless
+        // a later write for this row is still pending (it will settle the row;
+        // dropping now would flash the database value). The count still
+        // includes this write until `finally` runs.
+        if ((pending.get(key) ?? 0) > 1) return;
         setOverrides((prev) => {
           if (!prev.has(key)) return prev;
           const next = new Map(prev);
