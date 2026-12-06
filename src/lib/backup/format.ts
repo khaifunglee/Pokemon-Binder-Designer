@@ -1,4 +1,5 @@
 import journal from '../../../drizzle/meta/_journal.json';
+import { PLACE_MARKS_OWNED_KEY, SHOW_VARIANT_BADGES_KEY } from '../settings';
 
 export const BACKUP_FORMAT = 'pokebinder-backup';
 // Oldest schema a backup may have; older files predate tables we restore into.
@@ -8,7 +9,7 @@ export const CURRENT_SCHEMA_VERSION: number = journal.entries.length;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 export const KEEP_BACKUPS = 5;
 // Stored as 'true' / 'false'; the validator rejects anything else for these keys.
-export const BOOLEAN_SETTING_KEYS = ['placeMarksOwned', 'showVariantBadges'] as const;
+export const BOOLEAN_SETTING_KEYS = [PLACE_MARKS_OWNED_KEY, SHOW_VARIANT_BADGES_KEY] as const;
 export const USER_SETTING_KEYS = ['displayCurrency', ...BOOLEAN_SETTING_KEYS] as const;
 
 export type BackupReason = 'manual' | 'pre-restore' | 'pre-update';
