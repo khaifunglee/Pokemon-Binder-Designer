@@ -6,6 +6,7 @@ import { db } from '../../db/client';
 import { appSettings, binders, cards, collection, pages, slots } from '../../db/schema';
 import type { BinderRow, SlotRow } from '../../db/schema';
 import { orderOwnedVariants, pocketBadges } from '../../lib/binder/badges';
+import { stackPocketByCard } from '../../lib/binder/stacking';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
 
 export interface PocketVM {
@@ -89,6 +90,15 @@ export function useBinderSpread(binderId: string): {
       ownedByCard.set(row.cardId, set);
     }
 
+    // Only a card's stack pocket shows its other variants; extra copies don't.
+    const stackPockets = stackPocketByCard(
+      (slotRows ?? []).map((row) => ({
+        slotId: row.slot.id,
+        cardId: row.slot.cardId,
+        variant: row.slot.variant,
+      })),
+    );
+
     const byPage = new Map<string, PageVM>();
     for (const row of slotRows ?? []) {
       let page = byPage.get(row.pageId);
@@ -111,7 +121,7 @@ export function useBinderSpread(binderId: string): {
                   ownedByCard.get(row.slot.cardId),
                   row.cardVariants ?? [],
                 ),
-                stacking,
+                stacking: stacking && stackPockets.get(row.slot.cardId) === row.slot.id,
               })
             : [],
       });

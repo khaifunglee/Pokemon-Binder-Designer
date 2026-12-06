@@ -183,6 +183,8 @@ The per-set **checklist** screen and a set template binder are two views of the 
     badges are read live from `collection` (so they show a variant owned anywhere, even if
     it sits in another binder; per-pocket overrides only if step 8 shows a need).
   - **Off:** each placed card + variant gets its own pocket.
+  - **Copies with stacking on** (user, 2026-12-06): only the card's stack pocket (its first
+    pocket in the binder) shows "+" badges for other variants; extra copies show only their own.
   - **Toggling keeps cards put** (user, 2026-12-06): turning stacking on keeps the card's
     front-most pocket; turning it off puts each other variant in the next empty pocket after
     that pocket (pages added at the end if none follows), never in an earlier one. Interim

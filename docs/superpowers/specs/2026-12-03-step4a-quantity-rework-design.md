@@ -181,6 +181,9 @@ under one) can't be told apart, so only the recorded variant survives.
     other owned variants get "+" badges (e.g. "RH", "+Holo").
   - **Stacking off:** only the placed variant counts (an RH pocket shows "RH"; a base
     pocket shows nothing).
+- **Copies** (*changed by the user on 2026-12-06*): with stacking on, only the card's stack
+  pocket (its first pocket in the binder, the one stacking keeps) gets "+" badges. Further
+  copies of the card show only their own variant's badge, as with stacking off.
 - **Live:** badges re-read when `collection` changes (the binder screen already reacts to
   live queries).
 - **"Show variant badges" off** hides all of them. Nothing else changes.

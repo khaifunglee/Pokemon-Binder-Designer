@@ -129,10 +129,10 @@ export function planStackOff(
   ownedVariantsByCard: ReadonlyMap<string, readonly string[]>,
 ): StackOffPlan {
   const heldByCard = new Map<string, Set<string>>();
-  const anchorByCard = new Map<string, number>();
-  const anchorHasVariant = new Set<string>();
+  const indexBySlotId = new Map<string, number>();
   const emptyIndexes: number[] = [];
   slots.forEach((slot, index) => {
+    indexBySlotId.set(slot.slotId, index);
     if (slot.cardId === null) {
       emptyIndexes.push(index);
       return;
@@ -140,19 +140,15 @@ export function planStackOff(
     const held = heldByCard.get(slot.cardId) ?? new Set<string>();
     if (slot.variant !== null) held.add(slot.variant);
     heldByCard.set(slot.cardId, held);
-    // A null-variant pocket anchors only until a pocket with a variant appears,
-    // because that is the pocket planStackOn would keep.
-    if (!anchorByCard.has(slot.cardId) || (slot.variant !== null && !anchorHasVariant.has(slot.cardId))) {
-      anchorByCard.set(slot.cardId, index);
-      if (slot.variant !== null) anchorHasVariant.add(slot.cardId);
-    }
   });
+  const stackPockets = stackPocketByCard(slots);
 
   const takeEmptyAfter = nextEmptyFinder(emptyIndexes);
   const fills: StackOffPlan['fills'] = [];
   // Map preserves insertion order, which is the order of first appearance.
   for (const [cardId, held] of heldByCard) {
-    const anchor = anchorByCard.get(cardId) ?? -1;
+    const stackSlotId = stackPockets.get(cardId);
+    const anchor = stackSlotId === undefined ? -1 : (indexBySlotId.get(stackSlotId) ?? -1);
     for (const variant of ownedVariantsByCard.get(cardId) ?? []) {
       if (held.has(variant)) continue;
       const index = takeEmptyAfter(anchor);
@@ -160,6 +156,26 @@ export function planStackOff(
     }
   }
   return { fills };
+}
+
+/**
+ * Each card's stack pocket: its first pocket with a variant (the one
+ * planStackOn keeps), else its first pocket. With stacking on, only this
+ * pocket shows the card's other variants; further copies show just their own.
+ * `slots` must be in page then slot order.
+ */
+export function stackPocketByCard(slots: readonly StackSlot[]): Map<string, string> {
+  const stacks = new Map<string, string>();
+  const hasVariant = new Set<string>();
+  for (const slot of slots) {
+    if (slot.cardId === null) continue;
+    // A null-variant pocket holds the spot only until a pocket with a variant appears.
+    if (!stacks.has(slot.cardId) || (slot.variant !== null && !hasVariant.has(slot.cardId))) {
+      stacks.set(slot.cardId, slot.slotId);
+      if (slot.variant !== null) hasVariant.add(slot.cardId);
+    }
+  }
+  return stacks;
 }
 
 /**

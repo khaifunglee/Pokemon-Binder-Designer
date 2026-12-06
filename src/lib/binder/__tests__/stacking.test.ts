@@ -1,4 +1,4 @@
-import { planStackOff, planStackOn, resolveDrop, resolvePlacement } from '../stacking';
+import { planStackOff, planStackOn, resolveDrop, resolvePlacement, stackPocketByCard } from '../stacking';
 
 describe('resolvePlacement', () => {
   const pocket = (slotId: string, cardId: string | null, variant: string | null) => ({
@@ -181,5 +181,36 @@ describe('planStackOff', () => {
   it('ignores owned variants of cards that are not in the binder', () => {
     const owned = new Map([['other', ['normal']]]);
     expect(planStackOff([s('a', 'c1', 'normal'), s('b', null, null)], owned)).toEqual({ fills: [] });
+  });
+});
+
+describe('stackPocketByCard', () => {
+  const s = (slotId: string, cardId: string | null, variant: string | null) => ({
+    slotId,
+    cardId,
+    variant,
+  });
+
+  it("picks each card's first pocket, so only one copy carries the stack", () => {
+    const stacks = stackPocketByCard([
+      s('e', null, null),
+      s('a', 'c1', 'normal'),
+      s('b', 'c1', 'normal'),
+      s('c', 'c2', 'holofoil'),
+      s('d', 'c1', 'normal'),
+    ]);
+    expect(stacks).toEqual(new Map([['c1', 'a'], ['c2', 'c']]));
+  });
+
+  it('matches planStackOn: a pocket with a variant beats an earlier null-variant pocket', () => {
+    expect(stackPocketByCard([s('n', 'c1', null), s('a', 'c1', 'normal')])).toEqual(
+      new Map([['c1', 'a']]),
+    );
+  });
+
+  it('falls back to the first pocket when none of the card has a variant', () => {
+    expect(stackPocketByCard([s('n1', 'c1', null), s('n2', 'c1', null)])).toEqual(
+      new Map([['c1', 'n1']]),
+    );
   });
 });
