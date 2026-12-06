@@ -6,7 +6,7 @@ import { PLACE_MARKS_OWNED_KEY } from '../../lib/settings';
 import { UserFacingError } from '../../lib/userFacingError';
 import { useUiStore } from '../../state/uiStore';
 import { placeIntoSlot } from '../../features/cards/placement';
-import { markOwnedSync, setSpares, toggleOwned } from '../collectionService';
+import { markOwnedSync, setOwnedState, setSpares, toggleOwned } from '../collectionService';
 import { applyImport, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
 import { mergeSlotVariant, swapSlotContents } from '../slots';
@@ -96,6 +96,23 @@ describe('markOwnedSync', () => {
 describe('setSpares and toggleOwned', () => {
   it('setSpares on an unowned print does not make it owned', async () => {
     await setSpares(t.db, 'c1', 'normal', true);
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('setOwnedState writes the final state of a tap burst in one go', async () => {
+    await setOwnedState(t.db, 'c1', 'normal', { spares: true });
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 1 }]);
+    await setOwnedState(t.db, 'c1', 'normal', { spares: false });
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 0 }]);
+    await setOwnedState(t.db, 'c1', 'normal', null);
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('setOwnedState is idempotent: writing the same state twice changes nothing', async () => {
+    own(t.raw, 'c1', 'normal', true);
+    await setOwnedState(t.db, 'c1', 'normal', { spares: true });
+    await setOwnedState(t.db, 'c1', 'normal', null);
+    await setOwnedState(t.db, 'c1', 'normal', null);
     expect(collectionRows(t.raw)).toEqual([]);
   });
 

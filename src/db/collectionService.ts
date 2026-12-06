@@ -30,6 +30,33 @@ export async function toggleOwned(
   return true;
 }
 
+/**
+ * Writes a checklist row's final state: null = not owned (deletes the row, so
+ * spares go too), otherwise owned with the given spares flag. One statement
+ * and no read, so the checklist can write once per tap burst instead of once
+ * per tap.
+ */
+export async function setOwnedState(
+  db: Db,
+  cardId: string,
+  variant: string,
+  state: { spares: boolean } | null,
+): Promise<void> {
+  if (state === null) {
+    await db
+      .delete(collection)
+      .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
+    return;
+  }
+  await db
+    .insert(collection)
+    .values({ cardId, variant, hasSpares: state.spares })
+    .onConflictDoUpdate({
+      target: [collection.cardId, collection.variant],
+      set: { hasSpares: state.spares },
+    });
+}
+
 export async function setSpares(
   db: Db,
   cardId: string,
