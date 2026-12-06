@@ -6,35 +6,11 @@ import { collection } from './schema';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
- * `collection` is the source of truth for "what I own", independent of
- * binder placement. Un-owning deletes the row, so row existence means owned.
- */
-
-export async function toggleOwned(
-  db: Db,
-  cardId: string,
-  variant: string,
-): Promise<boolean> {
-  const [existing] = await db
-    .select({ cardId: collection.cardId })
-    .from(collection)
-    .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
-
-  if (existing) {
-    await db
-      .delete(collection)
-      .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
-    return false;
-  }
-  await db.insert(collection).values({ cardId, variant, hasSpares: false });
-  return true;
-}
-
-/**
  * Writes a checklist row's final state: null = not owned (deletes the row, so
  * spares go too), otherwise owned with the given spares flag. One statement
  * and no read, so the checklist can write once per tap burst instead of once
- * per tap.
+ * per tap. `collection` is the source of truth for "what I own", independent
+ * of binder placement; a row existing means owned.
  */
 export async function setOwnedState(
   db: Db,
@@ -55,19 +31,6 @@ export async function setOwnedState(
       target: [collection.cardId, collection.variant],
       set: { hasSpares: state.spares },
     });
-}
-
-export async function setSpares(
-  db: Db,
-  cardId: string,
-  variant: string,
-  spares: boolean,
-): Promise<void> {
-  // UPDATE matches nothing when the row is missing, which is the no-op we want.
-  await db
-    .update(collection)
-    .set({ hasSpares: spares })
-    .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)));
 }
 
 /**

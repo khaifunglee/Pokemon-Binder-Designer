@@ -6,7 +6,7 @@ import { PLACE_MARKS_OWNED_KEY } from '../../lib/settings';
 import { UserFacingError } from '../../lib/userFacingError';
 import { useUiStore } from '../../state/uiStore';
 import { placeIntoSlot } from '../../features/cards/placement';
-import { markOwnedSync, setOwnedState, setSpares, toggleOwned } from '../collectionService';
+import { markOwnedSync, setOwnedState } from '../collectionService';
 import { applyImport, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
 import { mergeSlotVariant, swapSlotContents } from '../slots';
@@ -93,12 +93,7 @@ describe('markOwnedSync', () => {
   });
 });
 
-describe('setSpares and toggleOwned', () => {
-  it('setSpares on an unowned print does not make it owned', async () => {
-    await setSpares(t.db, 'c1', 'normal', true);
-    expect(collectionRows(t.raw)).toEqual([]);
-  });
-
+describe('setOwnedState', () => {
   it('setOwnedState writes the final state of a tap burst in one go', async () => {
     await setOwnedState(t.db, 'c1', 'normal', { spares: true });
     expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 1 }]);
@@ -117,9 +112,10 @@ describe('setSpares and toggleOwned', () => {
   });
 
   it('un-owning then re-owning clears spares', async () => {
+    // The checklist re-owns with { spares: false }, so spares never survive an un-own.
     own(t.raw, 'c1', 'normal', true);
-    expect(await toggleOwned(t.db, 'c1', 'normal')).toBe(false);
-    expect(await toggleOwned(t.db, 'c1', 'normal')).toBe(true);
+    await setOwnedState(t.db, 'c1', 'normal', null);
+    await setOwnedState(t.db, 'c1', 'normal', { spares: false });
     expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 0 }]);
   });
 
@@ -127,7 +123,7 @@ describe('setSpares and toggleOwned', () => {
     seedBinder(t.raw, 'b1', 1, true);
     fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
     own(t.raw, 'c1', 'normal');
-    await toggleOwned(t.db, 'c1', 'normal');
+    await setOwnedState(t.db, 'c1', 'normal', null);
     expect(binderPockets(t.raw, 'b1')[0]).toEqual({ id: slotId('b1', 0, 0), card_id: 'c1', variant: 'normal' });
   });
 });
