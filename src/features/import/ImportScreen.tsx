@@ -17,6 +17,7 @@ import { db } from '../../db/client';
 import { applyImport, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
+import { displayCount, displayCsvText } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
 import type { ImportFormat } from '../../lib/import/types';
 import { isUserFacingError } from '../../lib/userFacingError';
@@ -128,7 +129,7 @@ export function ImportScreen({ route, navigation }: Props) {
     <View style={styles.container}>
       <View style={styles.summary}>
         <Text style={styles.summaryTitle}>
-          {resolution.matched.length} rows matched ({totalCards} cards)
+          {resolution.matched.length} rows matched ({displayCount(totalCards)} cards)
         </Text>
         <Text style={styles.summarySub}>
           Format: {format}
@@ -145,7 +146,7 @@ export function ImportScreen({ route, navigation }: Props) {
             <Text style={styles.sectionHeader}>Won&apos;t be imported</Text>
             {resolution.problems.map((p) => (
               <Text key={`p-${p.line}`} style={styles.problemRow}>
-                line {p.line}: {p.detail}
+                line {p.line}: {displayCsvText(p.detail)}
               </Text>
             ))}
           </>
@@ -153,7 +154,7 @@ export function ImportScreen({ route, navigation }: Props) {
         <Text style={styles.sectionHeader}>Will be imported</Text>
         {resolution.matched.map((m) => (
           <Text key={`m-${m.row.line}-${m.cardId}`} style={styles.matchRow}>
-            {m.row.quantity}× {m.cardName} ({m.setId} · {m.variant})
+            {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
           </Text>
         ))}
       </ScrollView>
