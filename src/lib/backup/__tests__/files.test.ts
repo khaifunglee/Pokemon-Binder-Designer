@@ -52,6 +52,31 @@ describe('selectForDeletion', () => {
     expect(selectForDeletion(names, 5, nameAt(1))).toEqual([nameAt(2)]);
   });
 
+  it('keeps the newest pre-update backup on top of the 5, however many restores follow', () => {
+    const names = [
+      nameAt(1, 'pre-update'),
+      ...[2, 3, 4, 5, 6].map((day) => nameAt(day, 'pre-restore')),
+    ];
+    expect(selectForDeletion(names)).toEqual([]);
+  });
+
+  it('keeps only the newest pre-update backup extra; older ones prune normally', () => {
+    const names = [
+      nameAt(1, 'pre-update'),
+      nameAt(2, 'pre-update'),
+      ...[3, 4, 5, 6, 7].map((day) => nameAt(day, 'pre-restore')),
+    ];
+    expect(selectForDeletion(names)).toEqual([nameAt(1, 'pre-update')]);
+  });
+
+  it('counts a recent pre-update backup as one of the 5 when it is among the newest', () => {
+    const names = [
+      ...[1, 2, 3, 4, 5].map((day) => nameAt(day)),
+      nameAt(6, 'pre-update'),
+    ];
+    expect(selectForDeletion(names)).toEqual([nameAt(1)]);
+  });
+
   it('deletes nothing with fewer than 5', () => {
     expect(selectForDeletion([1, 2, 3].map((day) => nameAt(day)))).toEqual([]);
   });
@@ -104,8 +129,9 @@ describe('selectForDeletion with a protected file', () => {
   });
 
   it('orders by the time in the name, not by list order or reason', () => {
-    const shuffled = [nameAt(3, 'pre-update'), nameAt(7), nameAt(1, 'pre-restore'), nameAt(5)];
-    expect(selectForDeletion(shuffled, 2)).toEqual([nameAt(3, 'pre-update'), nameAt(1, 'pre-restore')]);
+    // No pre-update file here: the newest one is always kept (see selectForDeletion).
+    const shuffled = [nameAt(3, 'manual'), nameAt(7), nameAt(1, 'pre-restore'), nameAt(5)];
+    expect(selectForDeletion(shuffled, 2)).toEqual([nameAt(3, 'manual'), nameAt(1, 'pre-restore')]);
   });
 
   it('deletes nothing when exactly 5 exist', () => {

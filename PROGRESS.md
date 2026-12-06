@@ -55,7 +55,7 @@ docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
   Backups are versioned JSON of user data only (binders, pages, slots, collection,
   `cards.manual_variants`, `displayCurrency`); the catalogue is re-downloaded instead.
   Automatic backups before every restore (if there is data) and before a database
-  update. 5 newest kept in total; the restore source is never deleted.
+  update. 5 newest kept in total, plus the newest pre-update backup always (2026-12-06); the restore source is never deleted.
 - **Trust boundary:** `parseBackup` (`src/lib/backup/validate.ts`) checks a file fully
   before anything is written: exact columns (own keys), enums, `KNOWN_VARIANTS`,
   quantities 1–999, strict ISO `createdAt`, supported currencies (others dropped),

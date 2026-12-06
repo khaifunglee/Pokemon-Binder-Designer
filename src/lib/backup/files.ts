@@ -49,5 +49,14 @@ export function selectForDeletion(
   const protectedPresent = parsed.some((entry) => entry.name === protectedName);
   const candidates = parsed.filter((entry) => entry.name !== protectedName);
   const keepOthers = protectedPresent ? Math.max(keep - 1, 0) : keep;
-  return candidates.slice(keepOthers).map((entry) => entry.name);
+  // The newest pre-update backup is the only copy of data from before a
+  // migration, so restores (which each add a pre-restore backup) must never
+  // push it out. It is kept on top of `keep` when it falls outside the newest.
+  const newestPreUpdate = parsed.find(
+    (entry) => parseBackupFileName(entry.name)?.reason === 'pre-update',
+  )?.name;
+  return candidates
+    .slice(keepOthers)
+    .map((entry) => entry.name)
+    .filter((name) => name !== newestPreUpdate);
 }
