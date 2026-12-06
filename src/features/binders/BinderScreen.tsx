@@ -25,7 +25,7 @@ import {
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 
-import { addPages, touchBinder, updateBinder } from '../../db/binders';
+import { addPages, touchBinder } from '../../db/binders';
 import { db } from '../../db/client';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
@@ -50,7 +50,7 @@ import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
 
-/** Count for the confirm dialog; a failed read skips the dialog rather than crash the toggle. */
+/** Count for the confirm dialog; a failed read skips the dialog (the write still reports errors). */
 function readStackCount(count: () => number): number {
   try {
     return count();
@@ -60,7 +60,10 @@ function readStackCount(count: () => number): number {
   }
 }
 
-/** The writes are single transactions, so on failure the pockets are unchanged. */
+/**
+ * Each write sets the stacking setting and rearranges pockets in one
+ * transaction, so on failure neither changes.
+ */
 function applyStackChange(apply: () => number): void {
   try {
     apply();
@@ -70,38 +73,40 @@ function applyStackChange(apply: () => number): void {
   }
 }
 
-/** After the stacking setting is saved, offer to rearrange existing pockets to match it. */
-function offerStackChange(binderId: string, stacking: boolean): void {
+/**
+ * The stacking switch. When pockets would move, the change waits for the
+ * user's confirmation; Cancel leaves the setting and the pockets as they were
+ * (the switch shows the stored value, so it springs back).
+ */
+function requestStackingChange(binderId: string, stacking: boolean): void {
   if (stacking) {
     const freed = readStackCount(() => countStackOn(db, binderId));
-    if (freed > 0) {
-      Alert.alert(
-        'Stack variants?',
-        `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
-        [
-          { text: 'Not now', style: 'cancel' },
-          {
-            text: 'Stack them',
-            onPress: () => applyStackChange(() => stackVariants(db, binderId)),
-          },
-        ],
-      );
+    if (freed === 0) {
+      applyStackChange(() => stackVariants(db, binderId));
+      return;
     }
+    Alert.alert(
+      'Stack variants?',
+      `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Stack them', onPress: () => applyStackChange(() => stackVariants(db, binderId)) },
+      ],
+    );
   } else {
     const splits = readStackCount(() => countStackOff(db, binderId));
-    if (splits > 0) {
-      Alert.alert(
-        'Give variants their own pockets?',
-        `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
-        [
-          { text: 'Keep stacked', style: 'cancel' },
-          {
-            text: 'Split',
-            onPress: () => applyStackChange(() => unstackVariants(db, binderId)),
-          },
-        ],
-      );
+    if (splits === 0) {
+      applyStackChange(() => unstackVariants(db, binderId));
+      return;
     }
+    Alert.alert(
+      'Give variants their own pockets?',
+      `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Split', onPress: () => applyStackChange(() => unstackVariants(db, binderId)) },
+      ],
+    );
   }
 }
 
@@ -638,18 +643,7 @@ export function BinderScreen({ route, navigation }: Props) {
           <Text style={styles.stackingLabel}>Stack variants</Text>
           <Switch
             value={binder.variantStacking}
-            onValueChange={(value) => {
-              // The switch shows the stored value, so a failed write leaves it where it was.
-              // The dialog waits for the save: offering to stack after a failed save would
-              // stack pockets while the setting stays off.
-              updateBinder(db, binderId, { variantStacking: value }).then(
-                () => offerStackChange(binderId, value),
-                (e: unknown) => {
-                  console.warn('[stacking] setting save failed', errorSummary(e));
-                  Alert.alert("Couldn't save this setting. Please try again.");
-                },
-              );
-            }}
+            onValueChange={(value) => requestStackingChange(binderId, value)}
           />
         </View>
       </View>

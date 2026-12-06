@@ -116,6 +116,25 @@ describe('setSpares and toggleOwned', () => {
 });
 
 describe('stackVariants / unstackVariants', () => {
+  const stackingFlag = (binderId: string) =>
+    Number(
+      (t.raw.prepare('SELECT variant_stacking AS on_ FROM binders WHERE id = ?').get(binderId) as { on_: number }).on_,
+    );
+
+  it('stacking turns the setting on in the same write, even with nothing to merge', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    expect(stackVariants(t.db, 'b1')).toBe(0);
+    expect(stackingFlag('b1')).toBe(1);
+  });
+
+  it('splitting turns the setting off in the same write, even with nothing to split', () => {
+    seedBinder(t.raw, 'b1', 1, true);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    expect(unstackVariants(t.db, 'b1')).toBe(0);
+    expect(stackingFlag('b1')).toBe(0);
+  });
+
   it('stacking keeps the spares of a merged variant', () => {
     seedBinder(t.raw, 'b1', 1, false);
     fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');

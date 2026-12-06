@@ -51,8 +51,16 @@ function loadOwnedVariantsByCard(db: DbOrTx, binderId: string): Map<string, stri
   return ordered;
 }
 
-function touchBinderSync(tx: Tx, binderId: string): void {
-  tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+/**
+ * The binder's stacking setting is written in the same transaction as the
+ * pocket changes, so the two can never disagree (a declined or failed change
+ * leaves both as they were).
+ */
+function setStackingSync(tx: Tx, binderId: string, stacking: boolean): void {
+  tx.update(binders)
+    .set({ variantStacking: stacking, updatedAt: new Date() })
+    .where(eq(binders.id, binderId))
+    .run();
 }
 
 /** How many pockets stacking would free. Pure read, for the confirm dialog. */
@@ -67,12 +75,14 @@ export function countStackOff(db: DbOrTx, binderId: string): number {
 }
 
 /**
- * Stacking ON: other variants of a card move into its first pocket and show as
- * badges. Their variants are marked owned (without spares) so the badges
- * survive. Returns pockets freed. One synchronous transaction, so all-or-nothing.
+ * Turns stacking ON: other variants of a card move into its first pocket and
+ * show as badges. Their variants are marked owned (without spares) so the
+ * badges survive. Returns pockets freed. One synchronous transaction with the
+ * setting itself, so all-or-nothing.
  */
 export function stackVariants(db: Db, binderId: string): number {
   return db.transaction((tx) => {
+    setStackingSync(tx, binderId, true);
     const plan = planStackOn(loadStackSlots(tx, binderId));
     if (plan.clears.length === 0) return 0;
     markOwnedSync(tx, plan.ownVariants.map((own) => ({ ...own, spares: false })));
@@ -82,18 +92,18 @@ export function stackVariants(db: Db, binderId: string): number {
         .where(eq(slots.id, slotId))
         .run();
     }
-    touchBinderSync(tx, binderId);
     return plan.clears.length;
   });
 }
 
 /**
- * Stacking OFF: each owned variant without a pocket fills the next empty
+ * Turns stacking OFF: each owned variant without a pocket fills the next empty
  * pocket after its card (see planStackOff), adding pages at the end when none
- * follows. Returns pockets filled.
+ * follows. Returns pockets filled. One transaction with the setting itself.
  */
 export function unstackVariants(db: Db, binderId: string): number {
   return db.transaction((tx) => {
+    setStackingSync(tx, binderId, false);
     const current = loadStackSlots(tx, binderId);
     const { fills } = planStackOff(current, loadOwnedVariantsByCard(tx, binderId));
     if (fills.length === 0) return 0;
@@ -109,7 +119,6 @@ export function unstackVariants(db: Db, binderId: string): number {
         .where(eq(slots.id, targetSlotId))
         .run();
     }
-    touchBinderSync(tx, binderId);
     return fills.length;
   });
 }
