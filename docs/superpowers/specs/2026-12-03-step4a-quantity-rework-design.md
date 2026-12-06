@@ -164,12 +164,21 @@ under one) can't be told apart, so only the recorded variant survives.
 ### Badges
 
 - **Base print:** the card's first variant (`cards.variants[0]`), which is also today's
-  default variant on placement. It never gets a badge.
+  default variant on placement. When it is in the pocket it is the main card and gets no
+  badge.
 - **Short labels:** `holofoil` → Holo, `reverseHolofoil` → RH, `1stEditionNormal` → 1st,
   `1stEditionHolofoil` → 1st Holo, `unlimited` → Unl, `unlimitedHolofoil` → Unl Holo,
   `normal` → Normal (only when it isn't the base print).
-- **What a pocket shows:** its own variant's badge, if it isn't the base print, plus, with
-  stacking on, "+" badges for the card's other owned variants (e.g. "1st", "+RH").
+- **What a pocket shows** (changed by the user on 2026-12-06, after final review; it
+  replaces "the base print never gets a badge"). The pocket holds its placed variant plus,
+  with stacking on, the card's owned variants. Display only; `slots.variant` is unchanged.
+  - **Base print in the pocket:** no badge for it; every other variant there gets a "+"
+    badge, in card order. Placed RH with the base owned shows "+RH": the "+" says the pocket
+    holds more than one variant.
+  - **No base print in the pocket:** the placed variant gets a plain badge first, then the
+    other owned variants get "+" badges (e.g. "RH", "+Holo").
+  - **Stacking off:** only the placed variant counts (an RH pocket shows "RH"; a base
+    pocket shows nothing).
 - **Live:** badges re-read when `collection` changes (the binder screen already reacts to
   live queries).
 - **"Show variant badges" off** hides all of them. Nothing else changes.

@@ -26,8 +26,9 @@ docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23
   "Show variant badges", both default on and backed up; a Backups row opens Backups.
 - **Checklist:** the -/+ stepper is now a ">1" spares chip; un-owning clears spares.
 - **Badges:** pockets show Normal / Holo / RH / 1st / 1st Holo / Unl / Unl Holo
-  (`src/lib/binder/badges.ts`); the base print is never badged; with stacking on, other owned
-  variants show as "+" badges read live from `collection`.
+  (`src/lib/binder/badges.ts`); with stacking on, other owned variants show as "+" badges
+  read live from `collection`. When the base print is in the pocket it is the main card with
+  no badge and every other variant gets "+" (base + RH → "+RH"; user change, 2026-12-06).
 - **Stacking:** on merges a card's other-variant pockets into its first pocket (marks the
   merged variants owned); off gives each other owned variant its own pocket, bounded, with
   pages appended (`src/db/appendPages.ts`). Duplicates are allowed silently; a second copy

@@ -1,36 +1,57 @@
 import { VARIANT_BADGE_LABELS, orderOwnedVariants, pocketBadges } from '../badges';
 
 describe('pocketBadges', () => {
-  it('badges the placed variant unless it is the base print', () => {
-    expect(
-      pocketBadges({ placedVariant: '1stEditionNormal', baseVariant: 'normal', ownedVariants: [], stacking: false }),
-    ).toEqual(['1st']);
-    expect(
-      pocketBadges({ placedVariant: 'normal', baseVariant: 'normal', ownedVariants: ['reverseHolofoil'], stacking: false }),
-    ).toEqual([]);
+  const RH = 'reverseHolofoil';
+  const badges = (placedVariant: string | null, ownedVariants: string[], stacking = true) =>
+    pocketBadges({ placedVariant, baseVariant: 'normal', ownedVariants, stacking });
+
+  it('gives a pocket holding only a non-base variant a plain badge', () => {
+    expect(badges(RH, [RH])).toEqual(['RH']);
   });
 
-  it('with stacking, adds + badges for other owned variants, never the base or placed one', () => {
-    expect(
-      pocketBadges({
-        placedVariant: '1stEditionNormal',
-        baseVariant: 'normal',
-        ownedVariants: ['normal', '1stEditionNormal', 'reverseHolofoil'],
-        stacking: true,
-      }),
-    ).toEqual(['1st', '+RH']);
+  it('marks a non-base variant with + once the base print is in the pocket', () => {
+    expect(badges(RH, ['normal', RH])).toEqual(['+RH']);
+  });
+
+  it('lists every non-base variant with + in owned order when the base is in the pocket', () => {
+    expect(badges(RH, ['normal', RH, '1stEditionNormal'])).toEqual(['+RH', '+1st']);
+  });
+
+  it('keeps the placed label first when the base print is not owned', () => {
+    expect(badges(RH, [RH, 'holofoil'])).toEqual(['RH', '+Holo']);
+  });
+
+  it('gives a placed base print no badge and + for the others', () => {
+    expect(badges('normal', ['normal', RH])).toEqual(['+RH']);
+  });
+
+  it('puts a placed variant that is not owned first when the base is owned', () => {
+    expect(badges(RH, ['normal', 'holofoil'])).toEqual(['+RH', '+Holo']);
+  });
+
+  it('with no placed variant, treats an owned base as the main card', () => {
+    expect(badges(null, ['normal', RH])).toEqual(['+RH']);
+    expect(badges(null, [RH, 'holofoil'])).toEqual(['+RH', '+Holo']);
+  });
+
+  it('counts only the placed variant when stacking is off', () => {
+    expect(badges(RH, ['normal', RH], false)).toEqual(['RH']);
+    expect(badges('normal', ['normal', RH], false)).toEqual([]);
+    expect(badges('1stEditionNormal', [], false)).toEqual(['1st']);
   });
 
   it('drops + badges when nothing else is owned (checklist un-own)', () => {
+    expect(badges(RH, [])).toEqual(['RH']);
+  });
+
+  it('uses the plain-label rule when the card has no base print', () => {
     expect(
-      pocketBadges({ placedVariant: 'reverseHolofoil', baseVariant: 'normal', ownedVariants: [], stacking: true }),
-    ).toEqual(['RH']);
+      pocketBadges({ placedVariant: RH, baseVariant: null, ownedVariants: [RH, 'holofoil'], stacking: true }),
+    ).toEqual(['RH', '+Holo']);
   });
 
   it('uses the raw key for unknown variants', () => {
-    expect(
-      pocketBadges({ placedVariant: 'promoStamp', baseVariant: 'normal', ownedVariants: [], stacking: false }),
-    ).toEqual(['promoStamp']);
+    expect(badges('promoStamp', [], false)).toEqual(['promoStamp']);
   });
 
   it('exposes the verbatim label table', () => {

@@ -189,9 +189,13 @@ The per-set **checklist** screen and a set template binder are two views of the 
   - **Settings** (gear in the binder list header, both default on, both backed up):
     "Placing a card marks it owned" (`placeMarksOwned`) and "Show variant badges"
     (`showVariantBadges`).
-  - **Badges:** TCGdex has one image per card, so every variant except the base print
-    (`cards.variants[0]`) gets one: Normal, Holo, RH, 1st, 1st Holo, Unl, Unl Holo.
-    `unlimited` is its own variant key in this app.
+  - **Badges:** TCGdex has one image per card, so variants are told apart by badges:
+    Normal, Holo, RH, 1st, 1st Holo, Unl, Unl Holo. `unlimited` is its own variant key in
+    this app. *Changed by the user on 2026-12-06, after final review:* the base print
+    (`cards.variants[0]`) is the pocket's main card. If it is in the pocket (placed, or owned
+    with stacking on) it gets no badge and every other variant there gets "+" (base + RH →
+    "+RH"). Without it, the placed variant gets a plain badge and other owned variants "+"
+    ("RH", "+Holo"). Display only; the pocket keeps its placed variant.
   - **Migration:** in a binder with stacking on, variant pockets of the same card merge into
     the first one. Freed pockets stay empty until the next re-sort (no surprise reshuffle).
 
