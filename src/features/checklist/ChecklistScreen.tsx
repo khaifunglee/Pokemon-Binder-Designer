@@ -31,6 +31,8 @@ import {
   removeManualVariant,
   VariantInUseError,
 } from '../../db/variantService';
+import { reconcileOverrides } from '../../lib/checklist/overrides';
+import { errorSummary } from '../../lib/errorSummary';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
 import { addableVariants } from '../../lib/tcgdex/variants';
 import { useSetBusy } from '../../state/syncStore';
@@ -167,37 +169,49 @@ export function ChecklistScreen({ route, navigation }: Props) {
     return map;
   }, [ownedRows]);
 
+  // The latest database state, for reconciling after a write settles.
+  const dbOwnedRef = useRef(dbOwnedByKey);
+  useLayoutEffect(() => {
+    dbOwnedRef.current = dbOwnedByKey;
+  }, [dbOwnedByKey]);
+
+  // Writes still in flight per row. An override is only dropped once its row
+  // has none, so a stale echo under rapid taps can't flash an old value.
+  const pendingWrites = useRef(new Map<string, number>());
+
   // Collection writes are serialized: toggleOwned reads then writes,
   // so two in-flight calls could interleave their reads and corrupt the
   // result under rapid tapping.
   const writeQueue = useRef<Promise<unknown>>(Promise.resolve());
   const enqueueWrite = useCallback((key: string, write: () => Promise<unknown>) => {
-    writeQueue.current = writeQueue.current.then(write).catch(() => {
-      // Write failed — drop the optimistic value so the row shows truth.
-      setOverrides((prev) => {
-        if (!prev.has(key)) return prev;
-        const next = new Map(prev);
-        next.delete(key);
-        return next;
+    const pending = pendingWrites.current;
+    pending.set(key, (pending.get(key) ?? 0) + 1);
+    writeQueue.current = writeQueue.current
+      .then(write)
+      .catch((e: unknown) => {
+        console.warn('[checklist] write failed', errorSummary(e));
+        // Write failed: drop the optimistic value so the row shows truth.
+        setOverrides((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Map(prev);
+          next.delete(key);
+          return next;
+        });
+      })
+      .finally(() => {
+        const left = (pending.get(key) ?? 1) - 1;
+        if (left > 0) pending.set(key, left);
+        else pending.delete(key);
+        // The echo may already have arrived while this write was pending.
+        setOverrides((prev) => reconcileOverrides(prev, dbOwnedRef.current, pending));
       });
-    });
   }, []);
 
-  // An override clears only when the DB echo CONFIRMS it. Clearing on
-  // write completion is too early (the live query re-read lags the
-  // write), which flashed rows back to their old value.
+  // An override clears only when the DB echo CONFIRMS it and no write for the
+  // row is pending. Clearing on write completion alone is too early (the live
+  // query re-read lags the write), which flashed rows back to their old value.
   useEffect(() => {
-    setOverrides((prev) => {
-      if (prev.size === 0) return prev;
-      const next = new Map(prev);
-      for (const [key, value] of prev) {
-        const dbValue = dbOwnedByKey.get(key);
-        const confirmed =
-          value === null ? dbValue === undefined : dbValue?.spares === value.spares;
-        if (confirmed) next.delete(key);
-      }
-      return next.size === prev.size ? prev : next;
-    });
+    setOverrides((prev) => reconcileOverrides(prev, dbOwnedByKey, pendingWrites.current));
   }, [dbOwnedByKey]);
 
   const stateFor = useCallback(
