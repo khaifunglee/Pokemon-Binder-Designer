@@ -70,6 +70,41 @@ function applyStackChange(apply: () => number): void {
   }
 }
 
+/** After the stacking setting is saved, offer to rearrange existing pockets to match it. */
+function offerStackChange(binderId: string, stacking: boolean): void {
+  if (stacking) {
+    const freed = readStackCount(() => countStackOn(db, binderId));
+    if (freed > 0) {
+      Alert.alert(
+        'Stack variants?',
+        `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          {
+            text: 'Stack them',
+            onPress: () => applyStackChange(() => stackVariants(db, binderId)),
+          },
+        ],
+      );
+    }
+  } else {
+    const splits = readStackCount(() => countStackOff(db, binderId));
+    if (splits > 0) {
+      Alert.alert(
+        'Give variants their own pockets?',
+        `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
+        [
+          { text: 'Keep stacked', style: 'cancel' },
+          {
+            text: 'Split',
+            onPress: () => applyStackChange(() => unstackVariants(db, binderId)),
+          },
+        ],
+      );
+    }
+  }
+}
+
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
 
 const PAGE_PADDING = 16;
@@ -605,41 +640,15 @@ export function BinderScreen({ route, navigation }: Props) {
             value={binder.variantStacking}
             onValueChange={(value) => {
               // The switch shows the stored value, so a failed write leaves it where it was.
-              updateBinder(db, binderId, { variantStacking: value }).catch((e: unknown) => {
-                console.warn('[stacking] setting save failed', errorSummary(e));
-                Alert.alert("Couldn't save this setting. Please try again.");
-              });
-              if (value) {
-                const freed = readStackCount(() => countStackOn(db, binderId));
-                if (freed > 0) {
-                  Alert.alert(
-                    'Stack variants?',
-                    `${freed} pocket${freed === 1 ? ' holds' : 's hold'} another variant of a card already in this binder. They'll move into that card's first pocket and show as badges. Those variants are marked as owned.`,
-                    [
-                      { text: 'Not now', style: 'cancel' },
-                      {
-                        text: 'Stack them',
-                        onPress: () => applyStackChange(() => stackVariants(db, binderId)),
-                      },
-                    ],
-                  );
-                }
-              } else {
-                const splits = readStackCount(() => countStackOff(db, binderId));
-                if (splits > 0) {
-                  Alert.alert(
-                    'Give variants their own pockets?',
-                    `${splits} variant${splits === 1 ? '' : 's'} will get their own pocket${splits === 1 ? '' : 's'} (pages are added if needed).`,
-                    [
-                      { text: 'Keep stacked', style: 'cancel' },
-                      {
-                        text: 'Split',
-                        onPress: () => applyStackChange(() => unstackVariants(db, binderId)),
-                      },
-                    ],
-                  );
-                }
-              }
+              // The dialog waits for the save: offering to stack after a failed save would
+              // stack pockets while the setting stays off.
+              updateBinder(db, binderId, { variantStacking: value }).then(
+                () => offerStackChange(binderId, value),
+                (e: unknown) => {
+                  console.warn('[stacking] setting save failed', errorSummary(e));
+                  Alert.alert("Couldn't save this setting. Please try again.");
+                },
+              );
             }}
           />
         </View>
