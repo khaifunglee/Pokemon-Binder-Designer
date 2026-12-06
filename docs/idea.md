@@ -301,6 +301,10 @@ Each step gets its own plan → approval → tested commits.
 15. **"Unlimited" naming in WotC-era sets** (added 2026-12-06). TCGdex calls the unlimited print
     "normal"/"holofoil", so in sets with 1st editions the base print shows no "Unlimited" label.
     Label the base print "Unlimited" where the card also has a 1st edition variant.
+16. **Sorting huge collection binders** (added 2026-12-06). After importing 3,000 cards into one
+    binder, choosing a sort made the app misbehave, probably from the sort taking too long. Step 7
+    (preview → Apply, re-sort computed off-thread) should cover it; test with the 3,000-card
+    fixture, and step 8's 60fps pass with imported Collectr data.
 
 ### Deferred minors (low risk, from reviews)
 
