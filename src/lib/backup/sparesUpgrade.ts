@@ -17,7 +17,10 @@ export function upgradeToSpares(data: BackupData): BackupData {
   for (const row of collection) rowFor.set(keyOf(String(row.card_id), String(row.variant)), row);
 
   // Extra copies placed in a pocket count as spares of that variant. Written as
-  // !(> 1) so a missing or non-numeric count (NaN) is skipped, as in migration 0006.
+  // !(> 1) so a missing count (NaN) is skipped, as NULL is in migration 0006.
+  // Non-numeric text is also skipped here, though SQLite would compare TEXT
+  // as greater than 1; only a hand-edited file can hold it, and inventing
+  // spares from it would be worse.
   for (const slot of data.slots) {
     if (slot.card_id === null || slot.variant === null || !(Number(slot.quantity) > 1)) continue;
     const key = keyOf(String(slot.card_id), String(slot.variant));
