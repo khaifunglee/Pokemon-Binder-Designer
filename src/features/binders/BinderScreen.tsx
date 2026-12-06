@@ -50,13 +50,17 @@ import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
 
-/** Count for the confirm dialog; a failed read skips the dialog (the write still reports errors). */
-function readStackCount(count: () => number): number {
+/**
+ * Count for the confirm dialog, or null when the read failed. A failure must
+ * not read as 0, which would apply the change without asking.
+ */
+function readStackCount(count: () => number): number | null {
   try {
     return count();
   } catch (e) {
     console.warn('[stacking] count failed', errorSummary(e));
-    return 0;
+    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+    return null;
   }
 }
 
@@ -81,6 +85,7 @@ function applyStackChange(apply: () => number): void {
 function requestStackingChange(binderId: string, stacking: boolean): void {
   if (stacking) {
     const freed = readStackCount(() => countStackOn(db, binderId));
+    if (freed === null) return;
     if (freed === 0) {
       applyStackChange(() => stackVariants(db, binderId));
       return;
@@ -95,6 +100,7 @@ function requestStackingChange(binderId: string, stacking: boolean): void {
     );
   } else {
     const splits = readStackCount(() => countStackOff(db, binderId));
+    if (splits === null) return;
     if (splits === 0) {
       applyStackChange(() => unstackVariants(db, binderId));
       return;
