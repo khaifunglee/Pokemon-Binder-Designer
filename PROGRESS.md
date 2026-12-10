@@ -33,7 +33,7 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
   stacking), spares on Arboliva me06-017 normal and Base Set Alakazam; McDonald's 2026 is
   reported as set not recognized (not in TCGdex yet); the Japanese Treecko is skipped.
   TCGplayer: 16 pockets, spares on Arboliva, sealed product and 2 Japanese cards skipped.
-- **Verified:** 1,193 Jest tests in 53 suites pass (`npm test`).
+- **Verified:** 1,218 Jest tests in 53 suites pass (`npm test`).
 - **Reviews:** a whole-branch review and a security audit found nine issues, all fixed and
   re-reviewed. Fixes cover position order, set-code conflicts, reprint name checks, shown-text
   stripping, a Hermes-linear name regex, and 5 MB / 20,000-row / 500-char limits.
@@ -43,8 +43,9 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
   instead of "unreadable".
 - **Not yet done:** PR.
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
-  mass-entry format, #19–#22 review leftovers (name check in every set, off-thread import,
-  Low hardening items, snapshot script). The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
+  mass-entry format, #20–#22 review leftovers (off-thread import, Low hardening items,
+  snapshot script); #19 (name check in every set) was added and then done in this step after the
+  Simulator check. The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
 
 ## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — merged as PR #4 (2026-12-06)
 
