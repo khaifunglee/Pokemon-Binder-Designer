@@ -19,12 +19,12 @@ export interface SpeciesIndex {
 
 const POKEMON_SUPERTYPE = 'Pokémon';
 
-// All patterns are anchored with a single bounded quantifier so a hostile card name
+// Patterns are start- or end-anchored with no nested quantifiers, so a hostile card name
 // cannot cause backtracking blow-up.
 const OWNER_PREFIX = /^[^']{1,40}'s /;
-const FORM_PREFIX = /^(?:Mega|Dark|Light|Shining|Alolan|Galarian|Hisuian|Paldean) /;
+const FORM_PREFIX = /^(?:Mega|M|Primal|Dark|Light|Shining|Alolan|Galarian|Hisuian|Paldean) /;
 const MEGA_PREFIX = /^Mega /;
-const SUFFIX_TOKEN = / (?:ex|EX|GX|VMAX|VSTAR|V-UNION|V|LV\.X|BREAK|Prime|δ|☆|Star)$/;
+const SUFFIX_TOKEN = /[ -](?:ex|EX|GX|VMAX|VSTAR|V-UNION|V|LV\.X|BREAK|Prime|δ|☆|Star)$/;
 const MEGA_FORM_LETTER = / [XY]$/;
 
 /** Reduces a card name to the Pokémon species it shows ("Mega Golisopod ex" -> "Golisopod"). */

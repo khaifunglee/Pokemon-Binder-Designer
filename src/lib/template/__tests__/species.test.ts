@@ -25,6 +25,16 @@ describe('cleanSpeciesName', () => {
     ['Mewtwo LV.X', 'Mewtwo'],
     ['Galarian  Zigzagoon', 'Zigzagoon'],
     ['Umbreon ☆', 'Umbreon'],
+    ['Genesect-EX', 'Genesect'],
+    ['Tapu Koko-GX', 'Tapu Koko'],
+    ['M Charizard-EX', 'Charizard'],
+    ['Primal Kyogre-EX', 'Kyogre'],
+    ['Mime Jr.', 'Mime Jr.'],
+    ['Porygon-Z', 'Porygon-Z'],
+    ['Nidoran ♀', 'Nidoran ♀'],
+    ['Ho-Oh', 'Ho-Oh'],
+    ["Farfetch'd", "Farfetch'd"],
+    ['Unown Z', 'Unown Z'],
   ])('%s -> %s', (input, expected) => {
     expect(cleanSpeciesName(input)).toBe(expected);
   });
