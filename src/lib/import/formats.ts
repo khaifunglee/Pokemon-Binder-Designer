@@ -1,4 +1,6 @@
 import { parseCsv } from './csv';
+import { MAX_IMPORT_CELL_LENGTH, MAX_IMPORT_ROWS } from './limits';
+import { UserFacingError } from '../userFacingError';
 import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
 
 /**
@@ -174,6 +176,10 @@ const SKIP_REASONS: Record<SkipKind, string> = {
 export function parseImportCsv(text: string): ParsedImport {
   const table = parseCsv(text);
   if (table.length === 0) return { format: 'generic', rows: [], skipped: [] };
+  // Blank lines are already gone, so every row after the header is data.
+  if (table.length - 1 > MAX_IMPORT_ROWS) {
+    throw new UserFacingError('This file has more than 20,000 rows. Split it and import the parts.');
+  }
 
   // Excel's "CSV UTF-8" prepends a BOM that would hide the first header.
   const headerKeys = table[0].map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
@@ -203,9 +209,17 @@ export function parseImportCsv(text: string): ParsedImport {
   for (let r = 1; r < table.length; r++) {
     const line = r + 1;
     const raw: RawRow = {};
+    let cellTooLong = false;
     for (const [idx, field] of mapping) {
-      const value = table[r][idx]?.trim();
+      const cell = table[r][idx];
+      if (cell !== undefined && cell.length > MAX_IMPORT_CELL_LENGTH) cellTooLong = true;
+      const value = cell?.trim();
       if (value) raw[field] = value;
+    }
+    // No real card field is this long; a crafted one would only slow matching and the preview.
+    if (cellTooLong) {
+      skipped.push({ line, kind: 'no-identity', reason: 'cell too long' });
+      continue;
     }
 
     // TCGplayer app: Total Quantity when it holds a number, else Add to Quantity.

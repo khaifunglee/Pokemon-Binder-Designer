@@ -32,3 +32,9 @@ export function assertImportFileFits(bytes: number): void {
     );
   }
 }
+
+/** Most data rows one import reads; a bigger file has to be split. */
+export const MAX_IMPORT_ROWS = 20_000;
+
+/** Longest mapped cell a row may hold; real names, sets and numbers are far shorter. */
+export const MAX_IMPORT_CELL_LENGTH = 500;

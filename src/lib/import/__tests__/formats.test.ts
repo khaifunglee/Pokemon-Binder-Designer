@@ -9,6 +9,8 @@ import {
   skipKindFor,
   type SkipFields,
 } from '../formats';
+import { MAX_IMPORT_CELL_LENGTH, MAX_IMPORT_ROWS } from '../limits';
+import { UserFacingError } from '../../userFacingError';
 
 const fixture = (name: string) =>
   readFileSync(join(__dirname, '../__fixtures__', name), 'utf8');
@@ -363,6 +365,52 @@ describe('parseImportCsv — generic fallback and row validation', () => {
   it('keeps a quantity of 5000 (no cap)', () => {
     const parsed = parseImportCsv('Name,Qty\nMew,5000\n');
     expect(parsed.rows[0].quantity).toBe(5000);
+    expect(parsed.skipped).toEqual([]);
+  });
+});
+
+describe('parseImportCsv — size limits', () => {
+  const rowsCsv = (count: number) =>
+    ['Name,Set Code,Number,Quantity', ...Array.from({ length: count }, (_, i) => `Card ${i},sv01,${i},1`)].join(
+      '\n',
+    );
+
+  it('reads a file of exactly 20,000 data rows', () => {
+    expect(MAX_IMPORT_ROWS).toBe(20_000);
+    const parsed = parseImportCsv(rowsCsv(MAX_IMPORT_ROWS));
+    expect(parsed.rows).toHaveLength(MAX_IMPORT_ROWS);
+    expect(parsed.skipped).toEqual([]);
+  });
+
+  it('refuses a file with more than 20,000 data rows', () => {
+    const csv = rowsCsv(MAX_IMPORT_ROWS + 1);
+    expect(() => parseImportCsv(csv)).toThrow(UserFacingError);
+    expect(() => parseImportCsv(csv)).toThrow(
+      'This file has more than 20,000 rows. Split it and import the parts.',
+    );
+  });
+
+  it('does not count blank lines as rows', () => {
+    const parsed = parseImportCsv(`${rowsCsv(MAX_IMPORT_ROWS)}\n\n\n`);
+    expect(parsed.rows).toHaveLength(MAX_IMPORT_ROWS);
+  });
+
+  it('skips a row whose mapped cell is over 500 characters as unreadable', () => {
+    expect(MAX_IMPORT_CELL_LENGTH).toBe(500);
+    const long = 'x'.repeat(MAX_IMPORT_CELL_LENGTH + 1);
+    const parsed = parseImportCsv(`Name,Number,Qty\n${long},1,1\nMew,${long},1\nMewtwo,10,1\n`);
+    expect(parsed.rows.map((r) => r.name)).toEqual(['Mewtwo']);
+    expect(parsed.skipped).toEqual([
+      { line: 2, kind: 'no-identity', reason: 'cell too long' },
+      { line: 3, kind: 'no-identity', reason: 'cell too long' },
+    ]);
+  });
+
+  it('keeps a row whose cells are exactly 500 characters, or whose long cell is not mapped', () => {
+    const edge = 'y'.repeat(MAX_IMPORT_CELL_LENGTH);
+    const long = 'z'.repeat(10_000);
+    const parsed = parseImportCsv(`Name,Notes\n${edge},short\nMew,${long}\n`);
+    expect(parsed.rows.map((r) => r.name)).toEqual([edge, 'Mew']);
     expect(parsed.skipped).toEqual([]);
   });
 });
