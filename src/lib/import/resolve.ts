@@ -1,4 +1,5 @@
 import type { StackSlot } from '../binder/stacking';
+import { SET_ALIASES, cleanSetName } from './setAliases';
 import type { ImportRow } from './types';
 
 /**
@@ -27,9 +28,14 @@ export function numberKey(raw: string): string {
 }
 
 /**
- * Resolve which set a row refers to. Priority: explicit set code against
- * ptcgoCode/API id, then the set-name column against name/id/ptcgoCode —
- * sources disagree about what goes in their "Set" column.
+ * Resolve which set a row refers to. Each value (set code first, then set
+ * name) is tried as: exact id/name, a ptcgo code held by exactly one set, the
+ * cleaned name, then the alias list; sources disagree about what goes in their
+ * "Set" column.
+ *
+ * A ptcgo code shared by several sets (30C is both 30th and 30th-c) is
+ * ignored: picking one would silently import cards into the wrong set, while
+ * falling through lets the name decide or the row be skipped.
  */
 export function resolveSetRef(
   row: Pick<ImportRow, 'setCode' | 'setName'>,
@@ -39,13 +45,23 @@ export function resolveSetRef(
   for (const value of [row.setCode, row.setName]) {
     if (!value) continue;
     const needle = ci(value);
-    const hit = sets.find(
-      (s) =>
-        (s.ptcgoCode !== null && ci(s.ptcgoCode) === needle) ||
-        ci(s.id) === needle ||
-        ci(s.name) === needle,
-    );
-    if (hit) return hit;
+
+    const exact = sets.find((s) => ci(s.id) === needle || ci(s.name) === needle);
+    if (exact) return exact;
+
+    const codeMatches = sets.filter((s) => s.ptcgoCode !== null && ci(s.ptcgoCode) === needle);
+    if (codeMatches.length === 1) return codeMatches[0];
+
+    const cleaned = cleanSetName(value);
+    if (cleaned === '') continue;
+    const byCleanedName = sets.find((s) => cleanSetName(s.name) === cleaned);
+    if (byCleanedName) return byCleanedName;
+
+    const aliasTarget = SET_ALIASES.get(cleaned);
+    if (aliasTarget !== undefined) {
+      const aliased = sets.find((s) => s.id === aliasTarget);
+      if (aliased) return aliased;
+    }
   }
   return null;
 }

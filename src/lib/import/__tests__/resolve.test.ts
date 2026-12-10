@@ -5,6 +5,8 @@ import {
   resolveSetRef,
 } from '../resolve';
 import type { CardRef, SetRef } from '../resolve';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 const sets: SetRef[] = [
   { id: 'sv1', name: 'Scarlet & Violet', ptcgoCode: 'SVI' },
@@ -163,5 +165,31 @@ describe('planImport', () => {
     const plan = planImport([{ cardId: 'a', variant: 'normal', quantity: 5000 }], false, []);
     expect(plan.placements).toEqual([{ cardId: 'a', variant: 'normal' }]);
     expect(plan.owned).toEqual([{ cardId: 'a', variant: 'normal', spares: true }]);
+  });
+});
+
+describe('resolveSetRef against the catalogue snapshot', () => {
+  const snapshot = JSON.parse(
+    readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
+  ) as { sets: SetRef[] };
+  const resolveId = (setCode: string | null, setName: string | null) =>
+    resolveSetRef({ setCode, setName }, snapshot.sets)?.id ?? null;
+
+  it('resolves platform names through cleaning and aliases', () => {
+    expect(resolveId(null, 'SV01: Scarlet & Violet Base Set')).toBe('sv01');
+    expect(resolveId(null, 'ME: Mega Evolution Promo')).toBe('mep');
+    expect(resolveId('me55c', '30th Celebration: Classic Collection')).toBe('30th-c');
+    expect(resolveId('sv4pt5', 'Paldean Fates')).toBe('sv04.5');
+    expect(resolveId('base1', 'Base')).toBe('base1');
+    expect(resolveId('mee', 'Mega Evolution Energies')).toBe('mee');
+    expect(resolveId(null, 'Aquapolis')).toBe('ecard2');
+  });
+
+  it('ignores a ptcgo code shared by two sets', () => {
+    expect(resolveId('30C', null)).toBeNull();
+  });
+
+  it('returns null for a set the catalogue does not have', () => {
+    expect(resolveId('mcd26', "McDonald's Collection 2026")).toBeNull();
   });
 });
