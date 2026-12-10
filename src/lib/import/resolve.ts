@@ -35,6 +35,49 @@ export type SetResolution =
   | { status: 'conflict' };
 
 /**
+ * Lookups over the catalogue's sets, built once per import so each row's set
+ * costs a few map reads instead of a scan (with name cleaning) of every set.
+ */
+export interface SetIndex {
+  /** Lowercased id or name -> the first set (in catalogue order) with that id or name. */
+  exact: Map<string, SetRef>;
+  /** Lowercased ptcgo code -> every set holding it. */
+  byCode: Map<string, SetRef[]>;
+  /** Cleaned name -> the first set with that cleaned name. */
+  byCleanedName: Map<string, SetRef>;
+  /** Exact id -> set, for alias targets. */
+  byId: Map<string, SetRef>;
+}
+
+const ci = (s: string) => s.trim().toLowerCase();
+
+const setFirst = <K, V>(map: Map<K, V>, key: K, value: V) => {
+  if (!map.has(key)) map.set(key, value);
+};
+
+export function buildSetIndex(sets: readonly SetRef[]): SetIndex {
+  const index: SetIndex = {
+    exact: new Map(),
+    byCode: new Map(),
+    byCleanedName: new Map(),
+    byId: new Map(),
+  };
+  for (const set of sets) {
+    setFirst(index.exact, ci(set.id), set);
+    setFirst(index.exact, ci(set.name), set);
+    if (set.ptcgoCode !== null) {
+      const code = ci(set.ptcgoCode);
+      const holders = index.byCode.get(code) ?? [];
+      holders.push(set);
+      index.byCode.set(code, holders);
+    }
+    setFirst(index.byCleanedName, cleanSetName(set.name), set);
+    setFirst(index.byId, set.id, set);
+  }
+  return index;
+}
+
+/**
  * Resolve one set code or set name: exact id/name, a ptcgo code held by
  * exactly one set, the cleaned name, then the alias list; sources disagree
  * about what goes in their "Set" column.
@@ -45,23 +88,22 @@ export type SetResolution =
  * and another set's ptcgo code ("G1": Generations' id, Gym Heroes' code) is
  * ambiguous the same way, so it resolves to nothing.
  */
-function resolveSetValue(value: string, sets: SetRef[]): SetRef | null {
-  const ci = (s: string) => s.trim().toLowerCase();
+function resolveSetValue(value: string, index: SetIndex): SetRef | null {
   const needle = ci(value);
 
-  const exact = sets.find((s) => ci(s.id) === needle || ci(s.name) === needle);
-  const codeMatches = sets.filter((s) => s.ptcgoCode !== null && ci(s.ptcgoCode) === needle);
+  const exact = index.exact.get(needle);
+  const codeMatches = index.byCode.get(needle) ?? [];
   if (exact) return codeMatches.some((s) => s.id !== exact.id) ? null : exact;
   if (codeMatches.length === 1) return codeMatches[0];
 
   const cleaned = cleanSetName(value);
   if (cleaned === '') return null;
-  const byCleanedName = sets.find((s) => cleanSetName(s.name) === cleaned);
+  const byCleanedName = index.byCleanedName.get(cleaned);
   if (byCleanedName) return byCleanedName;
 
   const aliasTarget = SET_ALIASES.get(cleaned);
   if (aliasTarget === undefined) return null;
-  return sets.find((s) => s.id === aliasTarget) ?? null;
+  return index.byId.get(aliasTarget) ?? null;
 }
 
 /**
@@ -71,13 +113,36 @@ function resolveSetValue(value: string, sets: SetRef[]): SetRef | null {
  */
 export function resolveSetRef(
   row: Pick<ImportRow, 'setCode' | 'setName'>,
-  sets: SetRef[],
+  index: SetIndex,
 ): SetResolution {
-  const byCode = row.setCode ? resolveSetValue(row.setCode, sets) : null;
-  const byName = row.setName ? resolveSetValue(row.setName, sets) : null;
+  const byCode = row.setCode ? resolveSetValue(row.setCode, index) : null;
+  const byName = row.setName ? resolveSetValue(row.setName, index) : null;
   if (byCode && byName && byCode.id !== byName.id) return { status: 'conflict' };
   const set = byCode ?? byName;
   return set ? { status: 'resolved', set } : { status: 'unrecognized' };
+}
+
+/**
+ * Every row's set, resolved once per import (parallel to `rows`). Files repeat
+ * the same few sets, so each distinct code/name pair is resolved only once.
+ * The caller loads cards for the resolved sets, then hands these to
+ * resolveRows so the work is not done twice.
+ */
+export function resolveRowSets(
+  rows: readonly Pick<ImportRow, 'setCode' | 'setName'>[],
+  sets: readonly SetRef[],
+): SetResolution[] {
+  const index = buildSetIndex(sets);
+  const seen = new Map<string, SetResolution>();
+  return rows.map((row) => {
+    const key = JSON.stringify([row.setCode, row.setName]);
+    let resolution = seen.get(key);
+    if (resolution === undefined) {
+      resolution = resolveSetRef(row, index);
+      seen.set(key, resolution);
+    }
+    return resolution;
+  });
 }
 
 /** The file's own variant text, kept so the preview can say what was not found. */
@@ -235,22 +300,28 @@ export function planImport(
 
 /**
  * Resolve parsed rows to cards. Pure: the caller supplies the set list and a
- * loader for a set's cards. Unknown sets, empty sets and unmatched cards become
- * problems, never failures.
+ * loader for a set's cards, and may pass the rows' set resolutions from
+ * resolveRowSets when it already computed them. Unknown sets, empty sets and
+ * unmatched cards become problems, never failures.
  */
 export function resolveRows(
   rows: readonly ImportRow[],
-  sets: SetRef[],
+  sets: readonly SetRef[],
   cardsForSet: (setId: string) => CardRef[],
+  rowSets: readonly SetResolution[] = resolveRowSets(rows, sets),
 ): ImportResolution {
+  if (rowSets.length !== rows.length) {
+    throw new Error('resolveRows: set resolutions do not line up with the rows');
+  }
+
   // Results carry the row's input index: the parser already put rows in
   // placement order (pkmnbindr sorts by position), which file lines don't keep.
   const matched: { order: number; value: MatchedImportRow }[] = [];
   const problems: { order: number; value: ImportProblem }[] = [];
-  const rowsBySet = new Map<string, { row: ImportRow; order: number }[]>();
+  const rowsBySet = new Map<string, { set: SetRef; rows: { row: ImportRow; order: number }[] }>();
 
   rows.forEach((row, order) => {
-    const resolution = resolveSetRef(row, sets);
+    const resolution = rowSets[order];
     if (resolution.status !== 'resolved') {
       const detail =
         resolution.status === 'conflict'
@@ -259,13 +330,13 @@ export function resolveRows(
       problems.push({ order, value: { line: row.line, detail } });
       return;
     }
-    const setId = resolution.set.id;
-    const group = rowsBySet.get(setId) ?? [];
-    group.push({ row, order });
-    rowsBySet.set(setId, group);
+    const set = resolution.set;
+    const group = rowsBySet.get(set.id) ?? { set, rows: [] };
+    group.rows.push({ row, order });
+    rowsBySet.set(set.id, group);
   });
 
-  for (const [setId, setRows] of rowsBySet) {
+  for (const [setId, { set, rows: setRows }] of rowsBySet) {
     const cards = cardsForSet(setId);
     for (const { row, order } of setRows) {
       if (cards.length === 0) {
@@ -273,7 +344,7 @@ export function resolveRows(
           order,
           value: {
             line: row.line,
-            detail: `set has no cards in the catalogue yet: ${sets.find((s) => s.id === setId)?.name ?? setId}`,
+            detail: `set has no cards in the catalogue yet: ${set.name}`,
           },
         });
         continue;

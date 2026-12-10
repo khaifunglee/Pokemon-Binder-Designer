@@ -2,7 +2,7 @@ import { asc, count, eq, max } from 'drizzle-orm';
 
 import { findImportBlock } from '../lib/import/block';
 import { growthFitsBackup } from '../lib/import/limits';
-import { planImport, resolveRows, resolveSetRef } from '../lib/import/resolve';
+import { planImport, resolveRowSets, resolveRows } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
 import type {
   ImportProblem,
@@ -33,10 +33,12 @@ export async function resolveImport(
     .select({ id: sets.id, name: sets.name, ptcgoCode: sets.ptcgoCode })
     .from(sets);
 
+  // Each row's set is resolved once, here; resolveRows reuses the result.
+  const rowSets = resolveRowSets(rows, allSets);
+
   // Load cards only for sets some row resolves to, once each.
   const cardsBySet = new Map<string, CardRef[]>();
-  for (const row of rows) {
-    const resolution = resolveSetRef(row, allSets);
+  for (const resolution of rowSets) {
     if (resolution.status !== 'resolved' || cardsBySet.has(resolution.set.id)) continue;
     cardsBySet.set(
       resolution.set.id,
@@ -49,7 +51,7 @@ export async function resolveImport(
     );
   }
 
-  return resolveRows(rows, allSets, (setId) => cardsBySet.get(setId) ?? []);
+  return resolveRows(rows, allSets, (setId) => cardsBySet.get(setId) ?? [], rowSets);
 }
 
 export interface ImportApplyResult {

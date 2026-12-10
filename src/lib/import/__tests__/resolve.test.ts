@@ -4,6 +4,8 @@ import {
   normalizeCardName,
   numberKey,
   planImport,
+  buildSetIndex,
+  resolveRowSets,
   resolveRows,
   resolveSetRef,
 } from '../resolve';
@@ -37,7 +39,7 @@ const setOutcome = (resolution: SetResolution): string =>
 
 describe('resolveSetRef', () => {
   const resolve = (setCode: string | null, setName: string | null) =>
-    setOutcome(resolveSetRef({ setCode, setName }, sets));
+    setOutcome(resolveSetRef({ setCode, setName }, buildSetIndex(sets)));
 
   it('matches ptcgo code case-insensitively', () => {
     expect(resolve('svi', null)).toBe('sv1');
@@ -356,7 +358,7 @@ describe('resolveSetRef against the catalogue snapshot', () => {
     readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
   ) as { sets: SetRef[] };
   const resolveId = (setCode: string | null, setName: string | null) => {
-    const resolution = resolveSetRef({ setCode, setName }, snapshot.sets);
+    const resolution = resolveSetRef({ setCode, setName }, buildSetIndex(snapshot.sets));
     return resolution.status === 'resolved' ? resolution.set.id : null;
   };
 
@@ -386,9 +388,11 @@ describe('resolveSetRef against the catalogue snapshot', () => {
   });
 
   it('does not let a set code override a set name that names another set', () => {
-    expect(setOutcome(resolveSetRef({ setCode: 'SVI', setName: 'Obsidian Flames' }, snapshot.sets))).toBe(
-      'conflict',
+    const resolution = resolveSetRef(
+      { setCode: 'SVI', setName: 'Obsidian Flames' },
+      buildSetIndex(snapshot.sets),
     );
+    expect(setOutcome(resolution)).toBe('conflict');
   });
 });
 
@@ -466,5 +470,55 @@ describe('resolveRows with a set code and name that disagree', () => {
     expect(result.problems).toEqual([
       { line: 4, detail: 'set code and set name disagree: "OBF" vs "Scarlet & Violet"' },
     ]);
+  });
+});
+
+describe('resolveRowSets: one set resolution per import', () => {
+  const snapshot = JSON.parse(
+    readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
+  ) as { sets: SetRef[] };
+  const row = (line: number, setCode: string | null, setName: string | null) => ({
+    line,
+    name: 'Pikachu',
+    setCode,
+    setName,
+    number: '5',
+    quantity: 1,
+    variantHint: null,
+    variantRaw: null,
+    condition: null,
+  });
+
+  it('gives each row the same result as resolveSetRef', () => {
+    const rows = [
+      row(2, 'SVI', null),
+      row(3, 'G1', 'Gym Heroes'),
+      row(4, 'SVI', 'Obsidian Flames'),
+      row(5, null, 'SV01: Scarlet & Violet Base Set'),
+      row(6, 'zzz', null),
+      row(7, 'SVI', null),
+    ];
+    const index = buildSetIndex(snapshot.sets);
+    expect(resolveRowSets(rows, snapshot.sets)).toEqual(rows.map((r) => resolveSetRef(r, index)));
+  });
+
+  it('resolves 20,000 rows with distinct unknown sets quickly', () => {
+    const rows = Array.from({ length: 20_000 }, (_, i) => row(i + 2, `zz${i}`, `Unknown Set ${i}`));
+    const started = Date.now();
+    const resolutions = resolveRowSets(rows, snapshot.sets);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(resolutions.every((r) => r.status === 'unrecognized')).toBe(true);
+  });
+
+  it('lets resolveRows use resolutions computed earlier instead of resolving again', () => {
+    // The row names no known set; the precomputed resolution decides.
+    const rows = [row(2, 'zzz', null)];
+    const result = resolveRows(rows, sets, () => cards, [{ status: 'resolved', set: sets[2] }]);
+    expect(result.problems).toEqual([]);
+    expect(result.matched.map((m) => `${m.setId}:${m.cardId}`)).toEqual(['cel25:cel25-5']);
+  });
+
+  it('rejects resolutions that do not line up with the rows', () => {
+    expect(() => resolveRows([row(2, 'SVI', null)], sets, () => cards, [])).toThrow();
   });
 });
