@@ -2,9 +2,14 @@ import { asc, count, eq, max } from 'drizzle-orm';
 
 import { findImportBlock } from '../lib/import/block';
 import { growthFitsBackup } from '../lib/import/limits';
-import { matchCardInSet, planImport, resolveSetRef } from '../lib/import/resolve';
+import { planImport, resolveRows, resolveSetRef } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
-import type { ImportRow } from '../lib/import/types';
+import type {
+  ImportProblem,
+  ImportResolution,
+  ImportRow,
+  MatchedImportRow,
+} from '../lib/import/types';
 import { appendPagesForSlotsSync } from './appendPages';
 import { listSetCards } from './cards';
 import type { Db } from './client';
@@ -13,28 +18,12 @@ import { layoutSpec } from '../lib/binder/layout';
 import { UserFacingError } from '../lib/userFacingError';
 import { binders, pages, sets, slots } from './schema';
 
-export interface MatchedImportRow {
-  row: ImportRow;
-  cardId: string;
-  cardName: string;
-  setId: string;
-  variant: string;
-}
-
-export interface ImportProblem {
-  line: number;
-  detail: string;
-}
-
-export interface ImportResolution {
-  matched: MatchedImportRow[];
-  problems: ImportProblem[];
-}
+export type { ImportProblem, ImportResolution, MatchedImportRow };
 
 /**
- * Resolve parsed CSV rows to concrete cards. Downloads referenced sets on
- * demand (once); rows referencing unknown or undownloadable sets become
- * problems, never failures.
+ * Resolve parsed CSV rows to concrete cards against the local catalogue. Rows
+ * referencing unknown sets, or sets with no cards yet, become problems, never
+ * failures. No network: the catalogue is synced into SQLite separately.
  */
 export async function resolveImport(
   db: Db,
@@ -44,65 +33,23 @@ export async function resolveImport(
     .select({ id: sets.id, name: sets.name, ptcgoCode: sets.ptcgoCode })
     .from(sets);
 
-  const matched: MatchedImportRow[] = [];
-  const problems: ImportProblem[] = [];
-  const rowsBySet = new Map<string, ImportRow[]>();
-
+  // Load cards only for sets some row resolves to, once each.
+  const cardsBySet = new Map<string, CardRef[]>();
   for (const row of rows) {
     const ref = resolveSetRef(row, allSets);
-    if (!ref) {
-      problems.push({
-        line: row.line,
-        detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"`,
-      });
-      continue;
-    }
-    const group = rowsBySet.get(ref.id) ?? [];
-    group.push(row);
-    rowsBySet.set(ref.id, group);
+    if (!ref || cardsBySet.has(ref.id)) continue;
+    cardsBySet.set(
+      ref.id,
+      (await listSetCards(db, ref.id)).map((c) => ({
+        id: c.id,
+        name: c.name,
+        number: c.number,
+        variants: c.variants,
+      })),
+    );
   }
 
-  for (const [setId, setRows] of rowsBySet) {
-    const cardRefs: CardRef[] = (await listSetCards(db, setId)).map((c) => ({
-      id: c.id,
-      name: c.name,
-      number: c.number,
-      variants: c.variants,
-    }));
-
-    for (const row of setRows) {
-      if (cardRefs.length === 0) {
-        problems.push({
-          line: row.line,
-          detail: `set not downloaded yet: ${allSets.find((s) => s.id === setId)?.name ?? setId}`,
-        });
-        continue;
-      }
-      const match = matchCardInSet(row, cardRefs, setId);
-      if (match.status === 'matched') {
-        matched.push({
-          row,
-          cardId: match.card.id,
-          cardName: match.card.name,
-          setId,
-          variant: match.variant,
-        });
-      } else {
-        problems.push({
-          line: row.line,
-          detail:
-            match.status === 'no-card'
-              ? `no card "${row.name ?? row.number}" in ${setId}`
-              : `ambiguous match for "${row.name ?? row.number}" in ${setId}`,
-        });
-      }
-    }
-  }
-
-  // Keep source-file order for the preview.
-  matched.sort((a, b) => a.row.line - b.row.line);
-  problems.sort((a, b) => a.line - b.line);
-  return { matched, problems };
+  return resolveRows(rows, allSets, (setId) => cardsBySet.get(setId) ?? []);
 }
 
 export interface ImportApplyResult {

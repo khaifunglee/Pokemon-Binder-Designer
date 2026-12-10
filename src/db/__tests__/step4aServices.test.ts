@@ -429,6 +429,7 @@ describe('applyImport', () => {
     cardName: cardId,
     setId: 'set1',
     variant,
+    variantWarning: null,
   });
 
   it('marks owned whatever the placing setting says', () => {

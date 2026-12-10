@@ -1,6 +1,6 @@
 import type { StackSlot } from '../binder/stacking';
 import { ORIGINAL_NUMBER_REPRINT_SETS, SET_ALIASES, cleanSetName } from './setAliases';
-import type { ImportRow } from './types';
+import type { ImportProblem, ImportResolution, ImportRow, MatchedImportRow } from './types';
 
 /**
  * Pure matching for CSV import: set references and cards resolve against
@@ -211,4 +211,70 @@ export function planImport(
     placements.push({ cardId: m.cardId, variant: m.variant });
   }
   return { placements, owned, sparesCount: owned.filter((o) => o.spares).length };
+}
+
+/**
+ * Resolve parsed rows to cards. Pure: the caller supplies the set list and a
+ * loader for a set's cards. Unknown sets, empty sets and unmatched cards become
+ * problems, never failures.
+ */
+export function resolveRows(
+  rows: readonly ImportRow[],
+  sets: SetRef[],
+  cardsForSet: (setId: string) => CardRef[],
+): ImportResolution {
+  const matched: MatchedImportRow[] = [];
+  const problems: ImportProblem[] = [];
+  const rowsBySet = new Map<string, ImportRow[]>();
+
+  for (const row of rows) {
+    const ref = resolveSetRef(row, sets);
+    if (!ref) {
+      problems.push({
+        line: row.line,
+        detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"`,
+      });
+      continue;
+    }
+    const group = rowsBySet.get(ref.id) ?? [];
+    group.push(row);
+    rowsBySet.set(ref.id, group);
+  }
+
+  for (const [setId, setRows] of rowsBySet) {
+    const cards = cardsForSet(setId);
+    for (const row of setRows) {
+      if (cards.length === 0) {
+        problems.push({
+          line: row.line,
+          detail: `set has no cards in the catalogue yet: ${sets.find((s) => s.id === setId)?.name ?? setId}`,
+        });
+        continue;
+      }
+      const match = matchCardInSet(row, cards, setId);
+      if (match.status === 'matched') {
+        matched.push({
+          row,
+          cardId: match.card.id,
+          cardName: match.card.name,
+          setId,
+          variant: match.variant,
+          variantWarning: match.variantWarning,
+        });
+      } else {
+        problems.push({
+          line: row.line,
+          detail:
+            match.status === 'no-card'
+              ? `no card "${row.name ?? row.number}" in ${setId}`
+              : `ambiguous match for "${row.name ?? row.number}" in ${setId}`,
+        });
+      }
+    }
+  }
+
+  // Keep source-file order for the preview.
+  matched.sort((a, b) => a.row.line - b.row.line);
+  problems.sort((a, b) => a.line - b.line);
+  return { matched, problems };
 }
