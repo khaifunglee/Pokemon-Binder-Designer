@@ -1,4 +1,4 @@
-import { stripDeceptiveCharacters } from '../text';
+import { stripSpoofingCharacters, truncateText } from '../text';
 import type { ImportFormat, ParsedImport, SkipKind } from './types';
 
 const MAX_SHOWN_COUNT = 999;
@@ -8,9 +8,19 @@ export function displayCount(count: number): string {
   return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : String(count);
 }
 
-/** CSV text shown on screen, without control or bidi characters that could disguise it. */
+/** Longest CSV-derived text shown in one line of the preview, before the "…". */
+export const MAX_SHOWN_CSV_TEXT_LENGTH = 200;
+
+/**
+ * CSV text shown on screen, without control, separator or bidi characters
+ * that could disguise it, and cut short so one huge cell can't make a huge
+ * Text node.
+ */
 export function displayCsvText(text: string): string {
-  return stripDeceptiveCharacters(text);
+  const clean = stripSpoofingCharacters(text);
+  return clean.length > MAX_SHOWN_CSV_TEXT_LENGTH
+    ? `${truncateText(clean, MAX_SHOWN_CSV_TEXT_LENGTH)}…`
+    : clean;
 }
 
 const FORMAT_LABELS: Record<ImportFormat, string> = {

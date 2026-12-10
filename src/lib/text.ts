@@ -28,6 +28,33 @@ export function stripDeceptiveCharacters(text: string): string {
   return result;
 }
 
+/**
+ * Also hidden from shown untrusted text, though stored text may keep them
+ * (backups must restore names holding them byte-for-byte): C1 controls incl.
+ * NEL, the line/paragraph separators U+2028/U+2029 (both break a line, so one
+ * row could render as two) and the bidi marks LRM, RLM and ALM.
+ */
+function isSpoofingOnlyCodeUnit(code: number): boolean {
+  return (
+    (code >= 0x80 && code <= 0x9f) ||
+    code === 0x061c ||
+    code === 0x200e ||
+    code === 0x200f ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
+}
+
+/** For text from a file shown on screen: stricter than stripDeceptiveCharacters. */
+export function stripSpoofingCharacters(text: string): string {
+  let result = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (!isDeceptiveCodeUnit(code) && !isSpoofingOnlyCodeUnit(code)) result += text[i];
+  }
+  return result;
+}
+
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
 }

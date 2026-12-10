@@ -1,4 +1,11 @@
-import { displayCount, displayCsvText, formatLabel, placedPagesText, skipBreakdownText } from '../display';
+import {
+  MAX_SHOWN_CSV_TEXT_LENGTH,
+  displayCount,
+  displayCsvText,
+  formatLabel,
+  placedPagesText,
+  skipBreakdownText,
+} from '../display';
 import type { SkipKind } from '../types';
 
 describe('displayCount', () => {
@@ -22,6 +29,19 @@ describe('displayCsvText', () => {
 
   it('keeps ordinary text and emoji joiners', () => {
     expect(displayCsvText('Pikachu ex 👨‍👩')).toBe('Pikachu ex 👨‍👩');
+  });
+
+  it('strips separators that would render one problem row as two', () => {
+    expect(displayCsvText('no card "a\u2028line 9: fake" in sv1')).toBe('no card "aline 9: fake" in sv1');
+    expect(displayCsvText('no card "a\u0085b" in sv1')).toBe('no card "ab" in sv1');
+  });
+
+  it('cuts very long text to a bounded length, marking the cut', () => {
+    const shown = displayCsvText(`no card "${'x'.repeat(100_000)}" in sv1`);
+    expect(shown.length).toBe(MAX_SHOWN_CSV_TEXT_LENGTH + 1);
+    expect(shown.endsWith('…')).toBe(true);
+    const fits = 'y'.repeat(MAX_SHOWN_CSV_TEXT_LENGTH);
+    expect(displayCsvText(fits)).toBe(fits);
   });
 });
 
