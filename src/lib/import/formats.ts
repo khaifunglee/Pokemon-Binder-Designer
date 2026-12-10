@@ -35,6 +35,9 @@ const HEADER_SYNONYMS: Record<string, keyof RawRow> = {
   quantity: 'quantity',
   qty: 'quantity',
   count: 'quantity',
+  // TCGplayer app: Total Quantity is the owned count, Add to Quantity the pending add
+  'total quantity': 'totalQuantity',
+  'add to quantity': 'addQuantity',
   // variant
   printing: 'variant',
   variant: 'variant',
@@ -65,6 +68,8 @@ interface RawRow {
   setName?: string;
   number?: string;
   quantity?: string;
+  totalQuantity?: string;
+  addQuantity?: string;
   variant?: string;
   condition?: string;
   productLine?: string;
@@ -203,9 +208,14 @@ export function parseImportCsv(text: string): ParsedImport {
       if (value) raw[field] = value;
     }
 
-    const quantity = raw.quantity === undefined ? 1 : Number(raw.quantity);
+    // TCGplayer app: Total Quantity when it holds a number, else Add to Quantity.
+    const total = raw.totalQuantity !== undefined ? Number(raw.totalQuantity) : NaN;
+    const quantityText = Number.isFinite(total)
+      ? raw.totalQuantity
+      : (raw.addQuantity ?? raw.quantity);
+    const quantity = quantityText === undefined ? 1 : Number(quantityText);
     if (!Number.isFinite(quantity) || quantity < 1) {
-      skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${raw.quantity}"` });
+      skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${quantityText}"` });
       continue;
     }
     const number = normalizeNumber(raw.number);

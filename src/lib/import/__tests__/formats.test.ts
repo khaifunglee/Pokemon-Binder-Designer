@@ -70,6 +70,72 @@ describe('parseImportCsv — TCGplayer export', () => {
   });
 });
 
+describe('parseImportCsv — TCGplayer app export (real file, 2026-12-08)', () => {
+  const parsed = parseImportCsv(fixture('tcgplayer.csv'));
+
+  it('detects the format and skips sealed and Japanese rows', () => {
+    expect(parsed.format).toBe('tcgplayer');
+    expect(parsed.rows).toHaveLength(16);
+    expect(parsed.skipped.map(({ line, kind }) => ({ line, kind }))).toEqual([
+      { line: 2, kind: 'sealed' },
+      { line: 3, kind: 'japanese' },
+      { line: 10, kind: 'japanese' },
+    ]);
+  });
+
+  it('maps a full row', () => {
+    expect(parsed.rows.find((r) => r.line === 20)).toEqual({
+      line: 20,
+      name: 'Arboliva',
+      setCode: null,
+      setName: 'ME06: Delta Reign',
+      number: '017',
+      quantity: 2,
+      variantHint: 'normal',
+      variantRaw: 'Normal',
+      condition: 'Near Mint',
+    });
+  });
+
+  it('keeps alpha numbers and punctuation in names', () => {
+    expect(parsed.rows.find((r) => r.name === 'Kingdra')?.number).toBe('TG03');
+    expect(parsed.rows.some((r) => r.name === "Professor's Research [Professor Juniper]")).toBe(
+      true,
+    );
+  });
+
+  describe('quantity columns', () => {
+    const header =
+      'Product Line,Set Name,Product Name,Number,Rarity,Condition,Printing,Total Quantity,Add to Quantity';
+    const parseRow = (cells: string) => parseImportCsv(`${header}\n${cells}\n`);
+
+    it('prefers Total Quantity over Add to Quantity', () => {
+      const result = parseRow('Pokemon,Base Set,Alakazam,001/102,Holo Rare,Near Mint,Holofoil,3,1');
+      expect(result.rows[0].quantity).toBe(3);
+    });
+
+    it('treats two blank quantity cells as one copy', () => {
+      const result = parseRow('Pokemon,Base Set,Alakazam,001/102,Holo Rare,Near Mint,Holofoil,,');
+      expect(result.rows[0].quantity).toBe(1);
+      expect(result.skipped).toEqual([]);
+    });
+
+    it('skips Add to Quantity 0 with a blank Total Quantity', () => {
+      const result = parseRow('Pokemon,Base Set,Alakazam,001/102,Holo Rare,Near Mint,Holofoil,,0');
+      expect(result.rows).toEqual([]);
+      expect(result.skipped).toMatchObject([{ line: 2, kind: 'bad-quantity' }]);
+    });
+
+    it('maps 1st Edition printings', () => {
+      const result = parseRow('Pokemon,Base Set,Alakazam,001/102,Holo Rare,Near Mint,1st Edition,,1');
+      expect(result.rows[0]).toMatchObject({
+        variantHint: '1stEditionNormal',
+        variantRaw: '1st Edition',
+      });
+    });
+  });
+});
+
 describe('parseImportCsv — pkmnbindr (real export, 2026-12-08)', () => {
   const parsed = parseImportCsv(fixture('pkmnbindr.csv'));
 
