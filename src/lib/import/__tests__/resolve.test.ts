@@ -1,5 +1,7 @@
 import {
+  chooseVariant,
   matchCardInSet,
+  normalizeCardName,
   numberKey,
   planImport,
   resolveSetRef,
@@ -61,39 +63,50 @@ const cards: CardRef[] = [
 
 describe('matchCardInSet', () => {
   it('matches by normalized number', () => {
-    const m = matchCardInSet({ name: null, number: '005', variantHint: null }, cards);
-    expect(m).toEqual({ status: 'matched', card: cards[0], variant: 'normal' });
+    const m = matchCardInSet(
+      { name: null, number: '005', variantHint: null, variantRaw: null },
+      cards,
+      'cel25',
+    );
+    expect(m).toEqual({
+      status: 'matched',
+      card: cards[0],
+      variant: 'normal',
+      variantWarning: null,
+    });
   });
 
   it('uses the variant hint only when the card has that variant', () => {
     const hinted = matchCardInSet(
-      { name: null, number: '5', variantHint: 'reverseHolofoil' },
+      { name: null, number: '5', variantHint: 'reverseHolofoil', variantRaw: null },
       cards,
+      'cel25',
     );
     expect(hinted).toMatchObject({ variant: 'reverseHolofoil' });
     const bogus = matchCardInSet(
-      { name: null, number: '11', variantHint: 'reverseHolofoil' },
+      { name: null, number: '11', variantHint: 'reverseHolofoil', variantRaw: null },
       cards,
+      'cel25',
     );
     expect(bogus).toMatchObject({ variant: 'holofoil' });
   });
 
   it('falls back to unique name match without a number', () => {
     expect(
-      matchCardInSet({ name: 'Mew', number: null, variantHint: null }, cards),
+      matchCardInSet({ name: 'Mew', number: null, variantHint: null, variantRaw: null }, cards, 'cel25'),
     ).toMatchObject({ card: cards[1] });
   });
 
   it('reports no-card and ambiguous', () => {
     expect(
-      matchCardInSet({ name: 'Missing', number: null, variantHint: null }, cards),
+      matchCardInSet({ name: 'Missing', number: null, variantHint: null, variantRaw: null }, cards, 'cel25'),
     ).toEqual({ status: 'no-card' });
     const dupes: CardRef[] = [
       { id: 'x-1', name: 'Twin', number: '1', variants: ['normal'] },
       { id: 'x-1b', name: 'Twin', number: '1', variants: ['normal'] },
     ];
     expect(
-      matchCardInSet({ name: 'Twin', number: '1', variantHint: null }, dupes),
+      matchCardInSet({ name: 'Twin', number: '1', variantHint: null, variantRaw: null }, dupes, 'x'),
     ).toEqual({ status: 'ambiguous' });
   });
 
@@ -103,8 +116,92 @@ describe('matchCardInSet', () => {
       { id: 'y-1x', name: 'Beta', number: '01', variants: ['normal'] },
     ];
     expect(
-      matchCardInSet({ name: 'Beta', number: '1', variantHint: null }, shared),
+      matchCardInSet({ name: 'Beta', number: '1', variantHint: null, variantRaw: null }, shared, 'y'),
     ).toMatchObject({ card: shared[1] });
+  });
+});
+
+describe('normalizeCardName', () => {
+  it('unifies hyphenated suffixes, gender signs and bracket styles', () => {
+    expect(normalizeCardName('Pikachu & Zekrom-GX')).toBe(normalizeCardName('Pikachu & Zekrom GX'));
+    expect(normalizeCardName('Nidoran M')).toBe(normalizeCardName('Nidoran ♂'));
+    expect(normalizeCardName('Nidoran ♂')).toBe(normalizeCardName('Nidoran♂'));
+    expect(normalizeCardName('Nidoran F')).toBe(normalizeCardName('Nidoran ♀'));
+    expect(normalizeCardName("Professor's Research [Professor Juniper]")).toBe(
+      normalizeCardName("Professor's Research (Professor Juniper)"),
+    );
+  });
+});
+
+describe('matchCardInSet name fallback', () => {
+  const snapshot = JSON.parse(
+    readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
+  ) as { cards: Record<string, CardRef[]> };
+
+  it('matches by name in a reprint set when the number finds nothing', () => {
+    const m = matchCardInSet(
+      { name: 'Pikachu & Zekrom-GX', number: '33', variantHint: null, variantRaw: null },
+      snapshot.cards['30th-c'],
+      '30th-c',
+    );
+    expect(m).toMatchObject({ status: 'matched', card: { id: '30th-c-008' } });
+  });
+
+  it('stays no-card in a reprint set when the name matches nothing', () => {
+    expect(
+      matchCardInSet(
+        { name: 'Not A Card', number: '33', variantHint: null, variantRaw: null },
+        snapshot.cards['30th-c'],
+        '30th-c',
+      ),
+    ).toEqual({ status: 'no-card' });
+  });
+
+  it('never falls back to the name outside reprint sets', () => {
+    expect(
+      matchCardInSet(
+        { name: 'Arboliva', number: '999', variantHint: null, variantRaw: null },
+        snapshot.cards['me06'],
+        'me06',
+      ),
+    ).toEqual({ status: 'no-card' });
+  });
+});
+
+describe('chooseVariant', () => {
+  it('uses the hint when the card has it', () => {
+    expect(chooseVariant('holofoil', 'Holofoil', ['normal', 'holofoil'])).toEqual({
+      variant: 'holofoil',
+      warning: null,
+    });
+  });
+
+  it('lets 1st Edition follow the card finish, both ways', () => {
+    expect(
+      chooseVariant('1stEditionNormal', '1st Edition', ['holofoil', '1stEditionHolofoil']),
+    ).toEqual({ variant: '1stEditionHolofoil', warning: null });
+    expect(
+      chooseVariant('1stEditionHolofoil', '1st Edition Holofoil', ['normal', '1stEditionNormal']),
+    ).toEqual({ variant: '1stEditionNormal', warning: null });
+  });
+
+  it('falls back to the first variant with a warning naming the file text', () => {
+    expect(chooseVariant('reverseHolofoil', 'Reverse Holo', ['holofoil'])).toEqual({
+      variant: 'holofoil',
+      warning: { requested: 'Reverse Holo' },
+    });
+    expect(chooseVariant(null, 'Alternate Art', ['holofoil'])).toEqual({
+      variant: 'holofoil',
+      warning: { requested: 'Alternate Art' },
+    });
+  });
+
+  it('gives no warning when the row names no variant', () => {
+    expect(chooseVariant(null, null, ['normal', 'reverseHolofoil'])).toEqual({
+      variant: 'normal',
+      warning: null,
+    });
+    expect(chooseVariant(null, null, [])).toEqual({ variant: 'normal', warning: null });
   });
 });
 

@@ -78,7 +78,7 @@ export async function resolveImport(
         });
         continue;
       }
-      const match = matchCardInSet(row, cardRefs);
+      const match = matchCardInSet(row, cardRefs, setId);
       if (match.status === 'matched') {
         matched.push({
           row,

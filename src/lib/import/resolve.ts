@@ -1,5 +1,5 @@
 import type { StackSlot } from '../binder/stacking';
-import { SET_ALIASES, cleanSetName } from './setAliases';
+import { ORIGINAL_NUMBER_REPRINT_SETS, SET_ALIASES, cleanSetName } from './setAliases';
 import type { ImportRow } from './types';
 
 /**
@@ -66,19 +66,73 @@ export function resolveSetRef(
   return null;
 }
 
+/** The file's own variant text, kept so the preview can say what was not found. */
+export interface VariantWarning {
+  requested: string;
+}
+
 export type CardMatch =
-  | { status: 'matched'; card: CardRef; variant: string }
+  | { status: 'matched'; card: CardRef; variant: string; variantWarning: VariantWarning | null }
   | { status: 'no-card' }
   | { status: 'ambiguous' };
 
 /**
+ * Compare form for card names: lowercase, brackets as parentheses, "-GX" style
+ * hyphens as spaces, trailing male/female signs as " m" / " f", spaces collapsed.
+ * Every pattern is anchored or a single literal pass, so it stays linear.
+ */
+export function normalizeCardName(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\[/g, '(')
+    .replace(/\]/g, ')')
+    .replace(/-(gx|ex|v|vmax|vstar)\b/g, ' $1')
+    .replace(/\s*♂/g, ' m')
+    .replace(/\s*♀/g, ' f')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Pick the variant a row is imported as. The import never adds a variant to a
+ * card, so a missing one falls back to the card's first variant, with a warning
+ * when the file did name something.
+ */
+export function chooseVariant(
+  hint: string | null,
+  variantRaw: string | null,
+  available: readonly string[],
+): { variant: string; warning: VariantWarning | null } {
+  if (hint !== null && available.includes(hint)) return { variant: hint, warning: null };
+
+  // TCGplayer's "1st Edition" means the first print of this card, whatever its
+  // finish, so follow the finish the card actually has.
+  const firstEditionSwap =
+    hint === '1stEditionNormal'
+      ? '1stEditionHolofoil'
+      : hint === '1stEditionHolofoil'
+        ? '1stEditionNormal'
+        : null;
+  if (firstEditionSwap !== null && available.includes(firstEditionSwap)) {
+    return { variant: firstEditionSwap, warning: null };
+  }
+
+  const variant = available[0] ?? 'normal';
+  const requested = variantRaw ?? hint;
+  return { variant, warning: requested === null ? null : { requested } };
+}
+
+/**
  * Match a row inside a set's card list: collector number first (name as
- * tie-breaker for shared numbers), else unique name match. The variant is
- * the row's hint when the card actually has it, else the card's default.
+ * tie-breaker for shared numbers), else unique name match. In reprint sets
+ * whose platforms print the original numbers, a number that finds nothing
+ * falls back to a normalized name; elsewhere a missing number stays a problem
+ * so a same-named regular print is never marked owned by mistake.
  */
 export function matchCardInSet(
-  row: Pick<ImportRow, 'name' | 'number' | 'variantHint'>,
+  row: Pick<ImportRow, 'name' | 'number' | 'variantHint' | 'variantRaw'>,
   cards: CardRef[],
+  setId: string,
 ): CardMatch {
   const ciName = row.name?.trim().toLowerCase() ?? null;
 
@@ -90,6 +144,10 @@ export function matchCardInSet(
       const byName = candidates.filter((c) => c.name.trim().toLowerCase() === ciName);
       if (byName.length > 0) candidates = byName;
     }
+    if (candidates.length === 0 && row.name !== null && ORIGINAL_NUMBER_REPRINT_SETS.has(setId)) {
+      const wanted = normalizeCardName(row.name);
+      candidates = cards.filter((c) => normalizeCardName(c.name) === wanted);
+    }
   } else if (ciName) {
     candidates = cards.filter((c) => c.name.trim().toLowerCase() === ciName);
   }
@@ -98,11 +156,8 @@ export function matchCardInSet(
   if (candidates.length > 1) return { status: 'ambiguous' };
 
   const card = candidates[0];
-  const variant =
-    row.variantHint !== null && card.variants.includes(row.variantHint)
-      ? row.variantHint
-      : (card.variants[0] ?? 'normal');
-  return { status: 'matched', card, variant };
+  const { variant, warning } = chooseVariant(row.variantHint, row.variantRaw, card.variants);
+  return { status: 'matched', card, variant, variantWarning: warning };
 }
 
 export interface ImportPlan {
