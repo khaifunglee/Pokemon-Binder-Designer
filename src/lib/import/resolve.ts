@@ -223,58 +223,69 @@ export function resolveRows(
   sets: SetRef[],
   cardsForSet: (setId: string) => CardRef[],
 ): ImportResolution {
-  const matched: MatchedImportRow[] = [];
-  const problems: ImportProblem[] = [];
-  const rowsBySet = new Map<string, ImportRow[]>();
+  // Results carry the row's input index: the parser already put rows in
+  // placement order (pkmnbindr sorts by position), which file lines don't keep.
+  const matched: { order: number; value: MatchedImportRow }[] = [];
+  const problems: { order: number; value: ImportProblem }[] = [];
+  const rowsBySet = new Map<string, { row: ImportRow; order: number }[]>();
 
-  for (const row of rows) {
+  rows.forEach((row, order) => {
     const ref = resolveSetRef(row, sets);
     if (!ref) {
       problems.push({
-        line: row.line,
-        detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"`,
+        order,
+        value: { line: row.line, detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"` },
       });
-      continue;
+      return;
     }
     const group = rowsBySet.get(ref.id) ?? [];
-    group.push(row);
+    group.push({ row, order });
     rowsBySet.set(ref.id, group);
-  }
+  });
 
   for (const [setId, setRows] of rowsBySet) {
     const cards = cardsForSet(setId);
-    for (const row of setRows) {
+    for (const { row, order } of setRows) {
       if (cards.length === 0) {
         problems.push({
-          line: row.line,
-          detail: `set has no cards in the catalogue yet: ${sets.find((s) => s.id === setId)?.name ?? setId}`,
+          order,
+          value: {
+            line: row.line,
+            detail: `set has no cards in the catalogue yet: ${sets.find((s) => s.id === setId)?.name ?? setId}`,
+          },
         });
         continue;
       }
       const match = matchCardInSet(row, cards, setId);
       if (match.status === 'matched') {
         matched.push({
-          row,
-          cardId: match.card.id,
-          cardName: match.card.name,
-          setId,
-          variant: match.variant,
-          variantWarning: match.variantWarning,
+          order,
+          value: {
+            row,
+            cardId: match.card.id,
+            cardName: match.card.name,
+            setId,
+            variant: match.variant,
+            variantWarning: match.variantWarning,
+          },
         });
       } else {
         problems.push({
-          line: row.line,
-          detail:
-            match.status === 'no-card'
-              ? `no card "${row.name ?? row.number}" in ${setId}`
-              : `ambiguous match for "${row.name ?? row.number}" in ${setId}`,
+          order,
+          value: {
+            line: row.line,
+            detail:
+              match.status === 'no-card'
+                ? `no card "${row.name ?? row.number}" in ${setId}`
+                : `ambiguous match for "${row.name ?? row.number}" in ${setId}`,
+          },
         });
       }
     }
   }
 
-  // Keep source-file order for the preview.
-  matched.sort((a, b) => a.row.line - b.row.line);
-  problems.sort((a, b) => a.line - b.line);
-  return { matched, problems };
+  // Back to input order: placement and the preview both follow it.
+  const inInputOrder = <T>(list: { order: number; value: T }[]): T[] =>
+    list.sort((a, b) => a.order - b.order).map((entry) => entry.value);
+  return { matched: inInputOrder(matched), problems: inInputOrder(problems) };
 }

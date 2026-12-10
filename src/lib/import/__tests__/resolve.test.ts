@@ -8,6 +8,7 @@ import {
   resolveSetRef,
 } from '../resolve';
 import type { CardRef, SetRef } from '../resolve';
+import { parseImportCsv } from '../formats';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -310,5 +311,40 @@ describe('resolveRows with an empty catalogue set', () => {
     expect(result.problems).toEqual([
       { line: 2, detail: 'set has no cards in the catalogue yet: Scarlet & Violet' },
     ]);
+  });
+});
+
+describe('resolveRows keeps the parsed row order', () => {
+  const snapshot = JSON.parse(
+    readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
+  ) as { sets: SetRef[]; cards: Record<string, CardRef[]> };
+
+  it('places pkmnbindr rows by position, not by file line', () => {
+    const csv = [
+      'position,card.id,card.name,card.set.id,card.set.name,card.number,card.reverseHolo',
+      "2,base1-27,Farfetch'd,base1,Base,27/102,false",
+      '0,base1-10,Mewtwo,base1,Base,10/102,false',
+      '1,base1-1,Alakazam,base1,Base,1/102,false',
+    ].join('\n');
+    const parsed = parseImportCsv(csv);
+    const resolution = resolveRows(parsed.rows, snapshot.sets, (id) =>
+      Object.hasOwn(snapshot.cards, id) ? snapshot.cards[id] : [],
+    );
+    const plan = planImport(
+      resolution.matched.map((m) => ({ cardId: m.cardId, variant: m.variant, quantity: 1 })),
+      false,
+      [],
+    );
+    expect(plan.placements.map((p) => p.cardId)).toEqual(['base1-10', 'base1-1', 'base1-27']);
+  });
+
+  it('lists problems in the parsed row order too', () => {
+    const csv = [
+      'position,card.id,card.name,card.set.id,card.set.name,card.number,card.reverseHolo',
+      '1,x-1,Nothing,zzz1,No Such Set,1/1,false',
+      '0,x-2,Nothing,zzz2,Another Missing Set,2/1,false',
+    ].join('\n');
+    const resolution = resolveRows(parseImportCsv(csv).rows, snapshot.sets, () => []);
+    expect(resolution.problems.map((p) => p.line)).toEqual([3, 2]);
   });
 });
