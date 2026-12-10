@@ -1,9 +1,16 @@
 import { asc, count, eq, max } from 'drizzle-orm';
+import * as FileSystem from 'expo-file-system/legacy';
 
-import { growthFitsBackup } from '../lib/import/limits';
-import { matchCardInSet, planImport, resolveSetRef } from '../lib/import/resolve';
+import { findImportBlock } from '../lib/import/block';
+import { assertImportFileFits, growthFitsBackup } from '../lib/import/limits';
+import { planImport, resolveRowSets, resolveRows } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
-import type { ImportRow } from '../lib/import/types';
+import type {
+  ImportProblem,
+  ImportResolution,
+  ImportRow,
+  MatchedImportRow,
+} from '../lib/import/types';
 import { appendPagesForSlotsSync } from './appendPages';
 import { listSetCards } from './cards';
 import type { Db } from './client';
@@ -12,28 +19,30 @@ import { layoutSpec } from '../lib/binder/layout';
 import { UserFacingError } from '../lib/userFacingError';
 import { binders, pages, sets, slots } from './schema';
 
-export interface MatchedImportRow {
-  row: ImportRow;
-  cardId: string;
-  cardName: string;
-  setId: string;
-  variant: string;
-}
+export type { ImportProblem, ImportResolution, MatchedImportRow };
 
-export interface ImportProblem {
-  line: number;
-  detail: string;
-}
-
-export interface ImportResolution {
-  matched: MatchedImportRow[];
-  problems: ImportProblem[];
+/**
+ * Read a picked CSV, checking its size first so a huge file is never read
+ * into memory. Uses the picker's size when it gave one, else the size on disk.
+ */
+export async function readImportText(
+  uri: string,
+  pickerSize: number | null | undefined,
+): Promise<string> {
+  if (pickerSize !== null && pickerSize !== undefined) {
+    assertImportFileFits(pickerSize);
+  } else {
+    const info = await FileSystem.getInfoAsync(uri);
+    // A missing file fails in the read below, with the screen's generic message.
+    if (info.exists) assertImportFileFits(info.size);
+  }
+  return FileSystem.readAsStringAsync(uri);
 }
 
 /**
- * Resolve parsed CSV rows to concrete cards. Downloads referenced sets on
- * demand (once); rows referencing unknown or undownloadable sets become
- * problems, never failures.
+ * Resolve parsed CSV rows to concrete cards against the local catalogue. Rows
+ * referencing unknown sets, or sets with no cards yet, become problems, never
+ * failures. No network: the catalogue is synced into SQLite separately.
  */
 export async function resolveImport(
   db: Db,
@@ -43,65 +52,25 @@ export async function resolveImport(
     .select({ id: sets.id, name: sets.name, ptcgoCode: sets.ptcgoCode })
     .from(sets);
 
-  const matched: MatchedImportRow[] = [];
-  const problems: ImportProblem[] = [];
-  const rowsBySet = new Map<string, ImportRow[]>();
+  // Each row's set is resolved once, here; resolveRows reuses the result.
+  const rowSets = resolveRowSets(rows, allSets);
 
-  for (const row of rows) {
-    const ref = resolveSetRef(row, allSets);
-    if (!ref) {
-      problems.push({
-        line: row.line,
-        detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"`,
-      });
-      continue;
-    }
-    const group = rowsBySet.get(ref.id) ?? [];
-    group.push(row);
-    rowsBySet.set(ref.id, group);
+  // Load cards only for sets some row resolves to, once each.
+  const cardsBySet = new Map<string, CardRef[]>();
+  for (const resolution of rowSets) {
+    if (resolution.status !== 'resolved' || cardsBySet.has(resolution.set.id)) continue;
+    cardsBySet.set(
+      resolution.set.id,
+      (await listSetCards(db, resolution.set.id)).map((c) => ({
+        id: c.id,
+        name: c.name,
+        number: c.number,
+        variants: c.variants,
+      })),
+    );
   }
 
-  for (const [setId, setRows] of rowsBySet) {
-    const cardRefs: CardRef[] = (await listSetCards(db, setId)).map((c) => ({
-      id: c.id,
-      name: c.name,
-      number: c.number,
-      variants: c.variants,
-    }));
-
-    for (const row of setRows) {
-      if (cardRefs.length === 0) {
-        problems.push({
-          line: row.line,
-          detail: `set not downloaded yet: ${allSets.find((s) => s.id === setId)?.name ?? setId}`,
-        });
-        continue;
-      }
-      const match = matchCardInSet(row, cardRefs);
-      if (match.status === 'matched') {
-        matched.push({
-          row,
-          cardId: match.card.id,
-          cardName: match.card.name,
-          setId,
-          variant: match.variant,
-        });
-      } else {
-        problems.push({
-          line: row.line,
-          detail:
-            match.status === 'no-card'
-              ? `no card "${row.name ?? row.number}" in ${setId}`
-              : `ambiguous match for "${row.name ?? row.number}" in ${setId}`,
-        });
-      }
-    }
-  }
-
-  // Keep source-file order for the preview.
-  matched.sort((a, b) => a.row.line - b.row.line);
-  problems.sort((a, b) => a.line - b.line);
-  return { matched, problems };
+  return resolveRows(rows, allSets, (setId) => cardsBySet.get(setId) ?? [], rowSets);
 }
 
 export interface ImportApplyResult {
@@ -109,13 +78,17 @@ export interface ImportApplyResult {
   pagesAdded: number;
   /** Cards the file listed more than once; marked as having spares. */
   sparesMarked: number;
+  /** 1-based page ordinals the placed block spans; null when nothing was placed. */
+  firstPage: number | null;
+  lastPage: number | null;
 }
 
 /**
- * Mark everything in the file owned, and fill the binder's empty pockets (in
- * page order) with prints it does not already hold, growing the binder when
- * it runs out of room. Import marks owned whatever the "placing marks owned"
- * setting says. One synchronous transaction, so all-or-nothing.
+ * Mark everything in the file owned, and place the prints the binder does not
+ * already hold as one unbroken run of pockets: the first empty gap big enough,
+ * else after the last filled pocket (reusing a short empty tail), adding pages
+ * as needed. Other empty pockets are left alone. Import marks owned whatever
+ * the "placing marks owned" setting says. One synchronous transaction, so all-or-nothing.
  */
 export function applyImport(
   db: Db,
@@ -140,10 +113,14 @@ export function applyImport(
       pockets,
     );
 
-    const targets = pockets.filter((p) => p.cardId === null).map((p) => p.slotId);
-    const missing = plan.placements.length - targets.length;
+    const placementCount = plan.placements.length;
+    const block = findImportBlock(pockets, placementCount);
     const slotsPerPage = layoutSpec(binder.layout).slotsPerPage;
-    const pagesAdded = missing > 0 ? Math.ceil(missing / slotsPerPage) : 0;
+    const pocketsToAppend = block?.pocketsToAppend ?? 0;
+    const pagesAdded = Math.ceil(pocketsToAppend / slotsPerPage);
+    const targets = block
+      ? pockets.slice(block.startIndex, block.startIndex + placementCount).map((p) => p.slotId)
+      : [];
 
     if (pagesAdded > 0) {
       // Checked before any write: past these limits the next backup would not restore.
@@ -165,7 +142,7 @@ export function applyImport(
         );
       }
       // A loop, not push(...spread): spreading a huge array can hit the engine's argument limit.
-      for (const slotId of appendPagesForSlotsSync(tx, binderId, missing)) targets.push(slotId);
+      for (const slotId of appendPagesForSlotsSync(tx, binderId, pocketsToAppend)) targets.push(slotId);
     }
 
     plan.placements.forEach((placement, i) => {
@@ -182,6 +159,8 @@ export function applyImport(
       pocketsFilled: plan.placements.length,
       pagesAdded,
       sparesMarked: plan.sparesCount,
+      firstPage: block ? Math.floor(block.startIndex / slotsPerPage) + 1 : null,
+      lastPage: block ? Math.floor((block.startIndex + placementCount - 1) / slotsPerPage) + 1 : null,
     };
   });
 }

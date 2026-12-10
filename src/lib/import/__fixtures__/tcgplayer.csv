@@ -1,5 +1,20 @@
-Quantity,Name,Simple Name,Set,Card Number,Set Code,Printing,Condition,Language,Rarity,Product ID,SKU
-2,"Pikachu - 025/198","Pikachu","Scarlet & Violet","025/198","SVI","Normal","Near Mint","English","Common",478125,3541205
-1,"Charizard ex - 199/197","Charizard ex","Obsidian Flames","199/197","OBF","Holofoil","Lightly Played","English","Ultra Rare",501234,3654321
-3,"Zacian V (Celebrations) - 016/025","Zacian V","Celebrations","016/025","CEL","Holofoil","Near Mint","English","Ultra Rare",450987,3456789
-1,"Ultra Ball - 196/197","Ultra Ball","Obsidian Flames","196/197","OBF","Reverse Holofoil","Near Mint","English","Uncommon",501300,3654400
+Product ID,TCGplayer Id,Product Line,Set Name,Product Name,Title,Number,Rarity,Condition,Printing,TCG Market Price,TCG Direct Low,TCG Low Price With Shipping,TCG Low Price,Total Quantity,Add to Quantity,TCG Marketplace Price,Photo URL
+704191,9394436,Pokemon,ME: 30th Celebration,30th Celebration Ultra-Premium Collection [Night],,,,Unopened,Normal,318.85,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/704191_in_200x200.jpg
+611543,8497500,Pokemon Japan,Miracle Crystal,Treecko,,005/075,Common,Near Mint - Japanese,1st Edition,0.00,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/611543_in_200x200.jpg
+253275,5266315,Pokemon,SWSH08: Fusion Strike,Mew VMAX,,114/264,Ultra Rare,Near Mint,Holofoil,17.93,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/253275_in_200x200.jpg
+642498,8815442,Pokemon,SV: Black Bolt,Excadrill ex,,046/086,Double Rare,Near Mint,Holofoil,0.47,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/642498_in_200x200.jpg
+87725,1193694,Pokemon,Aquapolis,Nidoran M,,096/147,Common,Near Mint,Normal,14.20,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/87725_in_200x200.jpg
+87719,1193688,Pokemon,Rising Rivals,Nidoran F,,71/111,Common,Near Mint,Normal,0.79,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/87719_in_200x200.jpg
+232545,4780916,Pokemon,Shining Fates,Professor's Research [Professor Juniper],,060/072,Rare,Near Mint,Normal,0.17,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/232545_in_200x200.jpg
+263838,5449938,Pokemon,SWSH09: Brilliant Stars,Farfetch'd,,115/172,Common,Near Mint,Normal,0.22,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/263838_in_200x200.jpg
+649586,8893837,Pokemon Japan,M-P Promotional Cards,Pikachu - 020/M-P (McDonald's),,020/M-P,Promo,Near Mint - Japanese,Normal,27.04,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/649586_in_200x200.jpg
+654594,9241480,Pokemon,ME: Mega Evolution Promo,Meganium - 001,,001,Promo,Near Mint,Holofoil,23.90,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/654594_in_200x200.jpg
+714373,9473846,Pokemon,ME: 30th Celebration Classic Collection,Pikachu & Zekrom GX,,33/181,Classic Collection,Near Mint,Holofoil,19.98,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/714373_in_200x200.jpg
+272474,5595486,Pokemon,SWSH10: Astral Radiance Trainer Gallery,Kingdra,,TG03/TG30,Ultra Rare,Near Mint,Holofoil,10.09,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/272474_in_200x200.jpg
+727587,9618391,Pokemon,ME06: Delta Reign,Electivire,,108/103,Illustration Rare,Near Mint,Holofoil,2.48,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/727587_in_200x200.jpg
+42346,2999637,Pokemon,Base Set,Alakazam,,001/102,Holo Rare,Near Mint,Holofoil,75.26,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/42346_in_200x200.jpg
+83496,2895108,Pokemon,Legendary Collection,Alakazam,,001/110,Holo Rare,Near Mint,Holofoil,76.91,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/83496_in_200x200.jpg
+42444,2994278,Pokemon,Base Set 2,Alakazam,,001/130,Holo Rare,Near Mint,Holofoil,55.42,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/42444_in_200x200.jpg
+487860,7024373,Pokemon,SV01: Scarlet & Violet Base Set,Arboliva,,023/198,Rare,Near Mint,Holofoil,0.17,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/487860_in_200x200.jpg
+534476,7694131,Pokemon,SV: Paldean Fates,Arboliva,,104/091,Shiny Rare,Near Mint,Holofoil,2.56,,,,,1,,https://tcgplayer-cdn.tcgplayer.com/product/534476_in_200x200.jpg
+727573,9618251,Pokemon,ME06: Delta Reign,Arboliva,,017/103,Uncommon,Near Mint,Normal,0.15,,,,,2,,https://tcgplayer-cdn.tcgplayer.com/product/727573_in_200x200.jpg

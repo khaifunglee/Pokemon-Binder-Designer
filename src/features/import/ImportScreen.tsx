@@ -1,6 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import {
@@ -14,12 +13,20 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { applyImport, resolveImport } from '../../db/importService';
+import { applyImport, readImportText, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
-import { displayCount, displayCsvText } from '../../lib/import/display';
+import {
+  countText,
+  displayCount,
+  displayCsvText,
+  formatLabel,
+  placedPagesText,
+  skipBreakdownText,
+} from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
-import type { ImportFormat } from '../../lib/import/types';
+import type { ImportFormat, ParsedImport } from '../../lib/import/types';
+import { variantLabel } from '../cards/variantLabels';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 
@@ -39,7 +46,7 @@ function importErrorMessage(error: unknown, fallback: string): string {
 type Phase =
   | { kind: 'idle' }
   | { kind: 'resolving' }
-  | { kind: 'preview'; format: ImportFormat; resolution: ImportResolution; skipped: number }
+  | { kind: 'preview'; format: ImportFormat; resolution: ImportResolution; skipped: ParsedImport['skipped'] }
   | { kind: 'applying' };
 
 export function ImportScreen({ route, navigation }: Props) {
@@ -55,14 +62,15 @@ export function ImportScreen({ route, navigation }: Props) {
 
     setPhase({ kind: 'resolving' });
     try {
-      const text = await FileSystem.readAsStringAsync(result.assets[0].uri);
+      const asset = result.assets[0];
+      const text = await readImportText(asset.uri, asset.size);
       const parsed = parseImportCsv(text);
       const resolution = await resolveImport(db, parsed.rows);
       setPhase({
         kind: 'preview',
         format: parsed.format,
         resolution,
-        skipped: parsed.skipped.length,
+        skipped: parsed.skipped,
       });
     } catch (e) {
       setPhase({ kind: 'idle' });
@@ -77,14 +85,16 @@ export function ImportScreen({ route, navigation }: Props) {
     try {
       const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const placed = placedPagesText(result.firstPage, result.lastPage);
       Alert.alert(
         'Import complete',
-        `${result.pocketsFilled} ${result.pocketsFilled === 1 ? 'pocket' : 'pockets'} filled` +
-          (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
+        `${countText(result.pocketsFilled, 'pocket', 'pockets')} filled` +
+          (result.pagesAdded > 0 ? `, ${countText(result.pagesAdded, 'page', 'pages')} added` : '') +
           ', collection updated.' +
           (result.sparesMarked > 0
             ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
-            : ''),
+            : '') +
+          (placed ? `\n\n${placed}` : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {
@@ -98,9 +108,10 @@ export function ImportScreen({ route, navigation }: Props) {
       <View style={styles.center}>
         <Text style={styles.title}>Import a collection CSV</Text>
         <Text style={styles.hint}>
-          TCGplayer, pkmnbindr and Collectr exports are detected automatically;
-          other CSVs work when they have name/set/number columns. Cards fill this
-          binder&apos;s empty pockets and are added to your collection.
+          TCGplayer and pkmnbindr exports are detected automatically; Collectr is
+          best-effort (unverified). Cards go in together, in file order, in the first
+          gap big enough for them, or after your last card, and are added to your
+          collection.
         </Text>
         <Pressable style={styles.primaryBtn} onPress={() => void pickFile()}>
           <Text style={styles.primaryBtnText}>Choose CSV file</Text>
@@ -114,26 +125,27 @@ export function ImportScreen({ route, navigation }: Props) {
       <View style={styles.center}>
         <ActivityIndicator />
         <Text style={styles.hint}>
-          {phase.kind === 'resolving'
-            ? 'Matching cards (downloading sets as needed)…'
-            : 'Filling binder…'}
+          {phase.kind === 'resolving' ? 'Matching cards…' : 'Filling binder…'}
         </Text>
       </View>
     );
   }
 
   const { resolution, format, skipped } = phase;
+  const skipText = skipBreakdownText(skipped);
+  const variantWarnings = resolution.matched.filter((m) => m.variantWarning !== null);
   const totalCards = resolution.matched.reduce((n, m) => n + m.row.quantity, 0);
 
   return (
     <View style={styles.container}>
       <View style={styles.summary}>
         <Text style={styles.summaryTitle}>
-          {resolution.matched.length} rows matched ({displayCount(totalCards)} cards)
+          {countText(resolution.matched.length, 'row', 'rows')} matched (
+          {countText(totalCards, 'card', 'cards', displayCount(totalCards))})
         </Text>
         <Text style={styles.summarySub}>
-          Format: {format}
-          {skipped > 0 ? ` · ${skipped} unreadable lines skipped` : ''}
+          Format: {formatLabel(format)}
+          {skipText ? ` · ${skipText}` : ''}
           {resolution.problems.length > 0
             ? ` · ${resolution.problems.length} unmatched`
             : ''}
@@ -147,6 +159,18 @@ export function ImportScreen({ route, navigation }: Props) {
             {resolution.problems.map((p) => (
               <Text key={`p-${p.line}`} style={styles.problemRow}>
                 line {p.line}: {displayCsvText(p.detail)}
+              </Text>
+            ))}
+          </>
+        )}
+        {variantWarnings.length > 0 && (
+          <>
+            <Text style={styles.sectionHeader}>Imported with a different variant</Text>
+            {variantWarnings.map((m) => (
+              <Text key={`w-${m.row.line}-${m.cardId}`} style={styles.warningRow}>
+                {m.cardName}: imported as {variantLabel(m.variant)}, because &quot;
+                {displayCsvText(m.variantWarning?.requested ?? '')}&quot; isn&apos;t listed for
+                this card
               </Text>
             ))}
           </>
@@ -169,7 +193,7 @@ export function ImportScreen({ route, navigation }: Props) {
           onPress={() => void apply(resolution)}
         >
           <Text style={styles.primaryBtnText}>
-            Import {resolution.matched.length} rows
+            Import {countText(resolution.matched.length, 'row', 'rows')}
           </Text>
         </Pressable>
       </View>
@@ -210,6 +234,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   problemRow: { fontSize: 13, color: '#c62828', marginBottom: 3 },
+  warningRow: { fontSize: 13, color: '#e65100', marginBottom: 3 },
   matchRow: { fontSize: 13, color: '#333', marginBottom: 3 },
   actions: {
     flexDirection: 'row',

@@ -70,7 +70,10 @@ src/
     binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
                         completion, diff (move engine), moveText (phrasing),
                         badges (pocket variant badges + labels)
-    import/             csv (RFC 4180 parser), formats (header detection), resolve (card matching)
+    import/             csv (RFC 4180 parser), formats (header detection + one adapter per
+                        platform, skip reasons), resolve (resolveImport loads; pure resolveRows
+                        matches set/card/variant), setAliases (hand-kept set-name aliases),
+                        block (findImportBlock: where the import lands), display (preview text)
     tcgdex/             api client (pooled REST), graphql client + queries, types, mappers,
                         filter (Pocket exclusion), variants (merge rules), syncPlan (what's due)
     backup/             format (schema version, types), upgrades (one step per migration),
@@ -189,9 +192,13 @@ when older than 24h (PRICE_TTL_MS). Checklists show no prices.
   `moveText` phrasing → `MoveListScreen` checklist → "Done" commits via
   `autoOrganize`. It reaches the same target because the planning is deterministic.
 - **CSV import:** document picker → `lib/import/csv` → `formats` (detect format)
-  → `resolve` (match set/card/variant, collect per-line problems) → preview →
-  `importService.applyImport` fills empty unpinned pockets, grows the binder, and
-  upserts `collection`.
+  → `resolve` (`resolveImport` loads the catalogue, pure `resolveRows` matches set via
+  cleaning + `setAliases`, card, and variant; a number match must also agree with the row's name via `namesAgree`, else it is a problem; collects skips and variant warnings) → preview
+  (skip breakdown, variant warnings) → `importService.applyImport` places all cards as one
+  block (`block.findImportBlock`: the first run of free pockets big enough, else right after the
+  last card, adding pages; runs cross pages) and upserts `collection`. The import never adds
+  variants. Real-export fixtures and a catalogue snapshot
+  (`scripts/import-catalogue-snapshot.sh`) back the ground-truth tests.
 - **Checklist toggles:** optimistic override map in the screen. Writes are
   serialized through a promise queue, and overrides clear only when the DB echo
   matches.
@@ -250,8 +257,8 @@ in `docs/idea.md` lists what's next.
 - **Price accuracy:** not yet spot-checked against tcgplayer.com.
 
 **Known gaps and design cuts**
-- The pkmnbindr and Collectr CSV formats are **reconstructed guesses**. Real
-  export files are needed to lock the format signatures and fixtures.
+- pkmnbindr and TCGplayer imports are locked against real exports. The Collectr format is
+  **unverified** (built from documented columns; its export needs Collectr Pro).
 - Import + stacking only stacks within the import batch, not onto existing pockets.
 - Page deletion isn't built (the drag code assumes pages don't shrink mid-drag).
 - Under TCGdex, the exact-match rarity ladder may mis-order within a bucket

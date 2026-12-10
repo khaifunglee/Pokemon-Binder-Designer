@@ -1,5 +1,6 @@
 import { MAX_PAGE_INDEX, MAX_ROWS } from '../../backup/validate';
-import { growthFitsBackup } from '../limits';
+import { UserFacingError } from '../../userFacingError';
+import { MAX_IMPORT_FILE_BYTES, assertImportFileFits, growthFitsBackup } from '../limits';
 
 describe('growthFitsBackup', () => {
   const base = { existingSlotRows: 0, lastPageIndex: 0, pagesToAdd: 1, slotsPerPage: 9 };
@@ -39,5 +40,19 @@ describe('growthFitsBackup', () => {
     expect(
       growthFitsBackup({ ...base, lastPageIndex: null, pagesToAdd: MAX_PAGE_INDEX + 2, slotsPerPage: 0 }),
     ).toBe(false);
+  });
+});
+
+describe('assertImportFileFits', () => {
+  it('accepts a file of exactly 5 MB', () => {
+    expect(MAX_IMPORT_FILE_BYTES).toBe(5 * 1024 * 1024);
+    expect(() => assertImportFileFits(MAX_IMPORT_FILE_BYTES)).not.toThrow();
+  });
+
+  it('rejects a bigger file with a message the screen can show', () => {
+    expect(() => assertImportFileFits(MAX_IMPORT_FILE_BYTES + 1)).toThrow(UserFacingError);
+    expect(() => assertImportFileFits(MAX_IMPORT_FILE_BYTES + 1)).toThrow(
+      'This file is too big to import (over 5 MB). Split it and import the parts.',
+    );
   });
 });

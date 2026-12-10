@@ -109,6 +109,19 @@ The per-set **checklist** screen and a set template binder are two views of the 
   against real exports I provide from **Collectr, TCGplayer and pkmnbindr**. Collectr comes
   first, because it's where my collection lives. My own export is also the realistic
   dataset for the 60fps pass.
+  *Updated 2026-12-08 (step 4b):* the **pkmnbindr and TCGplayer** adapters are locked against
+  my real exports (fixtures `pkmnbindr.csv`, `tcgplayer.csv`). Collectr's export needs
+  Collectr Pro, which I don't have, so Collectr is **best-effort**, built from CardCurrent's
+  documented columns and labelled "Collectr (unverified)". Rules for every format:
+  - **Placement:** one block. The first run of free pockets big enough for the whole import,
+    else right after the last card, adding pages. A run can cross pages.
+  - **Set matching:** name cleaning plus a hand-kept alias list (`src/lib/import/setAliases.ts`).
+    Fuzzy matching and TCGplayer product IDs were rejected. Falling back to the card name is
+    allowed only in the reprint sets `30th-c` and `cel25cc`.
+  - **Variants:** "1st Edition" follows the card's finish. Any other variant the card doesn't
+    have still imports, with a warning in the preview. The import never adds variants itself.
+  - Japanese, sealed, non-Pokémon and unreadable rows are skipped, with the reason shown.
+  - pkmnbindr's pocket-for-pocket rebuild was considered and dropped.
 - **D7. ~~Import stacks onto existing pockets.~~** *Superseded 2026-12-03 by D22: pockets no
   longer hold counts. An imported card that is already in the binder is not placed again.*
 - **D8. ~~Pokédex gaps.~~** *Superseded 2026-11-22: binder kinds replace the gaps option.
@@ -140,6 +153,8 @@ The per-set **checklist** screen and a set template binder are two views of the 
   **low-end Android profiling required by CLAUDE.md stays outstanding** until a device
   is available. An Android release is deferred.
   *2026-11-22: the 60fps pass was blocked on test data. My Collectr import (D6) unblocks it.*
+  *Updated 2026-12-08: I can't export from Collectr (needs Pro), so the pass uses a synthetic
+  file of 3,000 rows or more instead.*
 
 ### Concept review (2026-11-22)
 - **D18. Catalogue onboarding.**
@@ -216,7 +231,8 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **Pokédex gaps prompt:** works, but is now cut.
 - **Merge in four directions, retroactive stacking, picker variant menu:** all work.
 - **PNG export:** broken (→ fix).
-- **CSV import:** untested, because there were no sample files (→ D6).
+- **CSV import:** untested, because there were no sample files (→ D6). *Step 4b (2026-12-08)
+  tested pkmnbindr and TCGplayer against my real exports.*
 - **60fps pass:** blocked on test data (→ D17).
 - **Prices:** within about ±$5 of tcgplayer.com.
 - **Mirror capture and physical re-sort:** not tested this round.
@@ -233,11 +249,14 @@ Each step gets its own plan → approval → tested commits.
    `illustrator` column, the variant fix (checklist fix (a)), and missing-image placeholders.
 3. **Local backup / restore.**
 4. Split into two PRs on 2026-12-03:
-   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR. The planned first task
+   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR; merged as PR #4 (2026-12-06). The planned first task
       "run the startup data repair before the pre-update backup" was dropped (2026-12-04):
       `parseBackup` upgrades old data before validating it, so a v6 backup can't fail on counts.
    2. **4b. CSV import adapters** (D6): Collectr → TCGplayer → pkmnbindr, against my real
       exports, built on the 4a model. **I need to provide the three export files by then.**
+      *2026-12-10: implemented, pending review (whole-branch review, security audit,
+      Simulator check, PR). pkmnbindr and TCGplayer are locked against my real exports;
+      Collectr is best-effort (D6).*
 
    Logged 2026-11-30 from the step 3 Simulator check, now removed by 4a's redesign rather
    than patched: stacking past 999 does nothing; unstacking a large stack adds hundreds of
@@ -250,7 +269,7 @@ Each step gets its own plan → approval → tested commits.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
 8. **Device test pass** (D1): mirror capture and physical re-sort on my two real
-   binders, plus the 60fps pass using my imported Collectr data (D17).
+   binders, plus the 60fps pass using a synthetic 3,000-row import (D17).
 9. **Release track**, unchanged:
    1. EAS dev build, then SDK upgrade branch (D11, D12).
    2. Branding (D13).
@@ -260,7 +279,7 @@ Each step gets its own plan → approval → tested commits.
 
 ## Open items
 - Store name and branding (D13).
-- Real export files from Collectr, TCGplayer and pkmnbindr (D6), needed by roadmap step 4.
+- ~~Real export files from Collectr, TCGplayer and pkmnbindr (D6)~~ *TCGplayer and pkmnbindr received 2026-12-08. Collectr needs Pro, so it stays unverified (backlog #17).*
 - A low-end Android device for profiling (D17).
 
 ## Backlog (ranked, not to be built yet)
@@ -305,7 +324,31 @@ Each step gets its own plan → approval → tested commits.
 16. **Sorting huge collection binders** (added 2026-12-06). After importing 3,000 cards into one
     binder, choosing a sort made the app misbehave, probably from the sort taking too long. Step 7
     (preview → Apply, re-sort computed off-thread) should cover it; test with the 3,000-card
-    fixture, and step 8's 60fps pass with imported Collectr data.
+    fixture, and step 8's 60fps pass with the synthetic import.
+17. **A dedicated Collectr adapter** (added 2026-12-08). The current one is a best-effort guess
+    from documented columns. It needs a real Collectr export (Collectr Pro) to lock it.
+18. **TCGplayer `.txt` mass-entry format** (added 2026-12-08). Only the app's CSV export is
+    read today; the plain-text list format is not.
+19. ~~**Name check for number matches in every set** (added 2026-12-10). Import checks that the
+    card name agrees only in the reprint sets (`30th-c`, `cel25cc`). Elsewhere a wrong number
+    in the file imports the wrong card silently; make a name mismatch a preview warning.~~
+    Done in step 4b, 2026-12-10: a number match whose name disagrees (lenient `namesAgree`)
+    becomes a "Won't be imported" problem.
+20. **Import off the JS thread, with a virtualised preview** (added 2026-12-10). Parsing and
+    matching run on the JS thread, the 20,000-row cap is checked only after a full parse, and
+    the preview renders every row without a FlatList. Step 8's 60fps pass should cover these.
+21. **Import hardening leftovers** (added 2026-12-10, step 4b security review, all Low):
+    trust the on-disk size over the picker's reported size for the 5 MB cap; delete the
+    cached CSV copy after import; strip zero-width characters (U+200B, U+2060, U+FEFF) from
+    shown text; add a byte-size limit to backup restore.
+22. **Snapshot script picks the first DB it finds** (added 2026-12-10).
+    `scripts/import-catalogue-snapshot.sh` uses `find | head`; pass the Simulator path
+    explicitly or fail when more than one DB matches.
+23. **Retest the post-Simulator import fixes** (added 2026-12-10). The name check and the
+    "with 0 copies" skip label landed after the step 4b Simulator check. Rerun checks 3–7 on the
+    Simulator with the corrected files in `.superpowers/sim-fixtures-2026-12-10/` (gitignored):
+    Toedscool replaces the wrong "Pikachu", Charizard/Gym Heroes #2 should be in "Won't be
+    imported", and the quantity-0 rows should read "with 0 copies".
 
 ### Deferred minors (low risk, from reviews)
 

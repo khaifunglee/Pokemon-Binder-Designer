@@ -6,9 +6,48 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-06): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) is done on branch `feat/step4-import`: reviewed, security-audited and Simulator-checked over three rounds; PR next. Step 4b (CSV adapters) follows, waiting on the three export files. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed). Whole-branch review and security audit are done, and their fixes have been re-reviewed; Simulator check and PR next. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — reviewed and Simulator-checked, PR next
+## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented and reviewed, Simulator check next
+
+Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisions: D6 in docs/idea.md.
+- **Adapters:** pkmnbindr and TCGplayer are locked against my real exports (fixtures
+  `src/lib/import/__fixtures__/pkmnbindr.csv`, `tcgplayer.csv`). Collectr needs Collectr Pro, so
+  it is best-effort from CardCurrent's documented columns, labelled "Collectr (unverified)".
+- **Placement:** one block for every format (`src/lib/import/block.ts`, `findImportBlock`): the
+  first run of free pockets big enough, else right after the last card, adding pages; runs
+  cross pages. pkmnbindr's pocket-for-pocket rebuild was considered and dropped.
+- **Matching:** set names go through cleaning plus a hand-kept alias list
+  (`src/lib/import/setAliases.ts`); fuzzy matching and TCGplayer product IDs were rejected. Name
+  fallback only in reprint sets `30th-c` and `cel25cc`. "1st Edition" follows the card's finish;
+  other variant mismatches import with a warning in the preview; the import never adds variants.
+  Pure `resolveRows` was extracted from `resolveImport` (`resolve.ts`).
+- **Skips:** Japanese, sealed, not Pokémon and unreadable rows, each with a reason. The
+  "set not downloaded yet" problem now reads "set has no cards in the catalogue yet".
+- **ImportScreen:** shows the skip breakdown, a variant-warning section and "Placed on pages X–Y"
+  (`display.ts` helpers).
+- **Test data:** `src/lib/import/__fixtures__/catalogue-snapshot.json` (~273 KB: 206 sets, 3,036
+  cards from 22 sets), made by `scripts/import-catalogue-snapshot.sh`, which copies the Simulator
+  DB and never reads the live file.
+- **Ground truth:** both real files import as expected. pkmnbindr: 16 pockets (15 with
+  stacking), spares on Arboliva me06-017 normal and Base Set Alakazam; McDonald's 2026 is
+  reported as set not recognized (not in TCGdex yet); the Japanese Treecko is skipped.
+  TCGplayer: 16 pockets, spares on Arboliva, sealed product and 2 Japanese cards skipped.
+- **Verified:** 1,218 Jest tests in 53 suites pass (`npm test`).
+- **Reviews:** a whole-branch review and a security audit found nine issues, all fixed and
+  re-reviewed. Fixes cover position order, set-code conflicts, reprint name checks, shown-text
+  stripping, a Hermes-linear name regex, and 5 MB / 20,000-row / 500-char limits.
+- **Simulator fixes (2026-12-10):** a number match whose name disagrees (e.g. "Pikachu" at SVI
+  025, which is Toedscool) is now a "Won't be imported" problem in every set (`namesAgree`, lenient
+  on accents, brackets, suffixes and extra words), and a Quantity 0 row is skipped as "with 0 copies"
+  instead of "unreadable".
+- **Not yet done:** a Simulator retest of the name check and the "with 0 copies" label (backlog #23).
+- **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
+  mass-entry format, #20–#22 review leftovers (off-thread import, Low hardening items,
+  snapshot script); #19 (name check in every set) was added and then done in this step after the
+  Simulator check. The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
+
+## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — merged as PR #4 (2026-12-06)
 
 Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
 docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
@@ -64,7 +103,7 @@ docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23
 - **Backlog added:** #13 unstack placement, #14 per-pocket stacked variants, #15 "Unlimited"
   naming in WotC sets, #16 sorting huge binders.
 
-## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
+## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — merged as PR #3
 
 Spec: docs/superpowers/specs/2026-11-25-step3-backup-restore-design.md. Plan:
 docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
