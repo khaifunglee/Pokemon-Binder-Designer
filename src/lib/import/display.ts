@@ -8,6 +8,19 @@ export function displayCount(count: number): string {
   return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : String(count);
 }
 
+/**
+ * "1 row", "2 rows". `shownCount` replaces the number when it needs capping
+ * (displayCount), while `count` still picks the word.
+ */
+export function countText(
+  count: number,
+  singular: string,
+  plural: string,
+  shownCount: string = String(count),
+): string {
+  return `${shownCount} ${count === 1 ? singular : plural}`;
+}
+
 /** Longest CSV-derived text shown in one line of the preview, before the "…". */
 export const MAX_SHOWN_CSV_TEXT_LENGTH = 200;
 

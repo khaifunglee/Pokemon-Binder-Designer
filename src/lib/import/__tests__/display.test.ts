@@ -1,5 +1,6 @@
 import {
   MAX_SHOWN_CSV_TEXT_LENGTH,
+  countText,
   displayCount,
   displayCsvText,
   formatLabel,
@@ -94,5 +95,23 @@ describe('placedPagesText', () => {
 
   it('is null when nothing was placed', () => {
     expect(placedPagesText(null, null)).toBeNull();
+  });
+});
+
+describe('countText', () => {
+  it('uses the singular for exactly one', () => {
+    expect(countText(1, 'page', 'pages')).toBe('1 page');
+    expect(countText(1, 'row', 'rows')).toBe('1 row');
+  });
+
+  it('uses the plural otherwise, including zero', () => {
+    expect(countText(0, 'row', 'rows')).toBe('0 rows');
+    expect(countText(2, 'page', 'pages')).toBe('2 pages');
+    expect(countText(20_000, 'row', 'rows')).toBe('20000 rows');
+  });
+
+  it('can show a capped count from a file', () => {
+    expect(countText(1e308, 'card', 'cards', displayCount(1e308))).toBe('999+ cards');
+    expect(countText(1, 'card', 'cards', displayCount(1))).toBe('1 card');
   });
 });

@@ -17,6 +17,7 @@ import { applyImport, readImportText, resolveImport } from '../../db/importServi
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
 import {
+  countText,
   displayCount,
   displayCsvText,
   formatLabel,
@@ -87,8 +88,8 @@ export function ImportScreen({ route, navigation }: Props) {
       const placed = placedPagesText(result.firstPage, result.lastPage);
       Alert.alert(
         'Import complete',
-        `${result.pocketsFilled} ${result.pocketsFilled === 1 ? 'pocket' : 'pockets'} filled` +
-          (result.pagesAdded > 0 ? `, ${result.pagesAdded} pages added` : '') +
+        `${countText(result.pocketsFilled, 'pocket', 'pockets')} filled` +
+          (result.pagesAdded > 0 ? `, ${countText(result.pagesAdded, 'page', 'pages')} added` : '') +
           ', collection updated.' +
           (result.sparesMarked > 0
             ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
@@ -139,7 +140,8 @@ export function ImportScreen({ route, navigation }: Props) {
     <View style={styles.container}>
       <View style={styles.summary}>
         <Text style={styles.summaryTitle}>
-          {resolution.matched.length} rows matched ({displayCount(totalCards)} cards)
+          {countText(resolution.matched.length, 'row', 'rows')} matched (
+          {countText(totalCards, 'card', 'cards', displayCount(totalCards))})
         </Text>
         <Text style={styles.summarySub}>
           Format: {formatLabel(format)}
@@ -191,7 +193,7 @@ export function ImportScreen({ route, navigation }: Props) {
           onPress={() => void apply(resolution)}
         >
           <Text style={styles.primaryBtnText}>
-            Import {resolution.matched.length} rows
+            Import {countText(resolution.matched.length, 'row', 'rows')}
           </Text>
         </Pressable>
       </View>
