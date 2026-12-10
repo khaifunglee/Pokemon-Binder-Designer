@@ -249,7 +249,7 @@ Each step gets its own plan → approval → tested commits.
    `illustrator` column, the variant fix (checklist fix (a)), and missing-image placeholders.
 3. **Local backup / restore.**
 4. Split into two PRs on 2026-12-03:
-   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR. The planned first task
+   1. **4a. Quantity rework** (D22, D23). Its own spec, plan and PR; merged as PR #4 (2026-12-06). The planned first task
       "run the startup data repair before the pre-update backup" was dropped (2026-12-04):
       `parseBackup` upgrades old data before validating it, so a v6 backup can't fail on counts.
    2. **4b. CSV import adapters** (D6): Collectr → TCGplayer → pkmnbindr, against my real

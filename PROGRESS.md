@@ -6,7 +6,7 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-10): steps 1–3 merged (PR #1, #2, #3). Roadmap step 4a (quantity rework) is done on branch `feat/step4-import`: reviewed, security-audited and Simulator-checked; PR next. Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters`, pending whole-branch review, security audit, Simulator check and PR. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed), pending whole-branch review, security audit, Simulator check and PR. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
 ## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented, pending review
 
@@ -38,7 +38,7 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
   mass-entry format. The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
 
-## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — reviewed and Simulator-checked, PR next
+## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — merged as PR #4 (2026-12-06)
 
 Spec: docs/superpowers/specs/2026-12-03-step4a-quantity-rework-design.md. Plan:
 docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23 in docs/idea.md.
@@ -94,7 +94,7 @@ docs/superpowers/plans/2026-12-03-step4a-quantity-rework.md. Decisions: D22, D23
 - **Backlog added:** #13 unstack placement, #14 per-pocket stacked variants, #15 "Unlimited"
   naming in WotC sets, #16 sorting huge binders.
 
-## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — Simulator-checked, PR next
+## Roadmap step 3: local backup / restore (2026-11-25 – 2026-11-30) — merged as PR #3
 
 Spec: docs/superpowers/specs/2026-11-25-step3-backup-restore-design.md. Plan:
 docs/superpowers/plans/2026-11-25-step3-backup-restore.md (subagent-driven).
