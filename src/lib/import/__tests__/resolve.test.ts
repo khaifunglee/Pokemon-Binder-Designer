@@ -7,7 +7,7 @@ import {
   resolveRows,
   resolveSetRef,
 } from '../resolve';
-import type { CardRef, SetRef } from '../resolve';
+import type { CardRef, SetRef, SetResolution } from '../resolve';
 import { parseImportCsv } from '../formats';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -29,31 +29,36 @@ describe('numberKey', () => {
   });
 });
 
+/** The resolved set id, or the status when the row's set did not resolve. */
+const setOutcome = (resolution: SetResolution): string =>
+  resolution.status === 'resolved' ? resolution.set.id : resolution.status;
+
 describe('resolveSetRef', () => {
+  const resolve = (setCode: string | null, setName: string | null) =>
+    setOutcome(resolveSetRef({ setCode, setName }, sets));
+
   it('matches ptcgo code case-insensitively', () => {
-    expect(resolveSetRef({ setCode: 'svi', setName: null }, sets)?.id).toBe('sv1');
+    expect(resolve('svi', null)).toBe('sv1');
   });
 
   it('matches API id and set name via the name column', () => {
-    expect(resolveSetRef({ setCode: null, setName: 'cel25' }, sets)?.id).toBe('cel25');
-    expect(
-      resolveSetRef({ setCode: null, setName: 'Obsidian Flames' }, sets)?.id,
-    ).toBe('sv3');
-    expect(
-      resolveSetRef({ setCode: null, setName: 'Celebrations: Classic Collection' }, sets)
-        ?.id,
-    ).toBe('cel25c');
+    expect(resolve(null, 'cel25')).toBe('cel25');
+    expect(resolve(null, 'Obsidian Flames')).toBe('sv3');
+    expect(resolve(null, 'Celebrations: Classic Collection')).toBe('cel25c');
   });
 
-  it('prefers set code over set name when both present', () => {
-    expect(
-      resolveSetRef({ setCode: 'OBF', setName: 'Scarlet & Violet' }, sets)?.id,
-    ).toBe('sv3');
+  it('uses whichever of code and name resolves when the other does not', () => {
+    expect(resolve('OBF', 'Some Unknown Set')).toBe('sv3');
+    expect(resolve('ZZZ', 'Obsidian Flames')).toBe('sv3');
   });
 
-  it('returns null when nothing matches', () => {
-    expect(resolveSetRef({ setCode: 'ZZZ', setName: 'Unknown Set' }, sets)).toBeNull();
-    expect(resolveSetRef({ setCode: null, setName: null }, sets)).toBeNull();
+  it('reports a conflict when the code and the name resolve to different sets', () => {
+    expect(resolve('OBF', 'Scarlet & Violet')).toBe('conflict');
+  });
+
+  it('reports unrecognized when nothing matches', () => {
+    expect(resolve('ZZZ', 'Unknown Set')).toBe('unrecognized');
+    expect(resolve(null, null)).toBe('unrecognized');
   });
 });
 
@@ -303,8 +308,10 @@ describe('resolveSetRef against the catalogue snapshot', () => {
   const snapshot = JSON.parse(
     readFileSync(join(__dirname, '../__fixtures__', 'catalogue-snapshot.json'), 'utf8'),
   ) as { sets: SetRef[] };
-  const resolveId = (setCode: string | null, setName: string | null) =>
-    resolveSetRef({ setCode, setName }, snapshot.sets)?.id ?? null;
+  const resolveId = (setCode: string | null, setName: string | null) => {
+    const resolution = resolveSetRef({ setCode, setName }, snapshot.sets);
+    return resolution.status === 'resolved' ? resolution.set.id : null;
+  };
 
   it('resolves platform names through cleaning and aliases', () => {
     expect(resolveId(null, 'SV01: Scarlet & Violet Base Set')).toBe('sv01');
@@ -322,6 +329,19 @@ describe('resolveSetRef against the catalogue snapshot', () => {
 
   it('returns null for a set the catalogue does not have', () => {
     expect(resolveId('mcd26', "McDonald's Collection 2026")).toBeNull();
+  });
+
+  it('treats a code that is one set\'s id and another set\'s ptcgo code as unresolved', () => {
+    // "G1" is Generations' id and Gym Heroes' ptcgo code.
+    expect(resolveId('G1', null)).toBeNull();
+    expect(resolveId('G1', 'Gym Heroes')).toBe('gym1');
+    expect(resolveId('g1', 'Generations')).toBe('g1');
+  });
+
+  it('does not let a set code override a set name that names another set', () => {
+    expect(setOutcome(resolveSetRef({ setCode: 'SVI', setName: 'Obsidian Flames' }, snapshot.sets))).toBe(
+      'conflict',
+    );
   });
 });
 
@@ -378,5 +398,26 @@ describe('resolveRows keeps the parsed row order', () => {
     ].join('\n');
     const resolution = resolveRows(parseImportCsv(csv).rows, snapshot.sets, () => []);
     expect(resolution.problems.map((p) => p.line)).toEqual([3, 2]);
+  });
+});
+
+describe('resolveRows with a set code and name that disagree', () => {
+  it('reports the row as a problem naming both values', () => {
+    const row = {
+      line: 4,
+      name: 'Pikachu',
+      setCode: 'OBF',
+      setName: 'Scarlet & Violet',
+      number: '25',
+      quantity: 1,
+      variantHint: null,
+      variantRaw: null,
+      condition: null,
+    };
+    const result = resolveRows([row], sets, () => cards);
+    expect(result.matched).toEqual([]);
+    expect(result.problems).toEqual([
+      { line: 4, detail: 'set code and set name disagree: "OBF" vs "Scarlet & Violet"' },
+    ]);
   });
 });

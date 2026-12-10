@@ -36,11 +36,11 @@ export async function resolveImport(
   // Load cards only for sets some row resolves to, once each.
   const cardsBySet = new Map<string, CardRef[]>();
   for (const row of rows) {
-    const ref = resolveSetRef(row, allSets);
-    if (!ref || cardsBySet.has(ref.id)) continue;
+    const resolution = resolveSetRef(row, allSets);
+    if (resolution.status !== 'resolved' || cardsBySet.has(resolution.set.id)) continue;
     cardsBySet.set(
-      ref.id,
-      (await listSetCards(db, ref.id)).map((c) => ({
+      resolution.set.id,
+      (await listSetCards(db, resolution.set.id)).map((c) => ({
         id: c.id,
         name: c.name,
         number: c.number,

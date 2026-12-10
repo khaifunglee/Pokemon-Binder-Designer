@@ -27,43 +27,57 @@ export function numberKey(raw: string): string {
   return stripped;
 }
 
+/** Where a row's set reference led. */
+export type SetResolution =
+  | { status: 'resolved'; set: SetRef }
+  | { status: 'unrecognized' }
+  /** The set code and the set name each name a different set. */
+  | { status: 'conflict' };
+
 /**
- * Resolve which set a row refers to. Each value (set code first, then set
- * name) is tried as: exact id/name, a ptcgo code held by exactly one set, the
- * cleaned name, then the alias list; sources disagree about what goes in their
- * "Set" column.
+ * Resolve one set code or set name: exact id/name, a ptcgo code held by
+ * exactly one set, the cleaned name, then the alias list; sources disagree
+ * about what goes in their "Set" column.
  *
  * A ptcgo code shared by several sets (30C is both 30th and 30th-c) is
  * ignored: picking one would silently import cards into the wrong set, while
- * falling through lets the name decide or the row be skipped.
+ * falling through lets the cleaned name decide. A value that is one set's id
+ * and another set's ptcgo code ("G1": Generations' id, Gym Heroes' code) is
+ * ambiguous the same way, so it resolves to nothing.
+ */
+function resolveSetValue(value: string, sets: SetRef[]): SetRef | null {
+  const ci = (s: string) => s.trim().toLowerCase();
+  const needle = ci(value);
+
+  const exact = sets.find((s) => ci(s.id) === needle || ci(s.name) === needle);
+  const codeMatches = sets.filter((s) => s.ptcgoCode !== null && ci(s.ptcgoCode) === needle);
+  if (exact) return codeMatches.some((s) => s.id !== exact.id) ? null : exact;
+  if (codeMatches.length === 1) return codeMatches[0];
+
+  const cleaned = cleanSetName(value);
+  if (cleaned === '') return null;
+  const byCleanedName = sets.find((s) => cleanSetName(s.name) === cleaned);
+  if (byCleanedName) return byCleanedName;
+
+  const aliasTarget = SET_ALIASES.get(cleaned);
+  if (aliasTarget === undefined) return null;
+  return sets.find((s) => s.id === aliasTarget) ?? null;
+}
+
+/**
+ * Resolve which set a row refers to. The set code and the set name are
+ * resolved independently: when both name a set and they differ, the row is a
+ * conflict rather than a guess, because either one could be the wrong set.
  */
 export function resolveSetRef(
   row: Pick<ImportRow, 'setCode' | 'setName'>,
   sets: SetRef[],
-): SetRef | null {
-  const ci = (s: string) => s.trim().toLowerCase();
-  for (const value of [row.setCode, row.setName]) {
-    if (!value) continue;
-    const needle = ci(value);
-
-    const exact = sets.find((s) => ci(s.id) === needle || ci(s.name) === needle);
-    if (exact) return exact;
-
-    const codeMatches = sets.filter((s) => s.ptcgoCode !== null && ci(s.ptcgoCode) === needle);
-    if (codeMatches.length === 1) return codeMatches[0];
-
-    const cleaned = cleanSetName(value);
-    if (cleaned === '') continue;
-    const byCleanedName = sets.find((s) => cleanSetName(s.name) === cleaned);
-    if (byCleanedName) return byCleanedName;
-
-    const aliasTarget = SET_ALIASES.get(cleaned);
-    if (aliasTarget !== undefined) {
-      const aliased = sets.find((s) => s.id === aliasTarget);
-      if (aliased) return aliased;
-    }
-  }
-  return null;
+): SetResolution {
+  const byCode = row.setCode ? resolveSetValue(row.setCode, sets) : null;
+  const byName = row.setName ? resolveSetValue(row.setName, sets) : null;
+  if (byCode && byName && byCode.id !== byName.id) return { status: 'conflict' };
+  const set = byCode ?? byName;
+  return set ? { status: 'resolved', set } : { status: 'unrecognized' };
 }
 
 /** The file's own variant text, kept so the preview can say what was not found. */
@@ -234,17 +248,19 @@ export function resolveRows(
   const rowsBySet = new Map<string, { row: ImportRow; order: number }[]>();
 
   rows.forEach((row, order) => {
-    const ref = resolveSetRef(row, sets);
-    if (!ref) {
-      problems.push({
-        order,
-        value: { line: row.line, detail: `set not recognized: "${row.setCode ?? row.setName ?? '?'}"` },
-      });
+    const resolution = resolveSetRef(row, sets);
+    if (resolution.status !== 'resolved') {
+      const detail =
+        resolution.status === 'conflict'
+          ? `set code and set name disagree: "${row.setCode}" vs "${row.setName}"`
+          : `set not recognized: "${row.setCode ?? row.setName ?? '?'}"`;
+      problems.push({ order, value: { line: row.line, detail } });
       return;
     }
-    const group = rowsBySet.get(ref.id) ?? [];
+    const setId = resolution.set.id;
+    const group = rowsBySet.get(setId) ?? [];
     group.push({ row, order });
-    rowsBySet.set(ref.id, group);
+    rowsBySet.set(setId, group);
   });
 
   for (const [setId, setRows] of rowsBySet) {
