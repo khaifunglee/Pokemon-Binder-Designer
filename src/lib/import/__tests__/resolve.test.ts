@@ -4,6 +4,7 @@ import {
   normalizeCardName,
   numberKey,
   planImport,
+  resolveRows,
   resolveSetRef,
 } from '../resolve';
 import type { CardRef, SetRef } from '../resolve';
@@ -288,5 +289,26 @@ describe('resolveSetRef against the catalogue snapshot', () => {
 
   it('returns null for a set the catalogue does not have', () => {
     expect(resolveId('mcd26', "McDonald's Collection 2026")).toBeNull();
+  });
+});
+
+describe('resolveRows with an empty catalogue set', () => {
+  it('reports the set as having no cards and matches nothing', () => {
+    const row = {
+      line: 2,
+      name: 'Pikachu',
+      setCode: 'SVI',
+      setName: null,
+      number: '25',
+      quantity: 1,
+      variantHint: null,
+      variantRaw: null,
+      condition: null,
+    };
+    const result = resolveRows([row], sets, () => []);
+    expect(result.matched).toEqual([]);
+    expect(result.problems).toEqual([
+      { line: 2, detail: 'set has no cards in the catalogue yet: Scarlet & Violet' },
+    ]);
   });
 });

@@ -12,6 +12,12 @@ const snapshot = JSON.parse(fixture('catalogue-snapshot.json')) as {
   cards: Record<string, CardRef[]>;
 };
 
+const sparesKeys = (plan: ReturnType<typeof planImport>) =>
+  plan.owned
+    .filter((o) => o.spares)
+    .map((o) => `${o.cardId}:${o.variant}`)
+    .sort();
+
 function run(csvName: string) {
   const parsed = parseImportCsv(fixture(csvName));
   const resolution = resolveRows(parsed.rows, snapshot.sets, (id) =>
@@ -72,6 +78,7 @@ describe('ground truth: pkmnbindr export', () => {
     const off = plan(false);
     expect(off.placements).toHaveLength(16);
     expect(off.sparesCount).toBe(2);
+    expect(sparesKeys(off)).toEqual(['base1-1:holofoil', 'me06-017:normal']);
     expect(plan(true).placements).toHaveLength(15);
   });
 });
@@ -103,7 +110,11 @@ describe('ground truth: TCGplayer app export', () => {
 
   it('has no problems, three skips and no variant warnings', () => {
     expect(resolution.problems).toEqual([]);
-    expect(parsed.skipped).toHaveLength(3);
+    expect(parsed.skipped.map((s) => `${s.line}:${s.kind}`)).toEqual([
+      '2:sealed',
+      '3:japanese',
+      '10:japanese',
+    ]);
     expect(resolution.matched.filter((m) => m.variantWarning !== null)).toEqual([]);
   });
 
@@ -111,5 +122,6 @@ describe('ground truth: TCGplayer app export', () => {
     const off = plan(false);
     expect(off.placements).toHaveLength(16);
     expect(off.sparesCount).toBe(1);
+    expect(sparesKeys(off)).toEqual(['me06-017:normal']);
   });
 });
