@@ -129,6 +129,7 @@ describe('normalizeCardName', () => {
     expect(normalizeCardName('Nidoran M')).toBe(normalizeCardName('Nidoran ♂'));
     expect(normalizeCardName('Nidoran ♂')).toBe(normalizeCardName('Nidoran♂'));
     expect(normalizeCardName('Nidoran F')).toBe(normalizeCardName('Nidoran ♀'));
+    expect(normalizeCardName('Nidoran ♂')).not.toBe(normalizeCardName('Nidoran ♀'));
     expect(normalizeCardName("Professor's Research [Professor Juniper]")).toBe(
       normalizeCardName("Professor's Research (Professor Juniper)"),
     );
@@ -153,6 +154,37 @@ describe('matchCardInSet name fallback', () => {
     expect(
       matchCardInSet(
         { name: 'Not A Card', number: '33', variantHint: null, variantRaw: null },
+        snapshot.cards['30th-c'],
+        '30th-c',
+      ),
+    ).toEqual({ status: 'no-card' });
+  });
+
+  it('ignores a number match whose name disagrees in a reprint set, matching by name instead', () => {
+    const reprints = snapshot.cards['30th-c'];
+    // 30th-c-004 is Genesect EX and 30th-c-009 Greninja BREAK: these are the original numbers.
+    expect(
+      matchCardInSet({ name: 'Charizard', number: '4', variantHint: null, variantRaw: null }, reprints, '30th-c'),
+    ).toMatchObject({ status: 'matched', card: { id: '30th-c-001' } });
+    expect(
+      matchCardInSet({ name: 'Lugia', number: '9', variantHint: null, variantRaw: null }, reprints, '30th-c'),
+    ).toMatchObject({ status: 'matched', card: { id: '30th-c-029' } });
+  });
+
+  it('keeps a number match in a reprint set when the name agrees', () => {
+    expect(
+      matchCardInSet(
+        { name: 'Genesect-EX', number: '004', variantHint: null, variantRaw: null },
+        snapshot.cards['30th-c'],
+        '30th-c',
+      ),
+    ).toMatchObject({ status: 'matched', card: { id: '30th-c-004' } });
+  });
+
+  it('reports no-card in a reprint set when the number hits another card and the name matches nothing', () => {
+    expect(
+      matchCardInSet(
+        { name: 'Not A Card', number: '4', variantHint: null, variantRaw: null },
         snapshot.cards['30th-c'],
         '30th-c',
       ),

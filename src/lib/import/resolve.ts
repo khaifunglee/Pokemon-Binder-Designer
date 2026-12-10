@@ -125,9 +125,11 @@ export function chooseVariant(
 /**
  * Match a row inside a set's card list: collector number first (name as
  * tie-breaker for shared numbers), else unique name match. In reprint sets
- * whose platforms print the original numbers, a number that finds nothing
- * falls back to a normalized name; elsewhere a missing number stays a problem
- * so a same-named regular print is never marked owned by mistake.
+ * whose platforms print the original numbers, a number match only counts when
+ * the names agree (an original number can be another card's catalogue
+ * number), and otherwise the normalized name decides; elsewhere a missing
+ * number stays a problem so a same-named regular print is never marked owned
+ * by mistake.
  */
 export function matchCardInSet(
   row: Pick<ImportRow, 'name' | 'number' | 'variantHint' | 'variantRaw'>,
@@ -135,18 +137,20 @@ export function matchCardInSet(
   setId: string,
 ): CardMatch {
   const ciName = row.name?.trim().toLowerCase() ?? null;
+  const reprintSet = ORIGINAL_NUMBER_REPRINT_SETS.has(setId);
 
   let candidates: CardRef[] = [];
   if (row.number !== null) {
     const key = numberKey(row.number);
     candidates = cards.filter((c) => numberKey(c.number) === key);
-    if (candidates.length > 1 && ciName) {
+    if (reprintSet && row.name !== null) {
+      const wanted = normalizeCardName(row.name);
+      const agreeing = candidates.filter((c) => normalizeCardName(c.name) === wanted);
+      candidates =
+        agreeing.length > 0 ? agreeing : cards.filter((c) => normalizeCardName(c.name) === wanted);
+    } else if (candidates.length > 1 && ciName) {
       const byName = candidates.filter((c) => c.name.trim().toLowerCase() === ciName);
       if (byName.length > 0) candidates = byName;
-    }
-    if (candidates.length === 0 && row.name !== null && ORIGINAL_NUMBER_REPRINT_SETS.has(setId)) {
-      const wanted = normalizeCardName(row.name);
-      candidates = cards.filter((c) => normalizeCardName(c.name) === wanted);
     }
   } else if (ciName) {
     candidates = cards.filter((c) => c.name.trim().toLowerCase() === ciName);
