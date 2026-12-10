@@ -329,6 +329,19 @@ Each step gets its own plan → approval → tested commits.
     from documented columns. It needs a real Collectr export (Collectr Pro) to lock it.
 18. **TCGplayer `.txt` mass-entry format** (added 2026-12-08). Only the app's CSV export is
     read today; the plain-text list format is not.
+19. **Name check for number matches in every set** (added 2026-12-10). Import checks that the
+    card name agrees only in the reprint sets (`30th-c`, `cel25cc`). Elsewhere a wrong number
+    in the file imports the wrong card silently; make a name mismatch a preview warning.
+20. **Import off the JS thread, with a virtualised preview** (added 2026-12-10). Parsing and
+    matching run on the JS thread, the 20,000-row cap is checked only after a full parse, and
+    the preview renders every row without a FlatList. Step 8's 60fps pass should cover these.
+21. **Import hardening leftovers** (added 2026-12-10, step 4b security review, all Low):
+    trust the on-disk size over the picker's reported size for the 5 MB cap; delete the
+    cached CSV copy after import; strip zero-width characters (U+200B, U+2060, U+FEFF) from
+    shown text; add a byte-size limit to backup restore.
+22. **Snapshot script picks the first DB it finds** (added 2026-12-10).
+    `scripts/import-catalogue-snapshot.sh` uses `find | head`; pass the Simulator path
+    explicitly or fail when more than one DB matches.
 
 ### Deferred minors (low risk, from reviews)
 

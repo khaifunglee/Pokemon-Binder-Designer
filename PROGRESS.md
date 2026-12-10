@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed), pending whole-branch review, security audit, Simulator check and PR. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed). Whole-branch review and security audit are done, and their fixes have been re-reviewed; Simulator check and PR next. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented, pending review
+## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented and reviewed, Simulator check next
 
 Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisions: D6 in docs/idea.md.
 - **Adapters:** pkmnbindr and TCGplayer are locked against my real exports (fixtures
@@ -33,10 +33,14 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
   stacking), spares on Arboliva me06-017 normal and Base Set Alakazam; McDonald's 2026 is
   reported as set not recognized (not in TCGdex yet); the Japanese Treecko is skipped.
   TCGplayer: 16 pockets, spares on Arboliva, sealed product and 2 Japanese cards skipped.
-- **Verified:** 1,079 Jest tests in 51 suites pass (`npm test`).
-- **Not yet done:** whole-branch review, security audit, Simulator check, PR.
+- **Verified:** 1,193 Jest tests in 53 suites pass (`npm test`).
+- **Reviews:** a whole-branch review and a security audit found nine issues, all fixed and
+  re-reviewed. Fixes cover position order, set-code conflicts, reprint name checks, shown-text
+  stripping, a Hermes-linear name regex, and 5 MB / 20,000-row / 500-char limits.
+- **Not yet done:** Simulator check, PR.
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
-  mass-entry format. The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
+  mass-entry format, #19–#22 review leftovers (name check in every set, off-thread import,
+  Low hardening items, snapshot script). The step 8 60fps pass now uses a synthetic 3,000-row file (D17).
 
 ## Roadmap step 4a: quantity rework (2026-12-03 – 2026-12-06) — merged as PR #4 (2026-12-06)
 
