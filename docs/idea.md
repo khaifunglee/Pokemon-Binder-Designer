@@ -344,6 +344,11 @@ Each step gets its own plan → approval → tested commits.
 22. **Snapshot script picks the first DB it finds** (added 2026-12-10).
     `scripts/import-catalogue-snapshot.sh` uses `find | head`; pass the Simulator path
     explicitly or fail when more than one DB matches.
+23. **Retest the post-Simulator import fixes** (added 2026-12-10). The name check and the
+    "with 0 copies" skip label landed after the step 4b Simulator check. Rerun checks 3–7 on the
+    Simulator with the corrected files in `.superpowers/sim-fixtures-2026-12-10/` (gitignored):
+    Toedscool replaces the wrong "Pikachu", Charizard/Gym Heroes #2 should be in "Won't be
+    imported", and the quantity-0 rows should read "with 0 copies".
 
 ### Deferred minors (low risk, from reviews)
 

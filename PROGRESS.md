@@ -41,7 +41,7 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
   025, which is Toedscool) is now a "Won't be imported" problem in every set (`namesAgree`, lenient
   on accents, brackets, suffixes and extra words), and a Quantity 0 row is skipped as "with 0 copies"
   instead of "unreadable".
-- **Not yet done:** PR.
+- **Not yet done:** a Simulator retest of the name check and the "with 0 copies" label (backlog #23).
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
   mass-entry format, #20–#22 review leftovers (off-thread import, Low hardening items,
   snapshot script); #19 (name check in every set) was added and then done in this step after the
