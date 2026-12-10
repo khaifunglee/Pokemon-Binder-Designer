@@ -37,7 +37,11 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
 - **Reviews:** a whole-branch review and a security audit found nine issues, all fixed and
   re-reviewed. Fixes cover position order, set-code conflicts, reprint name checks, shown-text
   stripping, a Hermes-linear name regex, and 5 MB / 20,000-row / 500-char limits.
-- **Not yet done:** Simulator check, PR.
+- **Simulator fixes (2026-12-10):** a number match whose name disagrees (e.g. "Pikachu" at SVI
+  025, which is Toedscool) is now a "Won't be imported" problem in every set (`namesAgree`, lenient
+  on accents, brackets, suffixes and extra words), and a Quantity 0 row is skipped as "0 copies"
+  instead of "unreadable".
+- **Not yet done:** PR.
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`
   mass-entry format, #19–#22 review leftovers (name check in every set, off-thread import,
   Low hardening items, snapshot script). The step 8 60fps pass now uses a synthetic 3,000-row file (D17).

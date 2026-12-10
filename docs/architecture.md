@@ -193,7 +193,7 @@ when older than 24h (PRICE_TTL_MS). Checklists show no prices.
   `autoOrganize`. It reaches the same target because the planning is deterministic.
 - **CSV import:** document picker → `lib/import/csv` → `formats` (detect format)
   → `resolve` (`resolveImport` loads the catalogue, pure `resolveRows` matches set via
-  cleaning + `setAliases`, card, and variant; collects skips and variant warnings) → preview
+  cleaning + `setAliases`, card, and variant; a number match must also agree with the row's name via `namesAgree`, else it is a problem; collects skips and variant warnings) → preview
   (skip breakdown, variant warnings) → `importService.applyImport` places all cards as one
   block (`block.findImportBlock`: the first run of free pockets big enough, else right after the
   last card, adding pages; runs cross pages) and upserts `collection`. The import never adds

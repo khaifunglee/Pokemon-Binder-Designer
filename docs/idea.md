@@ -329,9 +329,11 @@ Each step gets its own plan → approval → tested commits.
     from documented columns. It needs a real Collectr export (Collectr Pro) to lock it.
 18. **TCGplayer `.txt` mass-entry format** (added 2026-12-08). Only the app's CSV export is
     read today; the plain-text list format is not.
-19. **Name check for number matches in every set** (added 2026-12-10). Import checks that the
+19. ~~**Name check for number matches in every set** (added 2026-12-10). Import checks that the
     card name agrees only in the reprint sets (`30th-c`, `cel25cc`). Elsewhere a wrong number
-    in the file imports the wrong card silently; make a name mismatch a preview warning.
+    in the file imports the wrong card silently; make a name mismatch a preview warning.~~
+    Done in step 4b, 2026-12-10: a number match whose name disagrees (lenient `namesAgree`)
+    becomes a "Won't be imported" problem.
 20. **Import off the JS thread, with a virtualised preview** (added 2026-12-10). Parsing and
     matching run on the JS thread, the 20,000-row cap is checked only after a full parse, and
     the preview renders every row without a FlatList. Step 8's 60fps pass should cover these.
