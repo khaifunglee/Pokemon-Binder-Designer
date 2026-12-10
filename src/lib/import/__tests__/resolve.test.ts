@@ -1,6 +1,7 @@
 import {
   chooseVariant,
   matchCardInSet,
+  namesAgree,
   normalizeCardName,
   numberKey,
   planImport,
@@ -520,5 +521,110 @@ describe('resolveRowSets: one set resolution per import', () => {
 
   it('rejects resolutions that do not line up with the rows', () => {
     expect(() => resolveRows([row(2, 'SVI', null)], sets, () => cards, [])).toThrow();
+  });
+});
+
+describe('namesAgree', () => {
+  it.each([
+    ['Basic Grass Energy', 'Grass Energy'],
+    ["Brock's Rhydon", 'Rhydon'],
+    ['Nidoran M', 'Nidoran♂'],
+    ['Pikachu & Zekrom GX', 'Pikachu & Zekrom-GX'],
+    ['Charizard ex', 'Charizard EX'],
+    ['Flabébé', 'Flabebe'],
+    ["Professor's Research [Professor Juniper]", "Professor's Research"],
+    ["Pikachu - 020/M-P (McDonald's)", 'Pikachu'],
+    ['Meganium - 001', 'Meganium'],
+    ['Pikachu', 'Pikachu'],
+  ])('agrees: %s / %s, in both directions', (a, b) => {
+    expect(namesAgree(a, b)).toBe(true);
+    expect(namesAgree(b, a)).toBe(true);
+  });
+
+  it.each([
+    ['Pikachu', 'Toedscool'],
+    ['Charizard ex', 'Ninetales'],
+    ['Charizard', "Brock's Rhydon"],
+    ['Mew', 'Mewtwo'],
+  ])('disagrees: %s / %s', (a, b) => {
+    expect(namesAgree(a, b)).toBe(false);
+    expect(namesAgree(b, a)).toBe(false);
+  });
+
+  it('never agrees when a side has nothing left after cleaning', () => {
+    expect(namesAgree('!!!', 'Pikachu')).toBe(false);
+    expect(namesAgree('Pikachu', '()')).toBe(false);
+    expect(namesAgree('!!!', '!!!')).toBe(false);
+    expect(namesAgree('', '')).toBe(false);
+  });
+
+  it('stays fast on long runs of brackets and spaces', () => {
+    const started = Date.now();
+    namesAgree('['.repeat(40_000) + 'x', 'Pikachu');
+    namesAgree(' '.repeat(40_000) + 'x', 'x');
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('matchCardInSet name check on a number match', () => {
+  const setCards: CardRef[] = [
+    { id: 'sv1-25', name: 'Toedscool', number: '025', variants: ['normal'] },
+    { id: 'gym1-2', name: "Brock's Rhydon", number: '2', variants: ['holofoil'] },
+  ];
+  const row = (name: string | null, number: string | null) => ({
+    name,
+    number,
+    variantHint: null,
+    variantRaw: null,
+  });
+
+  it('refuses a number match whose name belongs to another card', () => {
+    expect(matchCardInSet(row('Pikachu', '025'), setCards, 'sv1')).toEqual({
+      status: 'name-mismatch',
+      card: setCards[0],
+    });
+    expect(matchCardInSet(row('Charizard', '2'), setCards, 'gym1')).toMatchObject({
+      status: 'name-mismatch',
+    });
+  });
+
+  it('still matches when the names agree', () => {
+    expect(matchCardInSet(row('Rhydon', '2'), setCards, 'gym1')).toMatchObject({
+      status: 'matched',
+      card: setCards[1],
+    });
+  });
+
+  it('keeps matching by number alone when the row has no name', () => {
+    expect(matchCardInSet(row(null, '025'), setCards, 'sv1')).toMatchObject({ status: 'matched' });
+  });
+});
+
+describe('resolveRows reports a name mismatch as a problem', () => {
+  const rowFor = (name: string) => ({
+    line: 7,
+    name,
+    setCode: 'SVI',
+    setName: null,
+    number: '025',
+    quantity: 1,
+    variantHint: null,
+    variantRaw: null,
+    condition: null,
+  });
+  const setCards: CardRef[] = [{ id: 'sv1-25', name: 'Toedscool', number: '025', variants: ['normal'] }];
+
+  it('names the number, the set, the catalogue card and the row name', () => {
+    const result = resolveRows([rowFor('Pikachu')], sets, () => setCards);
+    expect(result.matched).toEqual([]);
+    expect(result.problems).toEqual([
+      { line: 7, detail: '#025 in Scarlet & Violet is Toedscool, not Pikachu' },
+    ]);
+  });
+
+  it('imports the row when the name agrees', () => {
+    const result = resolveRows([rowFor('Toedscool')], sets, () => setCards);
+    expect(result.problems).toEqual([]);
+    expect(result.matched).toHaveLength(1);
   });
 });

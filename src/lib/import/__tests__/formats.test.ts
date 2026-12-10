@@ -48,7 +48,7 @@ describe('parseImportCsv — TCGplayer export', () => {
 
   it('prefers Simple Name over the decorated Name column', () => {
     expect(parsed.rows[0]).toMatchObject({
-      name: 'Pikachu',
+      name: 'Toedscool',
       setName: 'Scarlet & Violet',
       setCode: 'SVI',
       number: '025',
@@ -60,12 +60,12 @@ describe('parseImportCsv — TCGplayer export', () => {
 
   it('maps printings and numbers on every row', () => {
     expect(parsed.rows[1]).toMatchObject({
-      name: 'Charizard ex',
+      name: 'Ninetales',
       number: '199',
       variantHint: 'holofoil',
     });
     expect(parsed.rows[3]).toMatchObject({
-      name: 'Ultra Ball',
+      name: 'Town Store',
       variantHint: 'reverseHolofoil',
       quantity: 1,
     });

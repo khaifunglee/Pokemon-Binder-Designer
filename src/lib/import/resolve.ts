@@ -156,6 +156,8 @@ export function resolveRowSets(
 export type CardMatch =
   | { status: 'matched'; card: CardRef; variant: string; variantWarning: VariantWarning | null }
   | { status: 'no-card' }
+  /** The number found this card, but the row's name belongs to another card. */
+  | { status: 'name-mismatch'; card: CardRef }
   | { status: 'ambiguous' };
 
 /**
@@ -175,6 +177,48 @@ export function normalizeCardName(raw: string): string {
     .replace(/♀/g, ' f')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Drops (...) and [...] parts in one pass; a regex would backtrack on "((((". */
+function dropBracketed(text: string): string {
+  let depth = 0;
+  let kept = '';
+  for (const ch of text) {
+    if (ch === '(' || ch === '[') depth++;
+    else if ((ch === ')' || ch === ']') && depth > 0) depth--;
+    else if (depth === 0) kept += ch;
+  }
+  return kept;
+}
+
+/**
+ * Name form for the number-match check: accents, bracketed notes, a trailing
+ * " - 001" style suffix and punctuation are gone, spaces collapsed. Every
+ * pattern is a single character or class, so none can backtrack on a long run.
+ */
+function agreementForm(raw: string): string {
+  const folded = normalizeCardName(raw).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const withoutNotes = dropBracketed(folded);
+  const suffixAt = withoutNotes.indexOf(' - ');
+  const head = suffixAt === -1 ? withoutNotes : withoutNotes.slice(0, suffixAt);
+  return head
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Whether a row's name and a catalogue card name can be the same card. Lenient
+ * on purpose: equal after cleaning, or one name's words appear inside the
+ * other's as whole consecutive words ("Rhydon" in "Brock's Rhydon"). Exports
+ * word names differently, but never as a different Pokémon.
+ */
+export function namesAgree(rowName: string, cardName: string): boolean {
+  const a = agreementForm(rowName);
+  const b = agreementForm(cardName);
+  if (a === '' || b === '') return false;
+  return a === b || ` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `);
 }
 
 /**
@@ -244,6 +288,11 @@ export function matchCardInSet(
   if (candidates.length > 1) return { status: 'ambiguous' };
 
   const card = candidates[0];
+  // Outside reprint sets (handled above) a number alone can point at the wrong
+  // card, so a row that also names its card must name this one.
+  if (!reprintSet && row.number !== null && row.name !== null && !namesAgree(row.name, card.name)) {
+    return { status: 'name-mismatch', card };
+  }
   const { variant, warning } = chooseVariant(row.variantHint, row.variantRaw, card.variants);
   return { status: 'matched', card, variant, variantWarning: warning };
 }
@@ -363,6 +412,14 @@ export function resolveRows(
             setId,
             variant: match.variant,
             variantWarning: match.variantWarning,
+          },
+        });
+      } else if (match.status === 'name-mismatch') {
+        problems.push({
+          order,
+          value: {
+            line: row.line,
+            detail: `#${row.number} in ${set.name} is ${match.card.name}, not ${row.name}`,
           },
         });
       } else {
