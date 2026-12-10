@@ -440,7 +440,7 @@ describe('applyImport', () => {
   it('re-importing a file adds no pockets and never clears spares', () => {
     seedBinder(t.raw, 'b1', 1, false);
     const first = applyImport(t.db, 'b1', [matched('c1', 'normal', 3), matched('c3', 'normal', 1, 3)]);
-    expect(first).toEqual({ pocketsFilled: 2, pagesAdded: 0, sparesMarked: 1 });
+    expect(first).toEqual({ pocketsFilled: 2, pagesAdded: 0, sparesMarked: 1, firstPage: 1, lastPage: 1 });
     const second = applyImport(t.db, 'b1', [matched('c1', 'normal', 1), matched('c3', 'normal', 1, 3)]);
     expect(second.pocketsFilled).toBe(0);
     expect(collectionRows(t.raw)).toEqual([
@@ -468,11 +468,47 @@ describe('applyImport', () => {
       matched('c1', 'holofoil', 1, 3),
       matched('c2', 'holofoil', 1, 4),
     ]);
-    expect(result).toEqual({ pocketsFilled: 3, pagesAdded: 1, sparesMarked: 0 });
+    expect(result).toEqual({ pocketsFilled: 3, pagesAdded: 1, sparesMarked: 0, firstPage: 1, lastPage: 2 });
     const pockets = binderPockets(t.raw, 'b1');
     expect(pockets[8]).toMatchObject({ card_id: 'c1', variant: 'normal' });
     expect(pockets[9]).toMatchObject({ card_id: 'c1', variant: 'holofoil' });
     expect(pockets[10]).toMatchObject({ card_id: 'c2', variant: 'holofoil' });
+  });
+
+  it('places new prints as one block after a gap too small for them', () => {
+    seedBinder(t.raw, 'b1', 2, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c3', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 3), 'c3', 'normal');
+    const result = applyImport(t.db, 'b1', [
+      matched('c1', 'normal', 1),
+      matched('c1', 'holofoil', 1, 3),
+      matched('c2', 'holofoil', 1, 4),
+    ]);
+    expect(result).toMatchObject({ pocketsFilled: 3, pagesAdded: 0, firstPage: 1, lastPage: 1 });
+    const pockets = binderPockets(t.raw, 'b1');
+    expect(pockets[1].card_id).toBeNull();
+    expect(pockets[2].card_id).toBeNull();
+    expect(pockets.slice(4, 7).map((p) => p.card_id)).toEqual(['c1', 'c1', 'c2']);
+  });
+
+  it('puts a block on a new page when the binder is full, adding exactly one page', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    for (let s = 0; s < 9; s++) fillSlot(t.raw, slotId('b1', 0, s), 'c3', 'normal');
+    const result = applyImport(t.db, 'b1', [
+      matched('c1', 'normal', 1),
+      matched('c1', 'holofoil', 1, 3),
+      matched('c2', 'holofoil', 1, 4),
+    ]);
+    expect(result).toMatchObject({ pagesAdded: 1, firstPage: 2, lastPage: 2 });
+    expect(binderPockets(t.raw, 'b1').slice(9, 12).map((p) => p.card_id)).toEqual(['c1', 'c1', 'c2']);
+  });
+
+  it('reports no pages when every print is already in the binder', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    const result = applyImport(t.db, 'b1', [matched('c1', 'normal', 1)]);
+    expect(result).toMatchObject({ pocketsFilled: 0, pagesAdded: 0, firstPage: null, lastPage: null });
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 0 }]);
   });
 
   describe('backup size limit', () => {

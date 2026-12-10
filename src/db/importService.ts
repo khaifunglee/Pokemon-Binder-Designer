@@ -1,5 +1,6 @@
 import { asc, count, eq, max } from 'drizzle-orm';
 
+import { findImportBlock } from '../lib/import/block';
 import { growthFitsBackup } from '../lib/import/limits';
 import { matchCardInSet, planImport, resolveSetRef } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
@@ -109,13 +110,17 @@ export interface ImportApplyResult {
   pagesAdded: number;
   /** Cards the file listed more than once; marked as having spares. */
   sparesMarked: number;
+  /** 1-based page ordinals the placed block spans; null when nothing was placed. */
+  firstPage: number | null;
+  lastPage: number | null;
 }
 
 /**
- * Mark everything in the file owned, and fill the binder's empty pockets (in
- * page order) with prints it does not already hold, growing the binder when
- * it runs out of room. Import marks owned whatever the "placing marks owned"
- * setting says. One synchronous transaction, so all-or-nothing.
+ * Mark everything in the file owned, and place the prints the binder does not
+ * already hold as one unbroken run of pockets: the first empty gap big enough,
+ * else after the last filled pocket (reusing a short empty tail), adding pages
+ * as needed. Other empty pockets are left alone. Import marks owned whatever
+ * the "placing marks owned" setting says. One synchronous transaction, so all-or-nothing.
  */
 export function applyImport(
   db: Db,
@@ -140,10 +145,14 @@ export function applyImport(
       pockets,
     );
 
-    const targets = pockets.filter((p) => p.cardId === null).map((p) => p.slotId);
-    const missing = plan.placements.length - targets.length;
+    const placementCount = plan.placements.length;
+    const block = findImportBlock(pockets, placementCount);
     const slotsPerPage = layoutSpec(binder.layout).slotsPerPage;
-    const pagesAdded = missing > 0 ? Math.ceil(missing / slotsPerPage) : 0;
+    const pocketsToAppend = block?.pocketsToAppend ?? 0;
+    const pagesAdded = Math.ceil(pocketsToAppend / slotsPerPage);
+    const targets = block
+      ? pockets.slice(block.startIndex, block.startIndex + placementCount).map((p) => p.slotId)
+      : [];
 
     if (pagesAdded > 0) {
       // Checked before any write: past these limits the next backup would not restore.
@@ -165,7 +174,7 @@ export function applyImport(
         );
       }
       // A loop, not push(...spread): spreading a huge array can hit the engine's argument limit.
-      for (const slotId of appendPagesForSlotsSync(tx, binderId, missing)) targets.push(slotId);
+      for (const slotId of appendPagesForSlotsSync(tx, binderId, pocketsToAppend)) targets.push(slotId);
     }
 
     plan.placements.forEach((placement, i) => {
@@ -182,6 +191,8 @@ export function applyImport(
       pocketsFilled: plan.placements.length,
       pagesAdded,
       sparesMarked: plan.sparesCount,
+      firstPage: block ? Math.floor(block.startIndex / slotsPerPage) + 1 : null,
+      lastPage: block ? Math.floor((block.startIndex + placementCount - 1) / slotsPerPage) + 1 : null,
     };
   });
 }
