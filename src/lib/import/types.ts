@@ -19,7 +19,13 @@ export interface ImportRow {
 }
 
 /** Why a line was not imported as a card. */
-export type SkipKind = 'bad-quantity' | 'no-identity' | 'japanese' | 'sealed' | 'not-pokemon';
+export type SkipKind =
+  | 'bad-quantity'
+  | 'zero-quantity'
+  | 'no-identity'
+  | 'japanese'
+  | 'sealed'
+  | 'not-pokemon';
 
 export interface ParsedImport {
   format: ImportFormat;

@@ -125,7 +125,7 @@ describe('parseImportCsv — TCGplayer app export (real file, 2026-12-08)', () =
     it('skips Add to Quantity 0 with a blank Total Quantity', () => {
       const result = parseRow('Pokemon,Base Set,Alakazam,001/102,Holo Rare,Near Mint,Holofoil,,0');
       expect(result.rows).toEqual([]);
-      expect(result.skipped).toMatchObject([{ line: 2, kind: 'bad-quantity' }]);
+      expect(result.skipped).toMatchObject([{ line: 2, kind: 'zero-quantity' }]);
     });
 
     it('maps 1st Edition printings', () => {
@@ -285,7 +285,7 @@ describe('parseImportCsv — Collectr (reconstructed from cardcurrent.app/collec
 
   it('skips sold cards and other games with a kind', () => {
     expect(parsed.skipped).toEqual([
-      expect.objectContaining({ line: 4, kind: 'bad-quantity' }),
+      expect.objectContaining({ line: 4, kind: 'zero-quantity' }),
       expect.objectContaining({ line: 5, kind: 'not-pokemon', reason: 'not a Pokémon card' }),
     ]);
   });
@@ -345,6 +345,14 @@ describe('parseImportCsv — generic fallback and row validation', () => {
     expect(parsed.skipped).toEqual([
       { line: 2, kind: 'bad-quantity', reason: 'bad quantity "zero"' },
       { line: 3, kind: 'no-identity', reason: 'no card name or number' },
+    ]);
+  });
+
+  it('keeps a non-numeric quantity as bad-quantity and a zero as zero-quantity', () => {
+    const parsed = parseImportCsv('Name,Qty\nMew,abc\nMewtwo,0\n');
+    expect(parsed.skipped.map((s) => [s.line, s.kind])).toEqual([
+      [2, 'bad-quantity'],
+      [3, 'zero-quantity'],
     ]);
   });
 

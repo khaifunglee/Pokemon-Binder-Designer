@@ -12,8 +12,15 @@ function parseQuantity(cell: string) {
 }
 
 describe('parseImportCsv quantity cells', () => {
+  it.each(['0', '0.0', '-0'])('skips quantity %s as zero-quantity', (cell) => {
+    const parsed = parseQuantity(cell);
+    expect(parsed.rows).toEqual([]);
+    expect(parsed.skipped).toEqual([
+      { line: 2, kind: 'zero-quantity', reason: '0 copies' },
+    ]);
+  });
+
   it.each([
-    ['0', 'bad quantity "0"'],
     ['0.5', 'bad quantity "0.5"'],
     ['-1', 'bad quantity "-1"'],
     ['NaN', 'bad quantity "NaN"'],

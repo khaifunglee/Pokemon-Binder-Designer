@@ -179,6 +179,7 @@ export function skipKindFor(fields: SkipFields): SkipKind | null {
 
 const SKIP_REASONS: Record<SkipKind, string> = {
   'bad-quantity': 'bad quantity',
+  'zero-quantity': '0 copies',
   'no-identity': 'no card name or number',
   japanese: 'Japanese card',
   sealed: 'sealed product',
@@ -238,6 +239,11 @@ export function parseImportCsv(text: string): ParsedImport {
       ? raw.totalQuantity
       : (raw.addQuantity ?? raw.quantity);
     const quantity = quantityText === undefined ? 1 : Number(quantityText);
+    // A quantity of exactly 0 is a sold or removed card, not a broken cell.
+    if (quantity === 0) {
+      skipped.push({ line, kind: 'zero-quantity', reason: SKIP_REASONS['zero-quantity'] });
+      continue;
+    }
     if (!Number.isFinite(quantity) || quantity < 1) {
       skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${quantityText}"` });
       continue;

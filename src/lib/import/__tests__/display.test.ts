@@ -115,3 +115,16 @@ describe('countText', () => {
     expect(countText(1, 'card', 'cards', displayCount(1))).toBe('1 card');
   });
 });
+
+describe('skipBreakdownText zero copies', () => {
+  const skip = (kind: SkipKind) => ({ line: 2, kind, reason: 'x' });
+
+  it('reads zero-quantity as "0 copies", between not Pokémon and unreadable', () => {
+    expect(skipBreakdownText([skip('not-pokemon'), skip('zero-quantity')])).toBe(
+      '2 skipped: 1 not Pokémon, 1 0 copies',
+    );
+    expect(
+      skipBreakdownText([skip('bad-quantity'), skip('zero-quantity'), skip('not-pokemon')]),
+    ).toBe('3 skipped: 1 not Pokémon, 1 0 copies, 1 unreadable');
+  });
+});
