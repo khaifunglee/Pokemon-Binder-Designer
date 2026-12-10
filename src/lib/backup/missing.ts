@@ -37,11 +37,16 @@ export function partitionForCatalogue(
     return true;
   };
 
-  const slots = restore.slots.map((slot) =>
-    slot.cardId != null && noteUnknown(slot.cardId)
-      ? { ...slot, cardId: null, variant: null, condition: null }
-      : slot,
-  );
+  const slots = restore.slots.map((slot) => {
+    // Cleared first so a pocket's unknown seen card is reported even when its card is known.
+    const seenCardId =
+      slot.seenCardId != null && noteUnknown(slot.seenCardId) ? null : slot.seenCardId;
+    if (slot.cardId != null && noteUnknown(slot.cardId)) {
+      // dex_number stays: a template pocket is still that Pokédex pocket without the card.
+      return { ...slot, cardId: null, variant: null, condition: null, seenCardId: null };
+    }
+    return { ...slot, seenCardId };
+  });
   const collection = restore.collection.filter(
     (row) => !noteUnknown(row.cardId),
   );

@@ -51,6 +51,7 @@ describe("partitionForCatalogue", () => {
       cardId: null,
       variant: null,
       condition: null,
+      seenCardId: null,
     });
   });
 
@@ -131,6 +132,38 @@ describe("missingCardsMessage", () => {
         setNames: ["A", "B", "C", "D", "E"],
       }),
     ).toBe(`5 cards from A, B, C and 2 more sets aren't${tail}`);
+  });
+});
+
+describe("partitionForCatalogue template pockets", () => {
+  it("nulls an unknown seen_card_id but keeps the pocket's card", () => {
+    const input = restoreData();
+    input.slots[0] = { ...input.slots[0], seenCardId: "gone-3" };
+    const { restore, missing } = partitionForCatalogue(input, known);
+    expect(restore.slots[0]).toMatchObject({ cardId: "known-1", seenCardId: null });
+    expect(missing.cardCount).toBe(3);
+  });
+
+  it("keeps a known seen_card_id", () => {
+    const input = restoreData();
+    input.slots[0] = { ...input.slots[0], seenCardId: "known-1" };
+    expect(partitionForCatalogue(input, known).restore.slots[0].seenCardId).toBe("known-1");
+  });
+
+  it("clears card details and seen_card_id of an unknown card but keeps dex_number", () => {
+    const input = restoreData();
+    input.slots[1] = { ...input.slots[1], dexNumber: 25, seenCardId: "known-1" };
+    const { restore } = partitionForCatalogue(input, known);
+    expect(restore.slots[1]).toEqual({
+      id: "s2",
+      pageId: "p1",
+      slotIndex: 1,
+      cardId: null,
+      variant: null,
+      condition: null,
+      dexNumber: 25,
+      seenCardId: null,
+    });
   });
 });
 

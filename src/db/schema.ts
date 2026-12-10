@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { TemplateScope } from '../lib/template/scope';
 import {
   index,
   integer,
@@ -87,10 +88,15 @@ export const cards = sqliteTable(
   (t) => [index('cards_set_id_idx').on(t.setId), index('cards_name_idx').on(t.name)],
 );
 
+export const BINDER_KINDS = ['template', 'collection'] as const;
+export type BinderKind = (typeof BINDER_KINDS)[number];
+
 export const binders = sqliteTable('binders', {
   id: text('id').primaryKey(), // client-generated UUID
   name: text('name').notNull(),
   layout: text('layout', { enum: BINDER_LAYOUTS }).notNull(),
+  kind: text('kind', { enum: BINDER_KINDS }).notNull().default('collection'),
+  templateScope: text('template_scope', { mode: 'json' }).$type<TemplateScope>(),
   sortStrategy: text('sort_strategy', { enum: SORT_STRATEGIES })
     .notNull()
     .default('custom'),
@@ -125,6 +131,10 @@ export const slots = sqliteTable(
     cardId: text('card_id').references(() => cards.id), // null = empty pocket
     variant: text('variant'),
     condition: text('condition'),
+    // Template Pokédex pockets: the dex number the pocket stands for.
+    dexNumber: integer('dex_number'),
+    // The card the user last acknowledged filling this pocket; never ownership.
+    seenCardId: text('seen_card_id').references(() => cards.id),
   },
   (t) => [uniqueIndex('slots_page_slot_uq').on(t.pageId, t.slotIndex)],
 );

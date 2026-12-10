@@ -66,6 +66,8 @@ const slotVm = (id: string) => {
     cardId: (row.card_id as string | null) ?? null,
     variant: (row.variant as string | null) ?? null,
     condition: (row.condition as string | null) ?? null,
+    dexNumber: (row.dex_number as number | null) ?? null,
+    seenCardId: (row.seen_card_id as string | null) ?? null,
   };
 };
 

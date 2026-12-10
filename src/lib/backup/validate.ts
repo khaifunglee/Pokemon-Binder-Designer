@@ -1,6 +1,8 @@
 import {
+  BINDER_KINDS,
   BINDER_LAYOUTS,
   SORT_STRATEGIES,
+  type BinderKind,
   type BinderLayout,
   type binders,
   type collection,
@@ -11,6 +13,7 @@ import {
 } from '../../db/schema';
 import { layoutSpec } from '../binder/layout';
 import { isSupportedCurrency } from '../currency';
+import { MAX_DEX_NUMBER_ACCEPTED, parseTemplateScope, type TemplateScope } from '../template/scope';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
 import {
   BACKUP_FORMAT,
@@ -84,6 +87,8 @@ export const BINDER_COLUMNS = [
   'id',
   'name',
   'layout',
+  'kind',
+  'template_scope',
   'sort_strategy',
   'visual_theme',
   'variant_stacking',
@@ -98,6 +103,8 @@ export const SLOT_COLUMNS = [
   'card_id',
   'variant',
   'condition',
+  'dex_number',
+  'seen_card_id',
 ] as const;
 export const COLLECTION_COLUMNS = [
   'card_id',
@@ -197,6 +204,19 @@ function parseVisualTheme(value: unknown): VisualTheme | null {
   return theme;
 }
 
+/** kind and template_scope must agree: only template binders carry a scope. */
+function parseKindAndScope(row: PlainObject): { kind: BinderKind; templateScope: TemplateScope | null } {
+  if (!includes<BinderKind>(BINDER_KINDS, row.kind)) damaged('binders: kind invalid');
+  if (row.kind === 'collection') {
+    if (row.template_scope !== null) damaged('binders: template_scope on a collection binder');
+    return { kind: 'collection', templateScope: null };
+  }
+  // The column is JSON text, so an object here was not written by the app.
+  const templateScope = typeof row.template_scope === 'string' ? parseTemplateScope(row.template_scope) : null;
+  if (templateScope === null) damaged('binders: template_scope invalid');
+  return { kind: 'template', templateScope };
+}
+
 function parseBinder(value: unknown): typeof binders.$inferInsert {
   const row = requireColumns(value, 'binders', BINDER_COLUMNS);
   if (!isId(row.id)) damaged('binders: id invalid');
@@ -208,10 +228,13 @@ function parseBinder(value: unknown): typeof binders.$inferInsert {
   if (row.variant_stacking !== 0 && row.variant_stacking !== 1) {
     damaged('binders: variant_stacking invalid');
   }
+  const { kind, templateScope } = parseKindAndScope(row);
   return {
     id: row.id,
     name: row.name,
     layout: row.layout,
+    kind,
+    templateScope,
     sortStrategy: row.sort_strategy,
     visualTheme: parseVisualTheme(row.visual_theme),
     variantStacking: row.variant_stacking === 1,
@@ -230,15 +253,33 @@ function parsePage(value: unknown): typeof pages.$inferInsert {
   return { id: row.id, binderId: row.binder_id, pageIndex: row.page_index };
 }
 
+function requireDexNumber(value: unknown): number {
+  if (!isInteger(value) || value < 1 || value > MAX_DEX_NUMBER_ACCEPTED) {
+    damaged('slots: dex_number invalid');
+  }
+  return value;
+}
+
+function requireSeenCardId(value: unknown): string {
+  if (!isId(value)) damaged('slots: seen_card_id invalid');
+  return value;
+}
+
 function parseSlot(value: unknown): typeof slots.$inferInsert {
   const row = requireColumns(value, 'slots', SLOT_COLUMNS);
   if (!isId(row.id)) damaged('slots: id invalid');
   if (!isId(row.page_id)) damaged('slots: page_id invalid');
   if (!isInteger(row.slot_index)) damaged('slots: slot_index not an integer');
+  const dexNumber = row.dex_number === null ? null : requireDexNumber(row.dex_number);
+  const seenCardId = row.seen_card_id === null ? null : requireSeenCardId(row.seen_card_id);
   if (row.card_id === null) {
     // An empty pocket carries no card details.
     if (row.variant !== null || row.condition !== null) {
       damaged('slots: empty pocket has card details');
+    }
+    // An empty pocket can only have been acknowledged as a Pokédex pocket (no chase card).
+    if (seenCardId !== null && dexNumber === null) {
+      damaged('slots: seen_card_id on an empty pocket without dex_number');
     }
     return {
       id: row.id,
@@ -247,6 +288,8 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
       cardId: null,
       variant: null,
       condition: null,
+      dexNumber,
+      seenCardId,
     };
   }
   if (!isId(row.card_id)) damaged('slots: card_id invalid');
@@ -261,6 +304,8 @@ function parseSlot(value: unknown): typeof slots.$inferInsert {
     cardId: row.card_id,
     variant,
     condition: row.condition,
+    dexNumber,
+    seenCardId,
   };
 }
 
