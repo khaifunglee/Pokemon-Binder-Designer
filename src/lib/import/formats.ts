@@ -1,5 +1,5 @@
-import { parseCsv } from './csv';
-import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
+import { parseCsv } from "./csv";
+import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from "./types";
 
 /**
  * Header-driven CSV import. TCGplayer's export format is stable and
@@ -12,43 +12,51 @@ import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
 /** Column synonyms → normalized keys, lowercase-trimmed for lookup. */
 const HEADER_SYNONYMS: Record<string, keyof RawRow> = {
   // name
-  'simple name': 'name',
-  'product name': 'name',
-  'card name': 'name',
-  name: 'name',
-  card: 'name',
+  "simple name": "name",
+  "product name": "name",
+  "card name": "name",
+  name: "name",
+  card: "name",
   // set code
-  'set code': 'setCode',
-  'set id': 'setCode',
-  code: 'setCode',
+  "set code": "setCode",
+  "set id": "setCode",
+  code: "setCode",
   // set name
-  set: 'setName',
-  'set name': 'setName',
-  edition: 'setName',
+  set: "setName",
+  "set name": "setName",
+  edition: "setName",
   // number
-  'card number': 'number',
-  number: 'number',
-  'collector number': 'number',
-  no: 'number',
-  '#': 'number',
+  "card number": "number",
+  number: "number",
+  "collector number": "number",
+  no: "number",
+  "#": "number",
   // quantity
-  quantity: 'quantity',
-  qty: 'quantity',
-  count: 'quantity',
+  quantity: "quantity",
+  qty: "quantity",
+  count: "quantity",
   // variant
-  printing: 'variant',
-  variant: 'variant',
-  variance: 'variant',
-  foil: 'variant',
+  printing: "variant",
+  variant: "variant",
+  variance: "variant",
+  foil: "variant",
   // condition
-  condition: 'condition',
-  'card condition': 'condition',
+  condition: "condition",
+  "card condition": "condition",
   // product line: only used by the skip rules (other games, Japanese)
-  'product line': 'productLine',
-  category: 'productLine',
-  game: 'productLine',
+  "product line": "productLine",
+  category: "productLine",
+  game: "productLine",
   // rarity: only used by the sealed-product rule
-  rarity: 'rarity',
+  rarity: "rarity",
+  // pkmnbindr binder export (headers are lowercased before lookup)
+  "card.name": "name",
+  "card.set.id": "setCode",
+  "card.set.name": "setName",
+  "card.number": "number",
+  "card.rarity": "rarity",
+  "card.reverseholo": "reverseHolo",
+  position: "position",
 };
 
 interface RawRow {
@@ -61,27 +69,29 @@ interface RawRow {
   condition?: string;
   productLine?: string;
   rarity?: string;
+  reverseHolo?: string;
+  position?: string;
 }
 
 const VARIANT_SYNONYMS: Record<string, string> = {
-  normal: 'normal',
-  'non holo': 'normal',
-  'non-holo': 'normal',
-  holo: 'holofoil',
-  holofoil: 'holofoil',
-  foil: 'holofoil',
-  'reverse holo': 'reverseHolofoil',
-  'reverse holofoil': 'reverseHolofoil',
-  'reverse-holo': 'reverseHolofoil',
-  reverse: 'reverseHolofoil',
-  '1st edition': '1stEditionNormal',
-  '1st edition normal': '1stEditionNormal',
-  'first edition': '1stEditionNormal',
-  '1st edition holofoil': '1stEditionHolofoil',
-  '1st edition holo': '1stEditionHolofoil',
-  'first edition holofoil': '1stEditionHolofoil',
-  unlimited: 'unlimited',
-  'unlimited holofoil': 'unlimitedHolofoil',
+  normal: "normal",
+  "non holo": "normal",
+  "non-holo": "normal",
+  holo: "holofoil",
+  holofoil: "holofoil",
+  foil: "holofoil",
+  "reverse holo": "reverseHolofoil",
+  "reverse holofoil": "reverseHolofoil",
+  "reverse-holo": "reverseHolofoil",
+  reverse: "reverseHolofoil",
+  "1st edition": "1stEditionNormal",
+  "1st edition normal": "1stEditionNormal",
+  "first edition": "1stEditionNormal",
+  "1st edition holofoil": "1stEditionHolofoil",
+  "1st edition holo": "1stEditionHolofoil",
+  "first edition holofoil": "1stEditionHolofoil",
+  unlimited: "unlimited",
+  "unlimited holofoil": "unlimitedHolofoil",
 };
 
 export function normalizeVariant(raw: string | undefined): string | null {
@@ -94,24 +104,31 @@ export function normalizeVariant(raw: string | undefined): string | null {
 /** "025/198" → "025"; trims whitespace, keeps alpha numbers ("TG12"). */
 export function normalizeNumber(raw: string | undefined): string | null {
   if (!raw) return null;
-  const beforeSlash = raw.split('/')[0].trim();
-  return beforeSlash === '' ? null : beforeSlash;
+  const beforeSlash = raw.split("/")[0].trim();
+  return beforeSlash === "" ? null : beforeSlash;
 }
 
 /** Header signatures, checked in order; see the step 4b design, section 1. */
 export function detectFormat(headerKeys: string[]): ImportFormat {
   const has = (k: string) => headerKeys.includes(k);
   // pkmnbindr binder export: position,card.id,card.name,…
-  if (has('position') && has('card.id')) return 'pkmnbindr';
+  if (has("position") && has("card.id")) return "pkmnbindr";
   // TCGplayer app export: Product Line,Set Name,Product Name,…,Printing
-  if (has('product line') && has('set name') && has('product name') && has('printing')) {
-    return 'tcgplayer';
+  if (
+    has("product line") &&
+    has("set name") &&
+    has("product name") &&
+    has("printing")
+  ) {
+    return "tcgplayer";
   }
   // Older TCGplayer layout (unverified): Simple Name,Set Code,Printing
-  if (has('simple name') && has('set code') && has('printing')) return 'tcgplayer';
+  if (has("simple name") && has("set code") && has("printing"))
+    return "tcgplayer";
   // Collectr (unverified, column names from CardCurrent's guide)
-  if (has('product name') && (has('variance') || has('card condition'))) return 'collectr';
-  return 'generic';
+  if (has("product name") && (has("variance") || has("card condition")))
+    return "collectr";
+  return "generic";
 }
 
 export interface SkipFields {
@@ -131,37 +148,48 @@ export function skipKindFor(fields: SkipFields): SkipKind | null {
 
   // Japanese is checked before not-Pokémon: "Pokemon Japan" is not a Pokémon match.
   if (
-    (line !== null && line.includes('japan')) ||
-    (condition !== null && condition.endsWith('- japanese')) ||
-    (fields.format === 'pkmnbindr' && setCode !== null && setCode.endsWith('_ja'))
+    (line !== null && line.includes("japan")) ||
+    (condition !== null && condition.endsWith("- japanese")) ||
+    (fields.format === "pkmnbindr" &&
+      setCode !== null &&
+      setCode.endsWith("_ja"))
   ) {
-    return 'japanese';
+    return "japanese";
   }
-  if (condition === 'unopened') return 'sealed';
-  if (fields.format === 'tcgplayer' && fields.number === null && fields.rarity === null) {
-    return 'sealed';
+  if (condition === "unopened") return "sealed";
+  if (
+    fields.format === "tcgplayer" &&
+    fields.number === null &&
+    fields.rarity === null
+  ) {
+    return "sealed";
   }
-  if (line !== null && line !== '') {
-    const folded = line.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (!/^pokemon( tcg)?$/.test(folded)) return 'not-pokemon';
+  if (line !== null && line !== "") {
+    const folded = line.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (!/^pokemon( tcg)?$/.test(folded)) return "not-pokemon";
   }
   return null;
 }
 
 const SKIP_REASONS: Record<SkipKind, string> = {
-  'bad-quantity': 'bad quantity',
-  'no-identity': 'no card name or number',
-  japanese: 'Japanese card',
-  sealed: 'sealed product',
-  'not-pokemon': 'not a Pokémon card',
+  "bad-quantity": "bad quantity",
+  "no-identity": "no card name or number",
+  japanese: "Japanese card",
+  sealed: "sealed product",
+  "not-pokemon": "not a Pokémon card",
 };
 
 export function parseImportCsv(text: string): ParsedImport {
   const table = parseCsv(text);
-  if (table.length === 0) return { format: 'generic', rows: [], skipped: [] };
+  if (table.length === 0) return { format: "generic", rows: [], skipped: [] };
 
   // Excel's "CSV UTF-8" prepends a BOM that would hide the first header.
-  const headerKeys = table[0].map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+  const headerKeys = table[0].map((h) =>
+    h
+      .replace(/^\uFEFF/, "")
+      .trim()
+      .toLowerCase(),
+  );
   const format = detectFormat(headerKeys);
 
   // Column index → normalized field. First synonym match wins per field,
@@ -170,10 +198,14 @@ export function parseImportCsv(text: string): ParsedImport {
   const claimed = new Set<keyof RawRow>();
   // More-specific (longer) header names claim their field first, so
   // TCGplayer's "Simple Name" wins the name field over its "Name" column.
-  const entries = [...headerKeys.entries()].sort(([, a], [, b]) => b.length - a.length);
+  const entries = [...headerKeys.entries()].sort(
+    ([, a], [, b]) => b.length - a.length,
+  );
   for (const [idx, key] of entries) {
     // Own-key check: a header named "constructor" must not hit Object.prototype.
-    const field = Object.hasOwn(HEADER_SYNONYMS, key) ? HEADER_SYNONYMS[key] : undefined;
+    const field = Object.hasOwn(HEADER_SYNONYMS, key)
+      ? HEADER_SYNONYMS[key]
+      : undefined;
     if (field && !claimed.has(field)) {
       mapping.set(idx, field);
       claimed.add(field);
@@ -181,7 +213,9 @@ export function parseImportCsv(text: string): ParsedImport {
   }
 
   const rows: ImportRow[] = [];
-  const skipped: ParsedImport['skipped'] = [];
+  // Parallel to rows: numeric pkmnbindr position, or null when absent/non-numeric.
+  const positions: (number | null)[] = [];
+  const skipped: ParsedImport["skipped"] = [];
 
   for (let r = 1; r < table.length; r++) {
     const line = r + 1;
@@ -193,7 +227,11 @@ export function parseImportCsv(text: string): ParsedImport {
 
     const quantity = raw.quantity === undefined ? 1 : Number(raw.quantity);
     if (!Number.isFinite(quantity) || quantity < 1) {
-      skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${raw.quantity}"` });
+      skipped.push({
+        line,
+        kind: "bad-quantity",
+        reason: `bad quantity "${raw.quantity}"`,
+      });
       continue;
     }
     const number = normalizeNumber(raw.number);
@@ -211,9 +249,23 @@ export function parseImportCsv(text: string): ParsedImport {
       continue;
     }
     if (!name && !number) {
-      skipped.push({ line, kind: 'no-identity', reason: 'no card name or number' });
+      skipped.push({
+        line,
+        kind: "no-identity",
+        reason: "no card name or number",
+      });
       continue;
     }
+
+    // pkmnbindr has no variant column, only a reverse-holo flag.
+    const isReverseHolo =
+      format === "pkmnbindr" && raw.reverseHolo?.toLowerCase() === "true";
+    const variantRaw = isReverseHolo ? "Reverse Holo" : (raw.variant ?? null);
+    positions.push(
+      raw.position !== undefined && /^\d{1,9}$/.test(raw.position)
+        ? Number(raw.position)
+        : null,
+    );
 
     rows.push({
       line,
@@ -222,10 +274,27 @@ export function parseImportCsv(text: string): ParsedImport {
       setName: raw.setName ?? null,
       number,
       quantity: Math.floor(quantity),
-      variantHint: normalizeVariant(raw.variant),
-      variantRaw: raw.variant ?? null,
+      variantHint: isReverseHolo
+        ? "reverseHolofoil"
+        : normalizeVariant(raw.variant),
+      variantRaw,
       condition: raw.condition ?? null,
     });
+  }
+
+  if (format === "pkmnbindr") {
+    // Stable sort (guaranteed in modern JS): equal positions and bad
+    // positions keep file order; bad positions go after all numeric ones.
+    const order = rows.map((_, i) => i);
+    order.sort((a, b) => {
+      const pa = positions[a];
+      const pb = positions[b];
+      if (pa === null && pb === null) return 0;
+      if (pa === null) return 1;
+      if (pb === null) return -1;
+      return pa - pb;
+    });
+    return { format, rows: order.map((i) => rows[i]), skipped };
   }
 
   return { format, rows, skipped };

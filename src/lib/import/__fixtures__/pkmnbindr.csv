@@ -1,4 +1,23 @@
-Card Name,Set,Number,Variant,Quantity
-Pikachu,cel25,5,Normal,1
-Mew,cel25,11,Holofoil,2
-Professor's Research,cel25,24,Reverse Holo,1
+position,card.id,card.name,card.set.id,card.set.name,card.set.series,card.number,card.artist,card.rarity,card.types,card.subtypes,card.nationalPokedexNumbers,card.reverseHolo
+0,me6-017/103,Arboliva,me6,Delta Reign,Mega Evolution,017/103,Aliya Chen,Uncommon,Grass,Stage 2,930,false
+1,me6-017/103,Arboliva,me6,Delta Reign,Mega Evolution,017/103,Aliya Chen,Uncommon,Grass,Stage 2,930,false
+3,me6-017/103,Arboliva,me6,Delta Reign,Mega Evolution,017/103,Aliya Chen,Uncommon,Grass,Stage 2,930,true
+4,sv4pt5-104,Arboliva,sv4pt5,Paldean Fates,Scarlet & Violet,104,Hideki Ishikawa,Shiny Rare,Grass,Stage 2,930,false
+5,sv1-23,Arboliva,sv1,Scarlet & Violet,Scarlet & Violet,23,Kouki Saitou,Rare,Grass,Stage 2,930,false
+6,base1-1,Alakazam,base1,Base,Base,1,Ken Sugimori,Rare Holo,Psychic,Stage 2,65,false
+7,base1-1,Alakazam,base1,Base,Base,1,Ken Sugimori,Rare Holo,Psychic,Stage 2,65,false
+8,base1-1,Alakazam,base1,Base,Base,1,Ken Sugimori,Rare Holo,Psychic,Stage 2,65,false
+9,base1-1,Alakazam,base1,Base,Base,1,Ken Sugimori,Rare Holo,Psychic,Stage 2,65,false
+10,me6-108/103,Electivire,me6,Delta Reign,Mega Evolution,108/103,Rianti Hidayat,Illustration Rare,Lightning,Stage 1,466,false
+11,swsh10tg-TG03,Kingdra,swsh10tg,Astral Radiance Trainer Gallery,Sword & Shield,TG03,Taira Akitsu,Trainer Gallery Rare Holo,Water,Stage 2,230,false
+12,me55c-33/181,Pikachu & Zekrom-GX,me55c,30th Celebration: Classic Collection,Mega Evolution,33/181,Mitsuhiro Arita,Rare Holo GX,Lightning,Basic;GX;TAG TEAM,25,false
+13,mep-001,Meganium,mep,Mega Evolution Black Star Promos,Mega Evolution,001,Uninori,Promo,Grass,Stage 2,154,false
+14,mcd26-004/015,Pikachu,mcd26,McDonald's Collection 2026,Other,004/015,kodama,,Lightning,Basic,25,false
+15,sv6-132,Farfetch'd,sv6,Twilight Masquerade,Scarlet & Violet,132,miki kudo,Common,Colorless,Basic,83,false
+16,sv9-155,Professor's Research,sv9,Journey Together,Scarlet & Violet,155,Taira Akitsu,Common,,Supporter,,false
+17,me6-055/103,Nidoran♀,me6,Delta Reign,Mega Evolution,055/103,tayu,Common,Darkness,Basic,29,false
+18,sv3pt5-32,Nidoran ♂,sv3pt5,151,Scarlet & Violet,32,Shiburingaru,Common,Darkness,Basic,32,false
+19,zsv10pt5-46,Excadrill ex,zsv10pt5,Black Bolt,Scarlet & Violet,46,N-DESIGN Inc.,Double Rare,Fighting,Stage 1;ex,530,false
+20,me55c-114/264,Mew VMAX,me55c,30th Celebration: Classic Collection,Mega Evolution,114/264,5ban Graphics,Holo Rare VMAX,Psychic,VMAX,151,false
+21,mee-001,Basic Grass Energy,mee,Mega Evolution Energies,Mega Evolution,001,,,,Basic,,false
+22,m7_ja-6,Treecko,m7_ja,Aura Seeker,Mega Evolution,6,Alex Braun,Common,Grass,Basic,252,false
