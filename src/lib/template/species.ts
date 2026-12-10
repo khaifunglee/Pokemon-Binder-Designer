@@ -51,7 +51,7 @@ export function cleanSpeciesName(cardName: string): string {
   return name.trim();
 }
 
-function compareEarliestPrintFirst(a: SpeciesCard, b: SpeciesCard): number {
+export function compareEarliestPrintFirst(a: SpeciesCard, b: SpeciesCard): number {
   if (a.releaseDate !== b.releaseDate) {
     // Unknown dates sort after real ones.
     if (a.releaseDate === '') return 1;
