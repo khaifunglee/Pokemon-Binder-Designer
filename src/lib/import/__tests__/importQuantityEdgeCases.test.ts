@@ -24,7 +24,7 @@ describe('parseImportCsv quantity cells', () => {
   ])('skips quantity %s with a reason', (cell, reason) => {
     const parsed = parseQuantity(cell);
     expect(parsed.rows).toEqual([]);
-    expect(parsed.skipped).toEqual([{ line: 2, reason }]);
+    expect(parsed.skipped).toEqual([{ line: 2, kind: 'bad-quantity', reason }]);
   });
 
   it.each([

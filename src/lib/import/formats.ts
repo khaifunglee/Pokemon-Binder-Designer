@@ -1,5 +1,5 @@
 import { parseCsv } from './csv';
-import type { ImportFormat, ImportRow, ParsedImport } from './types';
+import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
 
 /**
  * Header-driven CSV import. TCGplayer's export format is stable and
@@ -42,6 +42,13 @@ const HEADER_SYNONYMS: Record<string, keyof RawRow> = {
   foil: 'variant',
   // condition
   condition: 'condition',
+  'card condition': 'condition',
+  // product line: only used by the skip rules (other games, Japanese)
+  'product line': 'productLine',
+  category: 'productLine',
+  game: 'productLine',
+  // rarity: only used by the sealed-product rule
+  rarity: 'rarity',
 };
 
 interface RawRow {
@@ -52,6 +59,8 @@ interface RawRow {
   quantity?: string;
   variant?: string;
   condition?: string;
+  productLine?: string;
+  rarity?: string;
 }
 
 const VARIANT_SYNONYMS: Record<string, string> = {
@@ -77,7 +86,9 @@ const VARIANT_SYNONYMS: Record<string, string> = {
 
 export function normalizeVariant(raw: string | undefined): string | null {
   if (!raw) return null;
-  return VARIANT_SYNONYMS[raw.trim().toLowerCase()] ?? null;
+  const key = raw.trim().toLowerCase();
+  // Own-key check: a file cell like "constructor" must not hit Object.prototype.
+  return Object.hasOwn(VARIANT_SYNONYMS, key) ? VARIANT_SYNONYMS[key] : null;
 }
 
 /** "025/198" → "025"; trims whitespace, keeps alpha numbers ("TG12"). */
@@ -87,22 +98,70 @@ export function normalizeNumber(raw: string | undefined): string | null {
   return beforeSlash === '' ? null : beforeSlash;
 }
 
-function detectFormat(headerKeys: string[]): ImportFormat {
+/** Header signatures, checked in order; see the step 4b design, section 1. */
+export function detectFormat(headerKeys: string[]): ImportFormat {
   const has = (k: string) => headerKeys.includes(k);
-  // TCGplayer app export: Quantity,Name,Simple Name,Set,Card Number,Set Code,Printing,…
+  // pkmnbindr binder export: position,card.id,card.name,…
+  if (has('position') && has('card.id')) return 'pkmnbindr';
+  // TCGplayer app export: Product Line,Set Name,Product Name,…,Printing
+  if (has('product line') && has('set name') && has('product name') && has('printing')) {
+    return 'tcgplayer';
+  }
+  // Older TCGplayer layout (unverified): Simple Name,Set Code,Printing
   if (has('simple name') && has('set code') && has('printing')) return 'tcgplayer';
-  // Collectr (reconstructed): Product Name,Set,Card Number,…
-  if (has('product name')) return 'collectr';
-  // pkmnbindr (reconstructed): Card Name/Name,Set,Number,Variant,Quantity
-  if (has('variant') && (has('number') || has('card number'))) return 'pkmnbindr';
+  // Collectr (unverified, column names from CardCurrent's guide)
+  if (has('product name') && (has('variance') || has('card condition'))) return 'collectr';
   return 'generic';
 }
+
+export interface SkipFields {
+  productLine: string | null;
+  condition: string | null;
+  number: string | null;
+  rarity: string | null;
+  setCode: string | null;
+  format: ImportFormat;
+}
+
+/** Why a row is not an English Pokémon single, or null when it is one. */
+export function skipKindFor(fields: SkipFields): SkipKind | null {
+  const line = fields.productLine?.trim().toLowerCase() ?? null;
+  const condition = fields.condition?.trim().toLowerCase() ?? null;
+  const setCode = fields.setCode?.trim().toLowerCase() ?? null;
+
+  // Japanese is checked before not-Pokémon: "Pokemon Japan" is not a Pokémon match.
+  if (
+    (line !== null && line.includes('japan')) ||
+    (condition !== null && condition.endsWith('- japanese')) ||
+    (fields.format === 'pkmnbindr' && setCode !== null && setCode.endsWith('_ja'))
+  ) {
+    return 'japanese';
+  }
+  if (condition === 'unopened') return 'sealed';
+  if (fields.format === 'tcgplayer' && fields.number === null && fields.rarity === null) {
+    return 'sealed';
+  }
+  if (line !== null && line !== '') {
+    const folded = line.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!/^pokemon( tcg)?$/.test(folded)) return 'not-pokemon';
+  }
+  return null;
+}
+
+const SKIP_REASONS: Record<SkipKind, string> = {
+  'bad-quantity': 'bad quantity',
+  'no-identity': 'no card name or number',
+  japanese: 'Japanese card',
+  sealed: 'sealed product',
+  'not-pokemon': 'not a Pokémon card',
+};
 
 export function parseImportCsv(text: string): ParsedImport {
   const table = parseCsv(text);
   if (table.length === 0) return { format: 'generic', rows: [], skipped: [] };
 
-  const headerKeys = table[0].map((h) => h.trim().toLowerCase());
+  // Excel's "CSV UTF-8" prepends a BOM that would hide the first header.
+  const headerKeys = table[0].map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
   const format = detectFormat(headerKeys);
 
   // Column index → normalized field. First synonym match wins per field,
@@ -113,7 +172,8 @@ export function parseImportCsv(text: string): ParsedImport {
   // TCGplayer's "Simple Name" wins the name field over its "Name" column.
   const entries = [...headerKeys.entries()].sort(([, a], [, b]) => b.length - a.length);
   for (const [idx, key] of entries) {
-    const field = HEADER_SYNONYMS[key];
+    // Own-key check: a header named "constructor" must not hit Object.prototype.
+    const field = Object.hasOwn(HEADER_SYNONYMS, key) ? HEADER_SYNONYMS[key] : undefined;
     if (field && !claimed.has(field)) {
       mapping.set(idx, field);
       claimed.add(field);
@@ -133,13 +193,25 @@ export function parseImportCsv(text: string): ParsedImport {
 
     const quantity = raw.quantity === undefined ? 1 : Number(raw.quantity);
     if (!Number.isFinite(quantity) || quantity < 1) {
-      skipped.push({ line, reason: `bad quantity "${raw.quantity}"` });
+      skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${raw.quantity}"` });
       continue;
     }
     const number = normalizeNumber(raw.number);
     const name = raw.name ?? null;
+    const skipKind = skipKindFor({
+      productLine: raw.productLine ?? null,
+      condition: raw.condition ?? null,
+      number,
+      rarity: raw.rarity ?? null,
+      setCode: raw.setCode ?? null,
+      format,
+    });
+    if (skipKind !== null) {
+      skipped.push({ line, kind: skipKind, reason: SKIP_REASONS[skipKind] });
+      continue;
+    }
     if (!name && !number) {
-      skipped.push({ line, reason: 'no card name or number' });
+      skipped.push({ line, kind: 'no-identity', reason: 'no card name or number' });
       continue;
     }
 
@@ -151,6 +223,7 @@ export function parseImportCsv(text: string): ParsedImport {
       number,
       quantity: Math.floor(quantity),
       variantHint: normalizeVariant(raw.variant),
+      variantRaw: raw.variant ?? null,
       condition: raw.condition ?? null,
     });
   }

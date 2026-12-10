@@ -13,12 +13,17 @@ export interface ImportRow {
   quantity: number;
   /** Canonical variant key (KNOWN_VARIANTS) when recognizable. */
   variantHint: string | null;
+  /** The file's variant text, trimmed; null when the cell is empty. */
+  variantRaw: string | null;
   condition: string | null;
 }
+
+/** Why a line was not imported as a card. */
+export type SkipKind = 'bad-quantity' | 'no-identity' | 'japanese' | 'sealed' | 'not-pokemon';
 
 export interface ParsedImport {
   format: ImportFormat;
   rows: ImportRow[];
   /** Lines skipped with a reason (bad quantity, no identifying fields…). */
-  skipped: { line: number; reason: string }[];
+  skipped: { line: number; kind: SkipKind; reason: string }[];
 }

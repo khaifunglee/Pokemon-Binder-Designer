@@ -420,6 +420,7 @@ describe('applyImport', () => {
     number: null,
     quantity,
     variantHint: null,
+    variantRaw: null,
     condition: null,
   });
   const matched = (cardId: string, variant: string, quantity: number, line = 2): MatchedImportRow => ({
