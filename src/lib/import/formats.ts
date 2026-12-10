@@ -48,9 +48,9 @@ const HEADER_SYNONYMS: Record<string, keyof RawRow> = {
   // condition
   condition: 'condition',
   'card condition': 'condition',
-  // product line: only used by the skip rules (other games, Japanese)
+  // product line: only used by the skip rules (other games, Japanese).
+  // Collectr's "Category" also means the game, but only for format 'collectr' (see headerField).
   'product line': 'productLine',
-  category: 'productLine',
   game: 'productLine',
   // rarity: only used by the sealed-product rule
   rarity: 'rarity',
@@ -113,6 +113,17 @@ export function normalizeNumber(raw: string | undefined): string | null {
   if (!raw) return null;
   const beforeSlash = raw.split('/')[0].trim();
   return beforeSlash === '' ? null : beforeSlash;
+}
+
+/**
+ * The field a header maps to. Collectr's "Category" holds the game; in other
+ * CSVs a Category column is usually the card category (Trainer, Energy), which
+ * must not make the skip rules drop the row as "not a Pokémon card".
+ */
+function headerField(key: string, format: ImportFormat): keyof RawRow | undefined {
+  if (key === 'category') return format === 'collectr' ? 'productLine' : undefined;
+  // Own-key check: a header named "constructor" must not hit Object.prototype.
+  return Object.hasOwn(HEADER_SYNONYMS, key) ? HEADER_SYNONYMS[key] : undefined;
 }
 
 /** Header signatures, checked in order; see the step 4b design, section 1. */
@@ -193,8 +204,7 @@ export function parseImportCsv(text: string): ParsedImport {
   // TCGplayer's "Simple Name" wins the name field over its "Name" column.
   const entries = [...headerKeys.entries()].sort(([, a], [, b]) => b.length - a.length);
   for (const [idx, key] of entries) {
-    // Own-key check: a header named "constructor" must not hit Object.prototype.
-    const field = Object.hasOwn(HEADER_SYNONYMS, key) ? HEADER_SYNONYMS[key] : undefined;
+    const field = headerField(key, format);
     if (field && !claimed.has(field)) {
       mapping.set(idx, field);
       claimed.add(field);

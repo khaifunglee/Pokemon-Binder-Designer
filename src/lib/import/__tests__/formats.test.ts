@@ -362,6 +362,21 @@ describe('parseImportCsv — generic fallback and row validation', () => {
     ]);
   });
 
+  it('treats a generic Category column as card data, not the game', () => {
+    const parsed = parseImportCsv(
+      "Name,Category,Set,Number\nProfessor's Research,Trainer,Base,88\nFire Energy,Energy,Base,98\n",
+    );
+    expect(parsed.format).toBe('generic');
+    expect(parsed.rows.map((r) => r.name)).toEqual(["Professor's Research", 'Fire Energy']);
+    expect(parsed.skipped).toEqual([]);
+  });
+
+  it('still reads a generic Game or Product Line column as the game', () => {
+    const parsed = parseImportCsv('Name,Game,Number\nMew,Magic,1\nMewtwo,Pokemon,10\n');
+    expect(parsed.rows.map((r) => r.name)).toEqual(['Mewtwo']);
+    expect(parsed.skipped).toEqual([{ line: 2, kind: 'not-pokemon', reason: 'not a Pokémon card' }]);
+  });
+
   it('keeps a quantity of 5000 (no cap)', () => {
     const parsed = parseImportCsv('Name,Qty\nMew,5000\n');
     expect(parsed.rows[0].quantity).toBe(5000);
