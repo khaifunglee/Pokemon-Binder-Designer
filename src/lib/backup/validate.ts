@@ -12,7 +12,6 @@ import {
 import { layoutSpec } from '../binder/layout';
 import { isSupportedCurrency } from '../currency';
 import { KNOWN_VARIANTS } from '../tcgdex/mappers';
-import { hasDeceptiveCharacters } from '../text';
 import {
   BACKUP_FORMAT,
   CURRENT_SCHEMA_VERSION,
@@ -26,6 +25,7 @@ import {
   type BackupSet,
   type RawRow,
 } from './format';
+import { isBoundedString, isId, isShownText } from './fieldRules';
 import { upgradeData } from './upgrades';
 
 /**
@@ -53,7 +53,6 @@ const TOO_NEW = 'This backup is from a newer version of the app. Update the app,
 const TOO_OLD = "This backup is from an older version of the app and can't be restored.";
 const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
 
-const MAX_ID_LENGTH = 200;
 const MAX_NAME_LENGTH = 200;
 // Looser than the 200 the app now writes: older duplicateBinder appended " (copy)" with no cap.
 const MAX_BINDER_NAME_LENGTH = 1000;
@@ -126,19 +125,6 @@ function hasOwn(object: PlainObject, key: string): boolean {
 
 function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
-}
-
-function isBoundedString(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string' && value.length <= maxLength;
-}
-
-/** Text shown as the user's own words: no controls or bidi tricks from a crafted file. */
-function isShownText(value: unknown, maxLength: number): value is string {
-  return isBoundedString(value, maxLength) && !hasDeceptiveCharacters(value);
-}
-
-function isId(value: unknown): value is string {
-  return isBoundedString(value, MAX_ID_LENGTH) && value.length > 0;
 }
 
 function includes<T extends string>(list: readonly T[], value: unknown): value is T {
