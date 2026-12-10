@@ -39,7 +39,7 @@ Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisi
   stripping, a Hermes-linear name regex, and 5 MB / 20,000-row / 500-char limits.
 - **Simulator fixes (2026-12-10):** a number match whose name disagrees (e.g. "Pikachu" at SVI
   025, which is Toedscool) is now a "Won't be imported" problem in every set (`namesAgree`, lenient
-  on accents, brackets, suffixes and extra words), and a Quantity 0 row is skipped as "0 copies"
+  on accents, brackets, suffixes and extra words), and a Quantity 0 row is skipped as "with 0 copies"
   instead of "unreadable".
 - **Not yet done:** PR.
 - **Backlog added:** #17 a dedicated Collectr adapter (needs a real export), #18 TCGplayer `.txt`

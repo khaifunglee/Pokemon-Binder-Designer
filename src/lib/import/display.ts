@@ -47,12 +47,12 @@ export function formatLabel(format: ImportFormat): string {
   return FORMAT_LABELS[format];
 }
 
-// Display order of the skip reasons; zero-quantity reads "0 copies"; bad-quantity and no-identity both read "unreadable".
+// Display order of the skip reasons; zero-quantity reads "with 0 copies"; bad-quantity and no-identity both read "unreadable".
 const SKIP_GROUPS: { label: string; kinds: SkipKind[] }[] = [
   { label: 'Japanese', kinds: ['japanese'] },
   { label: 'sealed', kinds: ['sealed'] },
   { label: 'not Pokémon', kinds: ['not-pokemon'] },
-  { label: '0 copies', kinds: ['zero-quantity'] },
+  { label: 'with 0 copies', kinds: ['zero-quantity'] },
   { label: 'unreadable', kinds: ['bad-quantity', 'no-identity'] },
 ];
 
