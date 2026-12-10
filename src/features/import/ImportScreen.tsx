@@ -1,6 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import {
@@ -14,7 +13,7 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { applyImport, resolveImport } from '../../db/importService';
+import { applyImport, readImportText, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
 import {
@@ -62,7 +61,8 @@ export function ImportScreen({ route, navigation }: Props) {
 
     setPhase({ kind: 'resolving' });
     try {
-      const text = await FileSystem.readAsStringAsync(result.assets[0].uri);
+      const asset = result.assets[0];
+      const text = await readImportText(asset.uri, asset.size);
       const parsed = parseImportCsv(text);
       const resolution = await resolveImport(db, parsed.rows);
       setPhase({

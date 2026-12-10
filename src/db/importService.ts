@@ -1,7 +1,8 @@
 import { asc, count, eq, max } from 'drizzle-orm';
+import * as FileSystem from 'expo-file-system/legacy';
 
 import { findImportBlock } from '../lib/import/block';
-import { growthFitsBackup } from '../lib/import/limits';
+import { assertImportFileFits, growthFitsBackup } from '../lib/import/limits';
 import { planImport, resolveRowSets, resolveRows } from '../lib/import/resolve';
 import type { CardRef } from '../lib/import/resolve';
 import type {
@@ -19,6 +20,24 @@ import { UserFacingError } from '../lib/userFacingError';
 import { binders, pages, sets, slots } from './schema';
 
 export type { ImportProblem, ImportResolution, MatchedImportRow };
+
+/**
+ * Read a picked CSV, checking its size first so a huge file is never read
+ * into memory. Uses the picker's size when it gave one, else the size on disk.
+ */
+export async function readImportText(
+  uri: string,
+  pickerSize: number | null | undefined,
+): Promise<string> {
+  if (pickerSize !== null && pickerSize !== undefined) {
+    assertImportFileFits(pickerSize);
+  } else {
+    const info = await FileSystem.getInfoAsync(uri);
+    // A missing file fails in the read below, with the screen's generic message.
+    if (info.exists) assertImportFileFits(info.size);
+  }
+  return FileSystem.readAsStringAsync(uri);
+}
 
 /**
  * Resolve parsed CSV rows to concrete cards against the local catalogue. Rows
