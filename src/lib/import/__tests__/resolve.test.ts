@@ -9,8 +9,10 @@ import {
 } from '../resolve';
 import type { CardRef, SetRef, SetResolution } from '../resolve';
 import { parseImportCsv } from '../formats';
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { spawnSync } from 'child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { dirname, join } from 'path';
 
 const sets: SetRef[] = [
   { id: 'sv1', name: 'Scarlet & Violet', ptcgoCode: 'SVI' },
@@ -138,6 +140,51 @@ describe('normalizeCardName', () => {
     expect(normalizeCardName("Professor's Research [Professor Juniper]")).toBe(
       normalizeCardName("Professor's Research (Professor Juniper)"),
     );
+  });
+});
+
+describe('normalizeCardName on long whitespace runs', () => {
+  // Non-ASCII on purpose: Hermes only backtracks quadratically on such strings.
+  const longName = `Flabébé${' '.repeat(50_000)}Ex`;
+
+  it('normalizes a 50k-space name quickly', () => {
+    const started = Date.now();
+    expect(normalizeCardName(longName)).toBe('flabébé ex');
+    expect(Date.now() - started).toBeLessThan(100);
+  });
+
+  // V8 hides the quadratic backtracking that Hermes (the app's engine) hits,
+  // so the same check also runs in the Hermes VM React Native ships, when the
+  // package has one for this platform.
+  const hermesBin = join(
+    dirname(require.resolve('react-native/package.json')),
+    'sdks/hermesc',
+    process.platform === 'darwin' ? 'osx-bin' : 'linux64-bin',
+    'hermes',
+  );
+  const source = normalizeCardName.toString();
+  // Coverage instrumentation adds counters Hermes can't see.
+  const runnable = existsSync(hermesBin) && !source.includes('cov_');
+  (runnable ? it : it.skip)('normalizes a 50k-space name quickly under Hermes', () => {
+    const script = [
+      `var normalizeCardName = ${source};`,
+      `var name = 'Flab\\u00e9b\\u00e9' + new Array(50001).join(' ') + 'Ex';`,
+      'var started = Date.now();',
+      'var result = normalizeCardName(name);',
+      "print(JSON.stringify({ result: result, ms: Date.now() - started }));",
+    ].join('\n');
+    const dir = mkdtempSync(join(tmpdir(), 'hermes-'));
+    const file = join(dir, 'normalize.js');
+    writeFileSync(file, script);
+    try {
+      const run = spawnSync(hermesBin, [file], { encoding: 'utf8', timeout: 3000 });
+      expect(run.status).toBe(0);
+      const output = JSON.parse(run.stdout) as { result: string; ms: number };
+      expect(output.result).toBe('flabébé ex');
+      expect(output.ms).toBeLessThan(100);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

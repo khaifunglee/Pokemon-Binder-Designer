@@ -92,8 +92,10 @@ export type CardMatch =
 
 /**
  * Compare form for card names: lowercase, brackets as parentheses, "-GX" style
- * hyphens as spaces, trailing male/female signs as " m" / " f", spaces collapsed.
- * Every pattern is anchored or a single literal pass, so it stays linear.
+ * hyphens as spaces, male/female signs as " m" / " f", spaces collapsed.
+ * The signs are swapped as bare literals and the space before them is left to
+ * the collapse: a "\s*♂" pattern retries every start of a long whitespace run,
+ * which Hermes does in quadratic time (40k spaces took seconds).
  */
 export function normalizeCardName(raw: string): string {
   return raw
@@ -101,8 +103,8 @@ export function normalizeCardName(raw: string): string {
     .replace(/\[/g, '(')
     .replace(/\]/g, ')')
     .replace(/-(gx|ex|v|vmax|vstar)\b/g, ' $1')
-    .replace(/\s*♂/g, ' m')
-    .replace(/\s*♀/g, ' f')
+    .replace(/♂/g, ' m')
+    .replace(/♀/g, ' f')
     .replace(/\s+/g, ' ')
     .trim();
 }
