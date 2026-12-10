@@ -4,11 +4,12 @@ import { UserFacingError } from '../userFacingError';
 import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
 
 /**
- * Header-driven CSV import. TCGplayer's export format is stable and
- * detected by signature; pkmnbindr and Collectr signatures are
- * best-effort reconstructions (no official spec) — anything unrecognized
- * falls back to 'generic', which maps headers by synonym, so a format
- * mismatch degrades gracefully instead of failing.
+ * Header-driven CSV import. pkmnbindr and TCGplayer are detected by
+ * signature and locked against the user's real exports (2026-12-08);
+ * Collectr is best-effort, reconstructed from a third-party guide and not
+ * verified against a real export. Anything unrecognized falls back to
+ * 'generic', which maps headers by synonym, so a format mismatch degrades
+ * gracefully instead of failing.
  */
 
 /** Column synonyms → normalized keys, lowercase-trimmed for lookup. */
@@ -196,12 +197,11 @@ export function parseImportCsv(text: string): ParsedImport {
   const headerKeys = table[0].map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
   const format = detectFormat(headerKeys);
 
-  // Column index → normalized field. First synonym match wins per field,
-  // so TCGplayer's "Simple Name" beats its raw "Name" column when both map.
+  // Column index → normalized field, one column per field. More-specific
+  // (longer) header names claim their field first, so TCGplayer's
+  // "Simple Name" wins the name field over its "Name" column.
   const mapping = new Map<number, keyof RawRow>();
   const claimed = new Set<keyof RawRow>();
-  // More-specific (longer) header names claim their field first, so
-  // TCGplayer's "Simple Name" wins the name field over its "Name" column.
   const entries = [...headerKeys.entries()].sort(([, a], [, b]) => b.length - a.length);
   for (const [idx, key] of entries) {
     const field = headerField(key, format);

@@ -1,5 +1,3 @@
-import type { VariantWarning } from './resolve';
-
 export type ImportFormat = 'tcgplayer' | 'pkmnbindr' | 'collectr' | 'generic';
 
 /** One CSV line normalized to our vocabulary, before card resolution. */
@@ -28,6 +26,11 @@ export interface ParsedImport {
   rows: ImportRow[];
   /** Lines skipped with a reason (bad quantity, no identifying fields…). */
   skipped: { line: number; kind: SkipKind; reason: string }[];
+}
+
+/** The file's own variant text, kept so the preview can say what was not found. */
+export interface VariantWarning {
+  requested: string;
 }
 
 export interface MatchedImportRow {

@@ -1,6 +1,14 @@
 import type { StackSlot } from '../binder/stacking';
 import { ORIGINAL_NUMBER_REPRINT_SETS, SET_ALIASES, cleanSetName } from './setAliases';
-import type { ImportProblem, ImportResolution, ImportRow, MatchedImportRow } from './types';
+import type {
+  ImportProblem,
+  ImportResolution,
+  ImportRow,
+  MatchedImportRow,
+  VariantWarning,
+} from './types';
+
+export type { VariantWarning };
 
 /**
  * Pure matching for CSV import: set references and cards resolve against
@@ -143,11 +151,6 @@ export function resolveRowSets(
     }
     return resolution;
   });
-}
-
-/** The file's own variant text, kept so the preview can say what was not found. */
-export interface VariantWarning {
-  requested: string;
 }
 
 export type CardMatch =
