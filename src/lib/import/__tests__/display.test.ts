@@ -1,4 +1,5 @@
-import { displayCount, displayCsvText } from '../display';
+import { displayCount, displayCsvText, formatLabel, placedPagesText, skipBreakdownText } from '../display';
+import type { SkipKind } from '../types';
 
 describe('displayCount', () => {
   it('shows counts up to 999 as they are', () => {
@@ -21,5 +22,57 @@ describe('displayCsvText', () => {
 
   it('keeps ordinary text and emoji joiners', () => {
     expect(displayCsvText('Pikachu ex 👨‍👩')).toBe('Pikachu ex 👨‍👩');
+  });
+});
+
+describe('formatLabel', () => {
+  it('names each format, flagging Collectr as unverified', () => {
+    expect(formatLabel('pkmnbindr')).toBe('pkmnbindr');
+    expect(formatLabel('tcgplayer')).toBe('TCGplayer');
+    expect(formatLabel('collectr')).toBe('Collectr (unverified)');
+    expect(formatLabel('generic')).toBe('Other CSV');
+  });
+});
+
+describe('skipBreakdownText', () => {
+  const skip = (kind: SkipKind) => ({ line: 2, kind, reason: 'x' });
+
+  it('is null when nothing was skipped', () => {
+    expect(skipBreakdownText([])).toBeNull();
+  });
+
+  it('counts skips by reason', () => {
+    expect(skipBreakdownText([skip('japanese'), skip('japanese'), skip('sealed')])).toBe(
+      '3 skipped: 2 Japanese, 1 sealed',
+    );
+  });
+
+  it('reads bad-quantity and no-identity as unreadable, not-pokemon as not Pokémon', () => {
+    expect(skipBreakdownText([skip('bad-quantity'), skip('no-identity')])).toBe(
+      '2 skipped: 2 unreadable',
+    );
+    expect(skipBreakdownText([skip('not-pokemon')])).toBe('1 skipped: 1 not Pokémon');
+  });
+
+  it('orders Japanese, sealed, not Pokémon, unreadable', () => {
+    expect(
+      skipBreakdownText([skip('no-identity'), skip('not-pokemon'), skip('sealed'), skip('japanese')]),
+    ).toBe('4 skipped: 1 Japanese, 1 sealed, 1 not Pokémon, 1 unreadable');
+  });
+
+  it('caps huge counts with displayCount', () => {
+    const many = Array.from({ length: 1000 }, () => skip('sealed'));
+    expect(skipBreakdownText(many)).toBe('999+ skipped: 999+ sealed');
+  });
+});
+
+describe('placedPagesText', () => {
+  it('names one page or a range', () => {
+    expect(placedPagesText(2, 2)).toBe('Placed on page 2.');
+    expect(placedPagesText(2, 4)).toBe('Placed on pages 2–4.');
+  });
+
+  it('is null when nothing was placed', () => {
+    expect(placedPagesText(null, null)).toBeNull();
   });
 });
