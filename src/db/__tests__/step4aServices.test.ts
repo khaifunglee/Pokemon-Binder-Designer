@@ -9,6 +9,8 @@ import { placeIntoSlot } from '../../features/cards/placement';
 import { markOwnedSync, setOwnedState } from '../collectionService';
 import { applyImport, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
+import { clearSpeciesCache, createTemplateBinder } from '../templateService';
+import { loadVariantSources } from '../variantSources';
 import { mergeSlotVariant, swapSlotContents } from '../slots';
 import { countStackOff, countStackOn, stackVariants, unstackVariants } from '../stackingService';
 import {
@@ -19,6 +21,7 @@ import {
   own,
   seedBinder,
   seedCards,
+  seedCatalogue,
   setSettingRaw,
   type TestDb,
 } from './helpers/nodeSqliteDb';
@@ -547,5 +550,51 @@ describe('applyImport', () => {
       fillSlot(t.raw, slotId('b1', 0, 8), null, null);
       expect(applyImport(t.db, 'b1', [matched('c1', 'normal', 1)]).pocketsFilled).toBe(1);
     });
+  });
+});
+
+describe('template slots', () => {
+  const card = (id: string) => t.db.select().from(cards).where(eq(cards.id, id)).all()[0];
+  beforeEach(() => {
+    clearSpeciesCache();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    seedCatalogue(
+      t.raw,
+      [{ id: 's1', releaseDate: '2026-01-01' }],
+      [{ id: 's1-001', setId: 's1', number: '001', name: 'One', variants: ['normal', 'holofoil'] }],
+    );
+  });
+  // Master set: its pockets carry the variant, so the print really sits in a template slot.
+  const createMasterTemplate = () =>
+    createTemplateBinder(t.db, {
+      name: 'Master',
+      layout: '3x3',
+      scope: { type: 'set', setId: 's1', mode: 'master' },
+    });
+
+  it('a print in a template pocket does not make the placed copy a spare', async () => {
+    const templateId = await createMasterTemplate();
+    expect(
+      binderPockets(t.raw, templateId).some((p) => p.card_id === 's1-001' && p.variant === 'normal'),
+    ).toBe(true);
+    seedBinder(t.raw, 'b1', 1, false);
+    placeIntoSlot(t.db, 'b1', slotId('b1', 0, 0), card('s1-001'), 'normal');
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 0 }]);
+  });
+
+  it('a print in another collection binder still makes the placed copy a spare', async () => {
+    await createMasterTemplate();
+    seedBinder(t.raw, 'b1', 1, false);
+    seedBinder(t.raw, 'b2', 1, false);
+    placeIntoSlot(t.db, 'b1', slotId('b1', 0, 0), card('s1-001'), 'normal');
+    placeIntoSlot(t.db, 'b2', slotId('b2', 0, 0), card('s1-001'), 'normal');
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 1 }]);
+  });
+
+  it('a manual variant used only by a template pocket is not in use', async () => {
+    t.raw.prepare("UPDATE cards SET manual_variants = ? WHERE id = 's1-001'").run(JSON.stringify(['holofoil']));
+    await createMasterTemplate();
+    const sources = loadVariantSources(t.db, ['s1-001']).get('s1-001');
+    expect(sources?.inUse).not.toContain('holofoil');
   });
 });
