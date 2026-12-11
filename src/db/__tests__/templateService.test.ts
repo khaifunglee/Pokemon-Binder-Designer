@@ -14,8 +14,10 @@ import {
   syncTemplatePockets,
   clearSpeciesCache,
   togglePocketOwned,
+  flipPocketOwned,
   undoPocketToggle,
   acknowledgePending,
+  acknowledgePocket,
   setChaseCard,
   computeTemplateRestorePlan,
   applyTemplateRestore,
@@ -302,6 +304,62 @@ describe('pocket actions', () => {
     const state = await getTemplateState(t.db, id);
     expect(state.pending).toEqual([]);
     expect(state.pockets[0].seenCardId).toBe('s1-001');
+  });
+
+  it('flipPocketOwned decides direction from the database, so a quick double flip ends not owned', async () => {
+    const { id, pockets } = await setBinder();
+    const first = await flipPocketOwned(t.db, pockets[0].id, 's1-001', 'normal');
+    expect(first.owned).toBe(true);
+    const second = await flipPocketOwned(t.db, pockets[0].id, 's1-001', 'normal');
+    expect(second.owned).toBe(false);
+    expect(second.undo.previous).toEqual({ spares: false });
+    expect(collectionRows(t.raw)).toEqual([]);
+    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
+
+    await undoPocketToggle(t.db, second.undo);
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 0 }]);
+    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
+  });
+
+  it('flipPocketOwned keeps spares on the way back via undo', async () => {
+    const { pockets } = await setBinder();
+    own(t.raw, 's1-001', 'normal', true);
+    const flip = await flipPocketOwned(t.db, pockets[0].id, 's1-001', 'normal');
+    expect(flip.owned).toBe(false);
+    await undoPocketToggle(t.db, flip.undo);
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 1 }]);
+  });
+
+  it('acknowledgePocket clears only that pocket from the pending list', async () => {
+    const { id, pockets } = await setBinder();
+    own(t.raw, 's1-001', 'normal');
+    own(t.raw, 's1-002', 'normal');
+    expect((await getTemplateState(t.db, id)).pending).toHaveLength(2);
+    await acknowledgePocket(t.db, pockets[0].id);
+    const state = await getTemplateState(t.db, id);
+    expect(state.pending).toEqual([
+      expect.objectContaining({ kind: 'putIn', slotId: pockets[1].id, cardId: 's1-002' }),
+    ]);
+    expect(state.pockets[0].seenCardId).toBe('s1-001');
+  });
+
+  it('acknowledgePocket on a dex pocket records the species card now shown', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+      { id: 's1-002', setId: 's1', number: '002', name: 'Ivysaur', dexIds: [2], variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'D',
+      layout: '3x3',
+      scope: { type: 'pokedex', from: 1, to: 2 },
+    });
+    own(t.raw, 's1-001', 'normal');
+    own(t.raw, 's1-002', 'normal');
+    const [bulbasaur] = binderPockets(t.raw, id);
+    await acknowledgePocket(t.db, bulbasaur.id);
+    const state = await getTemplateState(t.db, id);
+    expect(state.pockets[0].seenCardId).toBe('s1-001');
+    expect(state.pending).toEqual([expect.objectContaining({ kind: 'putIn', cardId: 's1-002' })]);
   });
 
   it('acknowledgePending clears the pending list', async () => {

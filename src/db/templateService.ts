@@ -396,6 +396,26 @@ export async function togglePocketOwned(
   });
 }
 
+/**
+ * Flips owned for a pocket's card + variant, reading the current state inside the
+ * transaction. The UI's owned snapshot can lag a fast second tap; the database can't.
+ */
+export async function flipPocketOwned(
+  db: Db,
+  slotId: string,
+  cardId: string,
+  variant: string,
+): Promise<{ owned: boolean; undo: PocketToggleUndo }> {
+  const species = await speciesForSlot(db, slotId);
+  return db.transaction((tx) => {
+    const previous = readOwnedState(tx, cardId, variant);
+    const owned = previous === null;
+    writeOwnedStateSync(tx, cardId, variant, owned ? { spares: false } : null);
+    recomputeSeenSync(tx, slotId, species);
+    return { owned, undo: { slotId, cardId, variant, previous } };
+  });
+}
+
 export async function undoPocketToggle(db: Db, undo: PocketToggleUndo): Promise<void> {
   const species = await speciesForSlot(db, undo.slotId);
   db.transaction((tx) => {
@@ -418,6 +438,12 @@ export async function acknowledgePending(db: Db, binderId: string): Promise<void
       }
     }
   });
+}
+
+/** Acknowledges one pocket, e.g. after the user changed its species' cards from the pocket itself. */
+export async function acknowledgePocket(db: Db, slotId: string): Promise<void> {
+  const species = await speciesForSlot(db, slotId);
+  db.transaction((tx) => recomputeSeenSync(tx, slotId, species));
 }
 
 export async function setChaseCard(db: Db, slotId: string, cardId: string | null): Promise<void> {

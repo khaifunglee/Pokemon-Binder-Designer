@@ -16,8 +16,10 @@ import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { db } from '../../db/client';
 import {
   acknowledgePending,
-  togglePocketOwned,
+  acknowledgePocket,
+  flipPocketOwned,
   undoPocketToggle,
+  type PocketToggleUndo,
   type TemplateState,
 } from '../../db/templateService';
 import { loadCardsWithSets } from '../../db/templateSetupService';
@@ -64,7 +66,10 @@ export function TemplateBinderView({ route, navigation }: Props) {
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const toastIdRef = useRef(0);
-  const togglingRef = useRef(false);
+  /** Serializes ownership writes (toggles and Undo) so they apply in tap order. */
+  const writingRef = useRef(false);
+  /** Dex pocket whose SpeciesCards screen is open; acknowledged when the binder regains focus. */
+  const speciesSlotRef = useRef<string | null>(null);
 
   const listRef = useRef<FlatList<TemplatePageVM>>(null);
   const pagerRef = useRef<View>(null);
@@ -114,7 +119,16 @@ export function TemplateBinderView({ route, navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void reload().then((next) => {
+      const speciesSlot = speciesSlotRef.current;
+      speciesSlotRef.current = null;
+      // Ticks made from this binder's own pocket never go in its list (spec goal 6). Done here
+      // rather than as SpeciesCards closes, so it is finished before the list is read.
+      const acknowledged = speciesSlot
+        ? acknowledgePocket(db, speciesSlot).catch((e: unknown) =>
+            console.warn('[template] pocket acknowledge failed', errorSummary(e)),
+          )
+        : Promise.resolve();
+      void acknowledged.then(reload).then((next) => {
         if (!active || !next) return;
         const wantsRestore = restoreOrderRef.current;
         if (wantsRestore) {
@@ -193,33 +207,41 @@ export function TemplateBinderView({ route, navigation }: Props) {
     [turnDirection, turnProgress],
   );
 
+  const runUndo = useCallback(async (undo: PocketToggleUndo) => {
+    if (writingRef.current) return;
+    writingRef.current = true;
+    try {
+      await undoPocketToggle(db, undo);
+    } catch (e) {
+      showFailure('undo failed', 'Could not undo', e, GENERIC_FAILURE);
+    } finally {
+      writingRef.current = false;
+    }
+  }, []);
+
   const toggle = useCallback(
     async (pocket: TemplatePocketVM, cardId: string, variant: string) => {
-      // One write at a time: the next tap's direction depends on this one's result.
-      if (togglingRef.current) return;
-      togglingRef.current = true;
-      const nowOwned = !owned.owns(cardId, variant);
+      if (writingRef.current) return;
+      writingRef.current = true;
       try {
-        const undo = await togglePocketOwned(db, pocket.slot.id, cardId, variant, nowOwned);
+        // The service reads owned state inside its transaction, so a fast second tap can't
+        // act on this render's stale snapshot.
+        const { owned: nowOwned, undo } = await flipPocketOwned(db, pocket.slot.id, cardId, variant);
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         const name = cardInfo.get(cardId)?.name ?? 'Card';
         toastIdRef.current += 1;
         setToast({
           id: toastIdRef.current,
           text: toggleToastText(name, nowOwned),
-          onUndo: () => {
-            undoPocketToggle(db, undo).catch((e: unknown) =>
-              showFailure('undo failed', 'Could not undo', e, GENERIC_FAILURE),
-            );
-          },
+          onUndo: () => void runUndo(undo),
         });
       } catch (e) {
         showFailure('toggle failed', 'Could not update your collection', e, GENERIC_FAILURE);
       } finally {
-        togglingRef.current = false;
+        writingRef.current = false;
       }
     },
-    [owned, cardInfo],
+    [cardInfo, runUndo],
   );
 
   const onPocketPress = (pocket: TemplatePocketVM) => {
@@ -230,6 +252,7 @@ export function TemplateBinderView({ route, navigation }: Props) {
       case 'none':
         return;
       case 'species':
+        speciesSlotRef.current = pocket.slot.id;
         navigation.navigate('SpeciesCards', { binderId, slotId: pocket.slot.id });
         return;
       case 'toggle':
