@@ -2,7 +2,8 @@ import type { SortStrategy } from '../db/schema';
 
 export type RootStackParamList = {
   BinderList: undefined;
-  Binder: { binderId: string };
+  /** restoreOrder (template binders): show the put-in list, then go on to Restore order. */
+  Binder: { binderId: string; restoreOrder?: true };
   /** Card picker step 1: choose a set (or search by name). */
   PickerSets: { binderId: string; slotId: string };
   /** Card picker step 2: choose a card from the set. */

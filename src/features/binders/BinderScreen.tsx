@@ -1,4 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { eq } from 'drizzle-orm';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -22,11 +24,9 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import * as Sharing from 'expo-sharing';
-import { captureRef } from 'react-native-view-shot';
-
 import { addPages, touchBinder } from '../../db/binders';
 import { db } from '../../db/client';
+import { binders } from '../../db/schema';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
 import { clearSlot, mergeSlotVariant, swapSlotContents } from '../../db/slots';
@@ -38,13 +38,15 @@ import {
 } from '../../db/stackingService';
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
-import { layoutSpec } from '../../lib/binder/layout';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
+import { TemplateBinderView } from '../template/TemplateBinderView';
 import { DragOverlay } from './DragOverlay';
-import { CARD_ASPECT, PageGrid } from './PageGrid';
+import { exportPageAsPng } from './exportPage';
+import { PageGrid } from './PageGrid';
 import { PageTurnOverlay } from './PageTurnOverlay';
+import { GRID_GAP, PAGE_PADDING, pocketSize } from './spreadLayout';
 import { ShuffleOverlay } from './ShuffleOverlay';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
@@ -118,8 +120,6 @@ function requestStackingChange(binderId: string, stacking: boolean): void {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
 
-const PAGE_PADDING = 16;
-const GRID_GAP = 6;
 const LONG_PRESS_MS = 350;
 const EDGE_WIDTH = 44;
 const EDGE_DWELL_MS = 450;
@@ -127,7 +127,23 @@ const EDGE_COOLDOWN_MS = 650;
 /** The shuffle is the loading state; keep it visible at least this long. */
 const SHUFFLE_MIN_MS = 1200;
 
-export function BinderScreen({ route, navigation }: Props) {
+/**
+ * Template binders get their own screen: they show owned state rather than placed cards, so
+ * none of the collection binder's editing paths below apply to them.
+ */
+export function BinderScreen(props: Props) {
+  const { binderId } = props.route.params;
+  const { data } = useLiveQuery(
+    db.select({ kind: binders.kind }).from(binders).where(eq(binders.id, binderId)),
+    [binderId],
+  );
+  const kind = data?.[0]?.kind;
+  if (kind === 'template') return <TemplateBinderView {...props} />;
+  if (kind === 'collection') return <CollectionBinderScreen {...props} />;
+  return <View style={styles.container} />;
+}
+
+function CollectionBinderScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const { binder, pages } = useBinderSpread(binderId);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -247,43 +263,7 @@ export function BinderScreen({ route, navigation }: Props) {
     ]);
   }, [runOrganize]);
 
-  // Export the visible page as a PNG into the share sheet. Capture and
-  // share fail for different reasons, so report which stage broke. The raw
-  // error can carry local file paths, so only its class is logged.
-  const exportPage = useCallback(async () => {
-    const reportFailure = (stage: 'capture' | 'share', e: unknown) => {
-      console.warn(`[export] ${stage} failed`, errorSummary(e));
-      Alert.alert('Export failed', `Could not ${stage} this page. Please try again.`);
-    };
-
-    try {
-      if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert('Export unavailable', "Sharing isn't available on this device.");
-        return;
-      }
-    } catch (e) {
-      reportFailure('share', e);
-      return;
-    }
-
-    let uri: string;
-    try {
-      uri = await captureRef(pagerRef, {
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
-      });
-    } catch (e) {
-      reportFailure('capture', e);
-      return;
-    }
-
-    try {
-      await Sharing.shareAsync(uri, { mimeType: 'image/png' });
-    } catch (e) {
-      reportFailure('share', e);
-    }
-  }, []);
+  const exportPage = useCallback(() => exportPageAsPng(pagerRef), []);
 
   const sortStrategy = binder?.sortStrategy ?? 'custom';
 
@@ -319,13 +299,7 @@ export function BinderScreen({ route, navigation }: Props) {
   }, [navigation, binder?.name, binderId, sortStrategy, organizing, pickStrategy, runOrganize]);
 
   const layout = binder?.layout ?? '3x3';
-  const { rows, cols } = layoutSpec(layout);
-  const availableWidth = windowWidth - PAGE_PADDING * 2 - GRID_GAP * (cols - 1);
-  const availableHeight = windowHeight * 0.72 - GRID_GAP * (rows - 1);
-  const pocketWidth = Math.floor(
-    Math.min(availableWidth / cols, (availableHeight / rows) * CARD_ASPECT),
-  );
-  const pocketHeight = pocketWidth / CARD_ASPECT;
+  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
 
   /** Grid origin is identical on every page; measured from the pager. */
   const measureGeometry = useCallback(() => {
