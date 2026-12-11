@@ -6,7 +6,17 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed). Whole-branch review and security audit are done, and their fixes have been re-reviewed; Simulator check and PR next. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-11): step 5 (template binders) is implemented on `feat/step5-template-binders`, pending the Simulator check. Earlier status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed). Whole-branch review and security audit are done, and their fixes have been re-reviewed; Simulator check and PR next. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 5: template binders (2026-12-11) — implemented on `feat/step5-template-binders`, Simulator check next
+
+Spec: docs/superpowers/specs/2026-12-11-step5-template-binders-design.md. Decisions: docs/idea.md D24–D29.
+
+- Migration 0008_step5-template-binders: `binders.kind` (default 'collection'), `binders.template_scope`, `slots.dex_number`, `slots.seen_card_id`. Backup schema version 9, `UPGRADES[8] = addTemplateColumns`.
+- Pure logic in `src/lib/template/` (scope, artists, species, pockets, ownership, restoreOrder, pocketView) and `src/lib/backup/fieldRules.ts`; services `src/db/templateService.ts` and `templateSetupService.ts`; UI in `src/features/template/`.
+- Import to collection only (`applyImportOwnedOnly`; Checklists header + template long-press).
+- Verification (2026-12-11): `npx tsc --noEmit` clean; `npm test` 61 suites / 1394 tests passed; `npm run lint` 0 errors, 2 pre-existing warnings (src/navigation/types.ts); `npx expo export --platform ios` OK.
+- NOT verified on a device: greyscale rendering (mixBlendMode overlay) and whether PNG export keeps it; 60fps on a 4x4 page; synchronous Drizzle reads outside transactions on expo-sqlite; the beforeRemove acknowledge on setup exit; SpeciesCards acknowledge on return.
 
 ## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented and reviewed, Simulator check next
 

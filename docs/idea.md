@@ -179,6 +179,23 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D21. CLAUDE.md follows this doc.** Its MVP scope, data model and out-of-scope list are
   updated to match these verdicts, so future sessions don't build against the old scope.
 
+### Template binders (2026-12-11, roadmap step 5)
+- **D24. New cards go at the end; existing pockets never move.** When a set gains cards or a
+  Pokédex species gains a card, the new in-scope pockets are appended. The digital binder
+  must keep matching the physical one, so nothing shifts on its own.
+- **D25. Restore order on request.** A button re-sorts a template into canonical order and
+  produces a physical move list (same diff engine as collection binders). Never automatic.
+- **D26. Pokédex templates, option A.** Any card of the species fills the pocket. The shown
+  card stays fixed once the user acknowledges it (`slots.seen_card_id`); a newly owned card
+  appears in the "put new card here" list instead of replacing it. `slots.card_id` holds the
+  chase card (the one the user wants), only for Pokédex pockets.
+- **D27. Import to collection only.** A CSV import can add to `collection` without placing
+  cards in a binder (Checklists header and template long-press), because template binders
+  fill from `collection`.
+- **D28. Template pockets don't count as copies.** Spares logic ignores template pockets:
+  they show ownership, they don't hold a physical copy.
+- **D29. Duplicate is deprioritised** for template binders.
+
 ### Quantity rework (2026-12-03, settles backlog #12)
 - **D22. Owned / not owned, not copy counts.** The app is an organizer and completion
   tracker, not an inventory counter (Collectr does that). Built as roadmap step 4a.
@@ -264,7 +281,8 @@ Each step gets its own plan → approval → tested commits.
    variant.
 5. **Template binders:** binder kind plus scope in the data model. Set (complete / master) →
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
-   and the "put new card here" list.
+   and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
+   (D24–D29); pending the Simulator check.*
 6. **Stats / prices for templates** (D19), labelled as estimates.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).

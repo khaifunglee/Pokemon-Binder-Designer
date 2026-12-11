@@ -45,7 +45,7 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 ```
 App.tsx                 Startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
 index.ts                Expo entry
-drizzle/                SQL migrations 0000–0007 + migrations.js (bundled into the app)
+drizzle/                SQL migrations 0000–0008 + migrations.js (bundled into the app)
 drizzle.config.ts       drizzle-kit config (dialect sqlite, driver expo)
 babel/metro config      Inline-import .sql files so migrations ship in the bundle
 src/
@@ -66,6 +66,8 @@ src/
     backupService.ts    Backup I/O: schema-agnostic raw export, write/list/share/prune files, atomic restore
     repairService.ts    Startup repair of binder names stored before name cleaning (names only)
     appendPages.ts      Append empty pages inside a transaction (stacking off, import)
+    templateService.ts  Template binders: create + pocket sync, owned toggle, acknowledge, restore order
+    templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
                         completion, diff (move engine), moveText (phrasing),
@@ -80,7 +82,12 @@ src/
                         validate (parseBackup: the trust boundary for files), build, missing
                         (cards not on this device), files (names + retention), startup
                         (pre-update decision), repair (binder-name planner),
-                        sparesUpgrade (v6 → v7 backup transform: counts → spares)
+                        sparesUpgrade (v6 → v7 backup transform: counts → spares),
+                        fieldRules (shared string/id checks, used by validate and template scope)
+    template/           scope (TemplateScope type + strict parse), artists (name merging),
+                        species (species index, dex fallback by name), pockets (canonical
+                        order + append plan), ownership (pocket owned state), restoreOrder
+                        (re-sort plan for the move list), pocketView (shown card + pending list)
     settings.ts         Setting keys + parseBoolSetting (placeMarksOwned, showVariantBadges)
     search.ts currency.ts text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
   features/             UI, one folder per feature (screens + co-located helpers)
@@ -90,7 +97,10 @@ src/
                         image cache helpers, placement
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
     checklist/          per-set checklists with optimistic multi-tap toggles
-    import/             CSV import flow
+    import/             CSV import flow (also "import to collection only")
+    template/           create wizard + set/Pokédex/artist scope pickers, setup, species
+                        cards, TemplateBinderView (greyscale missing pockets), PendingSheet,
+                        UndoToast, useTemplateSpread
     backup/             Backups screen: back up, restore (list or file), export, delete
     settings/           Settings screen (gear in the binder list header): two switches + Backups row
   navigation/types.ts   RootStackParamList (typed route params)
@@ -119,9 +129,9 @@ validator's column lists drift from `src/db/schema.ts`.
   and four variant columns: merged `variants`, `flag_variants`, `price_variants`,
   `manual_variants`, all JSON), `card_prices` (card_id + variant →
   `market_usd`, `fetched_at`; kept separate because prices are volatile).
-- **User data:** `binders` (layout, `sort_strategy`, `visual_theme`, and
-  `variant_stacking`; strategy and theme are independent fields) → `pages` → `slots`
-  (one card per pocket, no quantity).
+- **User data:** `binders` (layout, `kind`, `template_scope`, `sort_strategy`, `visual_theme`,
+  and `variant_stacking`; these are independent fields) → `pages` → `slots`
+  (one card per pocket, no quantity; `dex_number` and `seen_card_id` for template pockets).
   An empty pocket is a real row with `card_id = null`. Every pocket is movable.
 - **`collection`** (card_id + variant, `has_spares`; a row means owned) is the source of truth for
   ownership, independent of binder placement.
@@ -137,6 +147,8 @@ App → useDbReady
      (0004 is the one-time step 1 wipe of user data + catalogue)
      (0005 adds the step 2 columns and marks every set for re-download)
      (0006 turns copy counts into `has_spares`; 0007 drops the count columns)
+     (0008 adds binders.kind/template_scope and slots.dex_number/seen_card_id; backup
+      schema version 9, UPGRADES[8] = addTemplateColumns)
      then repairStoredData(): clean binder names only (no-op on clean data; failure
      never blocks start; one "Data adjusted" alert)
   2. not onboarded → OnboardingScreen: runOnboarding()
@@ -220,7 +232,7 @@ when older than 24h (PRICE_TTL_MS). Checklists show no prices.
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 54** on device
-npm test                  # Jest: 16 suites / 123 tests, all in src/lib/**/__tests__
+npm test                  # Jest: 61 suites / 1394 tests, all in src/lib/**/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)
