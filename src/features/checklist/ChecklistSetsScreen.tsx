@@ -2,7 +2,7 @@ import { useNavigation } from '@react-navigation/native';
 import { desc, eq, sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { browsableSet } from '../../db/cards';
@@ -27,6 +27,21 @@ export function ChecklistSetsScreen() {
       .innerJoin(cards, eq(collection.cardId, cards.id))
       .groupBy(cards.setId),
   );
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          onPress={() => navigation.navigate('Import')}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Import a CSV to your collection"
+        >
+          <Text style={styles.headerAction}>Import</Text>
+        </Pressable>
+      ),
+    });
+  }, [navigation]);
 
   const ownedBySet = useMemo(
     () => new Map((ownedRows ?? []).map((r) => [r.setId, r.owned])),
@@ -78,6 +93,7 @@ export function ChecklistSetsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
   list: { backgroundColor: '#fff' },
+  headerAction: { fontSize: 15, color: '#e3350d', fontWeight: '600' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

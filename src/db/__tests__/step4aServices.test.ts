@@ -7,7 +7,7 @@ import { UserFacingError } from '../../lib/userFacingError';
 import { useUiStore } from '../../state/uiStore';
 import { placeIntoSlot } from '../../features/cards/placement';
 import { markOwnedSync, setOwnedState } from '../collectionService';
-import { applyImport, type MatchedImportRow } from '../importService';
+import { applyImport, applyImportOwnedOnly, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
 import { clearSpeciesCache, createTemplateBinder } from '../templateService';
 import { loadVariantSources } from '../variantSources';
@@ -596,5 +596,48 @@ describe('template slots', () => {
     await createMasterTemplate();
     const sources = loadVariantSources(t.db, ['s1-001']).get('s1-001');
     expect(sources?.inUse).not.toContain('holofoil');
+  });
+});
+
+describe('applyImportOwnedOnly', () => {
+  const matchedRow = (cardId: string, variant: string, quantity: number, line: number): MatchedImportRow => ({
+    row: {
+      line,
+      name: null,
+      setCode: null,
+      setName: null,
+      number: null,
+      quantity,
+      variantHint: null,
+      variantRaw: null,
+      condition: null,
+    },
+    cardId,
+    cardName: cardId,
+    setId: 'set1',
+    variant,
+    variantWarning: null,
+  });
+
+  it('marks prints owned, spares for repeats, and places nothing', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    const pocketsBefore = binderPockets(t.raw, 'b1');
+    const result = applyImportOwnedOnly(t.db, [
+      matchedRow('c1', 'normal', 1, 2),
+      matchedRow('c1', 'normal', 1, 3),
+      matchedRow('c2', 'holofoil', 1, 4),
+    ]);
+    expect(result).toEqual({ cardsMarked: 2, sparesMarked: 1 });
+    expect(collectionRows(t.raw)).toEqual([
+      { card_id: 'c1', variant: 'normal', has_spares: 1 },
+      { card_id: 'c2', variant: 'holofoil', has_spares: 0 },
+    ]);
+    expect(binderPockets(t.raw, 'b1')).toEqual(pocketsBefore);
+  });
+
+  it('never clears spares on an already-owned card', () => {
+    own(t.raw, 'c1', 'normal', true);
+    applyImportOwnedOnly(t.db, [matchedRow('c1', 'normal', 1, 2)]);
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 1 }]);
   });
 });

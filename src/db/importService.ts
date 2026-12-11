@@ -164,3 +164,24 @@ export function applyImport(
     };
   });
 }
+
+/**
+ * Mark everything in the file owned and place nothing: no slots, pages or
+ * binders are touched. Template binders pick the cards up through their
+ * put-in list. One synchronous transaction, so all-or-nothing.
+ */
+export function applyImportOwnedOnly(
+  db: Db,
+  matched: MatchedImportRow[],
+): { cardsMarked: number; sparesMarked: number } {
+  return db.transaction((tx) => {
+    // No binder, so no stacking and no pockets: only plan.owned is used.
+    const plan = planImport(
+      matched.map((m) => ({ cardId: m.cardId, variant: m.variant, quantity: m.row.quantity })),
+      false,
+      [],
+    );
+    markOwnedSync(tx, plan.owned);
+    return { cardsMarked: plan.owned.length, sparesMarked: plan.sparesCount };
+  });
+}

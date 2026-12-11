@@ -14,8 +14,8 @@ export type RootStackParamList = {
   /** Collection checklists: pick a set, then tick owned cards. */
   ChecklistSets: undefined;
   Checklist: { setId: string };
-  /** CSV import targeting a binder. */
-  Import: { binderId: string };
+  /** CSV import targeting a binder; without a binderId it only marks cards owned. */
+  Import: { binderId?: string } | undefined;
   /** Completion %, missing list, cost-to-complete. */
   BinderStats: { binderId: string };
   /** Mirror mode: pocket-by-pocket capture of a physical binder. */
