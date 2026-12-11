@@ -13,7 +13,14 @@ import {
   loadScopeCatalogue,
   syncTemplatePockets,
   clearSpeciesCache,
+  togglePocketOwned,
+  undoPocketToggle,
+  acknowledgePending,
+  setChaseCard,
+  computeTemplateRestorePlan,
+  applyTemplateRestore,
 } from '../templateService';
+import { collectionRows } from './helpers/nodeSqliteDb';
 
 jest.mock('expo-crypto', () => {
   let n = 0;
@@ -237,5 +244,148 @@ describe('catalogue loading', () => {
     expect(bySet.cards.map((c) => c.id)).toEqual(['b']);
     const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
     expect(byArtist.cards.map((c) => c.id)).toEqual(['a']);
+  });
+});
+
+describe('pocket actions', () => {
+  const scope = { type: 'set', setId: 's1', mode: 'complete' } as const;
+
+  async function setBinder(count = 3) {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(count));
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    return { id, pockets: binderPockets(t.raw, id) };
+  }
+
+  it('toggling a pocket owned writes collection and leaves nothing pending', async () => {
+    const { id, pockets } = await setBinder();
+    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
+    expect(undo.previous).toBeNull();
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 0 }]);
+    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
+  });
+
+  it('toggling off removes the row and leaves nothing pending', async () => {
+    const { id, pockets } = await setBinder();
+    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
+    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
+    expect(collectionRows(t.raw)).toEqual([]);
+    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
+  });
+
+  it('keeps spares when marking owned a card that already has them', async () => {
+    const { pockets } = await setBinder();
+    own(t.raw, 's1-001', 'normal', true);
+    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
+    expect(collectionRows(t.raw)[0].has_spares).toBe(1);
+  });
+
+  it('undo restores spares after toggling off', async () => {
+    const { pockets } = await setBinder();
+    own(t.raw, 's1-001', 'normal', true);
+    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
+    expect(collectionRows(t.raw)).toEqual([]);
+    await undoPocketToggle(t.db, undo);
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 1 }]);
+  });
+
+  it('undo after the card changed elsewhere writes the captured state and recomputes seen', async () => {
+    const { id, pockets } = await setBinder();
+    own(t.raw, 's1-001', 'normal');
+    // Acknowledge the owned card, then toggle it off from the pocket.
+    await acknowledgePending(t.db, id);
+    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
+    // Elsewhere (checklist) the card is ticked again with spares.
+    own(t.raw, 's1-001', 'normal', true);
+    await undoPocketToggle(t.db, undo);
+    // Absolute previous state: owned without spares.
+    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 0 }]);
+    const state = await getTemplateState(t.db, id);
+    expect(state.pending).toEqual([]);
+    expect(state.pockets[0].seenCardId).toBe('s1-001');
+  });
+
+  it('acknowledgePending clears the pending list', async () => {
+    const { id } = await setBinder();
+    own(t.raw, 's1-002', 'normal');
+    expect((await getTemplateState(t.db, id)).pending).toHaveLength(1);
+    await acknowledgePending(t.db, id);
+    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
+  });
+
+  it('setChaseCard rejects a set pocket', async () => {
+    const { pockets } = await setBinder();
+    await expect(setChaseCard(t.db, pockets[0].id, 's1-001')).rejects.toThrow();
+  });
+
+  it('setChaseCard on a dex pocket stores the card and queues a swap', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+      { id: 's1-002', setId: 's1', number: '002', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'D',
+      layout: '3x3',
+      scope: { type: 'pokedex', from: 1, to: 1 },
+    });
+    own(t.raw, 's1-001', 'normal');
+    own(t.raw, 's1-002', 'normal');
+    await acknowledgePending(t.db, id);
+    const slotId = binderPockets(t.raw, id)[0].id;
+    await setChaseCard(t.db, slotId, 's1-002');
+    const state = await getTemplateState(t.db, id);
+    expect(state.pockets[0].chaseCardId).toBe('s1-002');
+    expect(state.pending).toHaveLength(1);
+    expect(state.pending[0]).toMatchObject({ kind: 'swap', cardId: 's1-002', isChase: true });
+  });
+});
+
+describe('restore order', () => {
+  const scope = { type: 'set', setId: 's1', mode: 'complete' } as const;
+
+  it('refuses while new cards are pending', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    own(t.raw, 's1-001', 'normal');
+    await expect(computeTemplateRestorePlan(t.db, id)).rejects.toThrow('Put away your new cards first.');
+  });
+
+  it('plans nothing for an ordered binder', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    own(t.raw, 's1-001', 'normal');
+    await acknowledgePending(t.db, id);
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    expect(plan.movingCount).toBe(0);
+    expect(plan.instructions).toEqual([]);
+    expect(plan.pagesToAdd).toBe(0);
+  });
+
+  it('moves an appended out-of-order card into place and keeps slot ids', async () => {
+    // Card 2 is missing from the catalogue at creation, so its pocket is appended later.
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'A', variants: ['normal'] },
+      { id: 's1-003', setId: 's1', number: '003', name: 'C', variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    seedCatalogue(t.raw, [], [{ id: 's1-002', setId: 's1', number: '002', name: 'B', variants: ['normal'] }]);
+    own(t.raw, 's1-001', 'normal');
+    own(t.raw, 's1-002', 'normal');
+    own(t.raw, 's1-003', 'normal');
+    await syncTemplatePockets(t.db, id);
+    await acknowledgePending(t.db, id);
+    const before = binderPockets(t.raw, id);
+    expect(before.slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-003', 's1-002']);
+
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    expect(plan.movingCount).toBeGreaterThan(0);
+    expect(plan.nameByOrdinal.get(2)).toBe('B');
+
+    await applyTemplateRestore(t.db, id);
+    const after = binderPockets(t.raw, id);
+    expect(after.map((p) => p.id)).toEqual(before.map((p) => p.id));
+    expect(after.slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-002', 's1-003']);
+    const state = await getTemplateState(t.db, id);
+    expect(state.pending).toEqual([]);
+    expect((await computeTemplateRestorePlan(t.db, id)).movingCount).toBe(0);
   });
 });

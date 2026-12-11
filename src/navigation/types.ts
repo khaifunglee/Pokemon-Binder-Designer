@@ -21,7 +21,9 @@ export type RootStackParamList = {
   /** Mirror mode: pocket-by-pocket capture of a physical binder. */
   MirrorCapture: { binderId: string };
   /** Physical re-sort: checkable move list for a strategy. */
-  ResortMoves: { binderId: string; strategy: Exclude<SortStrategy, 'custom'> };
+  ResortMoves:
+    | { binderId: string; strategy: Exclude<SortStrategy, 'custom'> }
+    | { binderId: string; template: true };
 };
 
 declare global {

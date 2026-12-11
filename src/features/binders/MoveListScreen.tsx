@@ -15,6 +15,8 @@ import { db } from '../../db/client';
 import { computeMovePlan } from '../../db/movePlan';
 import type { MovePlan } from '../../db/movePlan';
 import { autoOrganize } from '../../db/organize';
+import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
+import { errorSummary } from '../../lib/errorSummary';
 import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
@@ -31,16 +33,29 @@ interface StepVM extends InstructionText {
  * tick them off, then commit so the app matches what you just did.
  */
 export function MoveListScreen({ route, navigation }: Props) {
-  const { binderId, strategy } = route.params;
+  const { binderId } = route.params;
+  const strategy = 'strategy' in route.params ? route.params.strategy : null;
   const [plan, setPlan] = useState<MovePlan | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
 
   useEffect(() => {
     navigation.setOptions({
-      title: `Re-sort: ${STRATEGY_LABELS.find(([s]) => s === strategy)?.[1] ?? strategy}`,
+      title:
+        strategy === null
+          ? 'Restore order'
+          : `Re-sort: ${STRATEGY_LABELS.find(([s]) => s === strategy)?.[1] ?? strategy}`,
     });
-    void computeMovePlan(db, binderId, strategy).then(setPlan);
+    const planPromise =
+      strategy === null
+        ? computeTemplateRestorePlan(db, binderId)
+        : computeMovePlan(db, binderId, strategy);
+    planPromise.then(setPlan).catch((e) => {
+      console.warn('[moves] plan failed', errorSummary(e));
+      Alert.alert('Could not work out the moves', 'Please try again.', [
+        { text: 'OK', onPress: () => navigation.goBack() },
+      ]);
+    });
   }, [binderId, strategy, navigation]);
 
   const steps = useMemo<StepVM[]>(() => {
@@ -65,12 +80,15 @@ export function MoveListScreen({ route, navigation }: Props) {
 
   const commit = () => {
     setCommitting(true);
-    void autoOrganize(db, binderId, strategy)
+    const finish =
+      strategy === null ? applyTemplateRestore(db, binderId) : autoOrganize(db, binderId, strategy);
+    void finish
       .then(() => {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         navigation.goBack();
       })
-      .catch(() => {
+      .catch((e) => {
+        console.warn('[moves] update failed', errorSummary(e));
         setCommitting(false);
         Alert.alert('Update failed', 'The app binder could not be updated.');
       });

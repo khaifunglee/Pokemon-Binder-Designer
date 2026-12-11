@@ -1,7 +1,8 @@
-import { asc, count, eq, isNotNull, max } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, max } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
 import { layoutSpec } from '../lib/binder/layout';
+import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import { buildBinder } from '../lib/binder/provision';
 import { growthFitsBackup } from '../lib/import/limits';
 import { buildArtistIndex, type ArtistEntry } from '../lib/template/artists';
@@ -12,6 +13,7 @@ import {
   type PendingEntry,
   type TemplatePocket,
 } from '../lib/template/ownership';
+import { restoreOrderPlan } from '../lib/template/restoreOrder';
 import {
   missingPocketKeys,
   naturalPocketKeys,
@@ -25,6 +27,7 @@ import { buildSpeciesIndex, type SpeciesIndex } from '../lib/template/species';
 import { UserFacingError } from '../lib/userFacingError';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
 import type { Db } from './client';
+import type { MovePlan } from './movePlan';
 import { binders, cards, collection, pages, sets, slots } from './schema';
 import type { BinderLayout, BinderRow } from './schema';
 
@@ -311,4 +314,176 @@ export async function getTemplateState(db: Db, binderId: string): Promise<Templa
     outOfScope,
     speciesNameByDex: species.nameByDex,
   };
+}
+
+export interface PocketToggleUndo {
+  slotId: string;
+  cardId: string;
+  variant: string;
+  /** The collection state before the toggle; null = not owned. */
+  previous: { spares: boolean } | null;
+}
+
+function binderIdForSlot(tx: Tx | Db, slotId: string): string {
+  const [row] = tx
+    .select({ binderId: pages.binderId })
+    .from(slots)
+    .innerJoin(pages, eq(slots.pageId, pages.id))
+    .where(eq(slots.id, slotId))
+    .all();
+  if (!row) throw new Error(`slot ${slotId} not found`);
+  return row.binderId;
+}
+
+function writeOwnedStateSync(
+  tx: Tx,
+  cardId: string,
+  variant: string,
+  state: { spares: boolean } | null,
+): void {
+  if (state === null) {
+    tx.delete(collection)
+      .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)))
+      .run();
+    return;
+  }
+  tx.insert(collection)
+    .values({ cardId, variant, hasSpares: state.spares })
+    .onConflictDoUpdate({
+      target: [collection.cardId, collection.variant],
+      set: { hasSpares: state.spares },
+    })
+    .run();
+}
+
+function readOwnedState(tx: Tx, cardId: string, variant: string): { spares: boolean } | null {
+  const [row] = tx
+    .select({ hasSpares: collection.hasSpares })
+    .from(collection)
+    .where(and(eq(collection.cardId, cardId), eq(collection.variant, variant)))
+    .all();
+  return row ? { spares: row.hasSpares } : null;
+}
+
+/** Marks the pocket as acknowledged at whatever it should show now. */
+function recomputeSeenSync(tx: Tx, slotId: string, species: SpeciesIndex): void {
+  const { binder, scope } = readTemplateBinder(tx, binderIdForSlot(tx, slotId));
+  const pocket = readPocketsSync(tx, binder, scope.type).find((p) => p.slotId === slotId);
+  if (!pocket) return;
+  const desired = desiredCardId(pocket, readOwned(tx), species);
+  tx.update(slots).set({ seenCardId: desired }).where(eq(slots.id, slotId)).run();
+}
+
+async function speciesForSlot(db: Db, slotId: string): Promise<SpeciesIndex> {
+  const { scope } = readTemplateBinder(db, binderIdForSlot(db, slotId));
+  return (await loadScopeCatalogue(db, scope)).species;
+}
+
+export async function togglePocketOwned(
+  db: Db,
+  slotId: string,
+  cardId: string,
+  variant: string,
+  owned: boolean,
+): Promise<PocketToggleUndo> {
+  const species = await speciesForSlot(db, slotId);
+  return db.transaction((tx) => {
+    const previous = readOwnedState(tx, cardId, variant);
+    // Ticking an already-owned card must not clear its spares flag.
+    writeOwnedStateSync(tx, cardId, variant, owned ? (previous ?? { spares: false }) : null);
+    recomputeSeenSync(tx, slotId, species);
+    return { slotId, cardId, variant, previous };
+  });
+}
+
+export async function undoPocketToggle(db: Db, undo: PocketToggleUndo): Promise<void> {
+  const species = await speciesForSlot(db, undo.slotId);
+  db.transaction((tx) => {
+    // Absolute write: the card may have changed elsewhere since the toggle.
+    writeOwnedStateSync(tx, undo.cardId, undo.variant, undo.previous);
+    recomputeSeenSync(tx, undo.slotId, species);
+  });
+}
+
+export async function acknowledgePending(db: Db, binderId: string): Promise<void> {
+  const { scope } = readTemplateBinder(db, binderId);
+  const { species } = await loadScopeCatalogue(db, scope);
+  db.transaction((tx) => {
+    const { binder } = readTemplateBinder(tx, binderId);
+    const owned = readOwned(tx);
+    for (const pocket of readPocketsSync(tx, binder, scope.type)) {
+      const desired = desiredCardId(pocket, owned, species);
+      if (desired !== pocket.seenCardId) {
+        tx.update(slots).set({ seenCardId: desired }).where(eq(slots.id, pocket.slotId)).run();
+      }
+    }
+  });
+}
+
+export async function setChaseCard(db: Db, slotId: string, cardId: string | null): Promise<void> {
+  const { binder, scope } = readTemplateBinder(db, binderIdForSlot(db, slotId));
+  const pocket = readPocketsSync(db, binder, scope.type).find((p) => p.slotId === slotId);
+  if (!pocket || pocket.key.kind !== 'dex') throw new Error('chase cards apply to Pokédex pockets only');
+  await db.update(slots).set({ cardId }).where(eq(slots.id, slotId));
+}
+
+async function readRestorePlan(db: Db, binderId: string) {
+  const state = await getTemplateState(db, binderId);
+  if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
+  const { cards: scopeCards, species } = await loadScopeCatalogue(db, state.scope);
+  const natural = naturalPocketKeys(state.scope, scopeCards, species);
+  return { state, plan: restoreOrderPlan(state.pockets, natural) };
+}
+
+export async function computeTemplateRestorePlan(db: Db, binderId: string): Promise<MovePlan> {
+  const { state, plan } = await readRestorePlan(db, binderId);
+  const { slotsPerPage } = layoutSpec(state.binder.layout);
+
+  const seenIds = [
+    ...new Set(state.pockets.map((p) => p.seenCardId).filter((id): id is string => id !== null)),
+  ];
+  const nameById = new Map<string, string>();
+  // Chunked to stay under SQLite's bound-parameter limit.
+  for (let i = 0; i < seenIds.length; i += 500) {
+    const rows = await db
+      .select({ id: cards.id, name: cards.name })
+      .from(cards)
+      .where(inArray(cards.id, seenIds.slice(i, i + 500)));
+    for (const row of rows) nameById.set(row.id, row.name);
+  }
+  const nameByOrdinal = new Map<number, string>();
+  for (const pocket of state.pockets) {
+    if (pocket.seenCardId === null) continue;
+    nameByOrdinal.set(pocket.ordinal, nameById.get(pocket.seenCardId) ?? pocket.seenCardId);
+  }
+
+  const steps = computeMoves(plan.diffPockets, plan.targetSources);
+  const movingCount = steps.reduce((n, s) => n + (s.kind === 'place' ? 1 : s.ring.length), 0);
+  return {
+    instructions: batchInstructions(steps, slotsPerPage),
+    slotsPerPage,
+    pagesToAdd: 0,
+    nameByOrdinal,
+    movingCount,
+  };
+}
+
+export async function applyTemplateRestore(db: Db, binderId: string): Promise<void> {
+  const { state, plan } = await readRestorePlan(db, binderId);
+  db.transaction((tx) => {
+    // Slot ids stay; only what each slot holds changes, so the binder keeps its page layout.
+    plan.order.forEach((source, i) => {
+      const values = slotValuesForKey(source.key);
+      tx.update(slots)
+        .set({
+          ...values,
+          // Dex pockets carry their chase card along in slots.card_id.
+          cardId: source.key.kind === 'dex' ? source.chaseCardId : values.cardId,
+          seenCardId: source.seenCardId,
+        })
+        .where(eq(slots.id, state.pockets[i].slotId))
+        .run();
+    });
+    tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+  });
 }
