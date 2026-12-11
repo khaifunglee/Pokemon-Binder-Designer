@@ -1,0 +1,314 @@
+import { asc, count, eq, isNotNull, max } from 'drizzle-orm';
+import { randomUUID } from 'expo-crypto';
+
+import { layoutSpec } from '../lib/binder/layout';
+import { buildBinder } from '../lib/binder/provision';
+import { growthFitsBackup } from '../lib/import/limits';
+import { buildArtistIndex, type ArtistEntry } from '../lib/template/artists';
+import {
+  desiredCardId,
+  ownedLookupFrom,
+  pendingEntries,
+  type PendingEntry,
+  type TemplatePocket,
+} from '../lib/template/ownership';
+import {
+  missingPocketKeys,
+  naturalPocketKeys,
+  outOfScopeIndexes,
+  slotToPocketKey,
+  type PocketKey,
+  type ScopeCard,
+} from '../lib/template/pockets';
+import { parseTemplateScope, type TemplateScope } from '../lib/template/scope';
+import { buildSpeciesIndex, type SpeciesIndex } from '../lib/template/species';
+import { UserFacingError } from '../lib/userFacingError';
+import { appendPagesForSlotsSync, type Tx } from './appendPages';
+import type { Db } from './client';
+import { binders, cards, collection, pages, sets, slots } from './schema';
+import type { BinderLayout, BinderRow } from './schema';
+
+const POKEMON_SUPERTYPE = 'Pokémon';
+
+const TOO_BIG_MESSAGE =
+  'This binder would be too big to back up. Pick a smaller scope or a larger layout.';
+const EMPTY_MESSAGE = 'This binder would be empty. Try again after the card download finishes.';
+
+// The species index scans every Pokémon card, so it is rebuilt only when the catalogue changes.
+let speciesCache: { key: string; species: SpeciesIndex } | null = null;
+
+/** Test hook: the cache key can match across fresh in-memory databases. */
+export function clearSpeciesCache(): void {
+  speciesCache = null;
+}
+
+const scopeCardColumns = {
+  id: cards.id,
+  name: cards.name,
+  supertype: cards.supertype,
+  dexIds: cards.nationalPokedexNumbers,
+  releaseDate: sets.releaseDate,
+  setId: cards.setId,
+  number: cards.number,
+  variants: cards.variants,
+  illustrator: cards.illustrator,
+};
+
+async function speciesCacheKey(db: Db): Promise<string> {
+  const [{ cardCount }] = await db
+    .select({ cardCount: count() })
+    .from(cards)
+    .where(eq(cards.supertype, POKEMON_SUPERTYPE));
+  const [{ latest }] = await db.select({ latest: max(sets.cardsIngestedAt) }).from(sets);
+  const latestMs = latest instanceof Date ? latest.getTime() : (latest ?? 0);
+  return `${cardCount}:${latestMs}`;
+}
+
+export async function loadScopeCatalogue(
+  db: Db,
+  scope: TemplateScope,
+): Promise<{ cards: ScopeCard[]; species: SpeciesIndex }> {
+  if (scope.type === 'pokedex') {
+    const key = await speciesCacheKey(db);
+    // Pokédex keys come from the species index alone, so a cache hit skips the card load.
+    if (speciesCache && speciesCache.key === key) return { cards: [], species: speciesCache.species };
+    const pokemonCards = await db
+      .select(scopeCardColumns)
+      .from(cards)
+      .innerJoin(sets, eq(cards.setId, sets.id))
+      .where(eq(cards.supertype, POKEMON_SUPERTYPE));
+    const species = buildSpeciesIndex(pokemonCards);
+    speciesCache = { key, species };
+    return { cards: pokemonCards, species };
+  }
+
+  const where =
+    scope.type === 'set' ? eq(cards.setId, scope.setId) : isNotNull(cards.illustrator);
+  const scopeCards = await db
+    .select(scopeCardColumns)
+    .from(cards)
+    .innerJoin(sets, eq(cards.setId, sets.id))
+    .where(where);
+  return { cards: scopeCards, species: buildSpeciesIndex(scopeCards) };
+}
+
+export async function listArtists(db: Db): Promise<ArtistEntry[]> {
+  const rows = await db
+    .select({ illustrator: cards.illustrator })
+    .from(cards)
+    .where(isNotNull(cards.illustrator));
+  return buildArtistIndex(rows.map((row) => row.illustrator));
+}
+
+function slotValuesForKey(key: PocketKey): {
+  cardId: string | null;
+  variant: string | null;
+  dexNumber: number | null;
+} {
+  if (key.kind === 'card') return { cardId: key.cardId, variant: key.variant, dexNumber: null };
+  if (key.kind === 'dex') return { cardId: null, variant: null, dexNumber: key.dex };
+  return { cardId: null, variant: null, dexNumber: null };
+}
+
+function assertGrowthFits(tx: Tx, binderId: string | null, pagesToAdd: number, slotsPerPage: number): void {
+  const [{ slotRows }] = tx.select({ slotRows: count() }).from(slots).all();
+  let lastPageIndex: number | null = null;
+  if (binderId !== null) {
+    [{ lastPageIndex }] = tx
+      .select({ lastPageIndex: max(pages.pageIndex) })
+      .from(pages)
+      .where(eq(pages.binderId, binderId))
+      .all();
+  }
+  if (!growthFitsBackup({ existingSlotRows: slotRows, lastPageIndex, pagesToAdd, slotsPerPage })) {
+    throw new UserFacingError(TOO_BIG_MESSAGE);
+  }
+}
+
+function readOwned(tx: Tx) {
+  return ownedLookupFrom(
+    tx.select({ cardId: collection.cardId, variant: collection.variant }).from(collection).all(),
+  );
+}
+
+export async function createTemplateBinder(
+  db: Db,
+  input: { name: string; layout: BinderLayout; scope: TemplateScope },
+): Promise<string> {
+  const { cards: scopeCards, species } = await loadScopeCatalogue(db, input.scope);
+  const keys = naturalPocketKeys(input.scope, scopeCards, species);
+  if (keys.length === 0) throw new UserFacingError(EMPTY_MESSAGE);
+
+  const { slotsPerPage } = layoutSpec(input.layout);
+  const pageCount = Math.ceil(keys.length / slotsPerPage);
+  const provision = buildBinder(
+    { name: input.name, layout: input.layout, sortStrategy: 'custom', pageCount },
+    randomUUID,
+  );
+  const binder = { ...provision.binder, kind: 'template' as const, templateScope: input.scope };
+
+  return db.transaction((tx) => {
+    // Checked before any write so a refused creation leaves nothing behind.
+    assertGrowthFits(tx, null, pageCount, slotsPerPage);
+    const owned = readOwned(tx);
+
+    const slotRows = provision.slots.map((slot, ordinal) => {
+      // Slots past the last key stay as `none` filler on the last page.
+      const key: PocketKey = ordinal < keys.length ? keys[ordinal] : { kind: 'none' };
+      const values = slotValuesForKey(key);
+      const pocket: TemplatePocket = {
+        slotId: slot.id,
+        ordinal,
+        key,
+        chaseCardId: null,
+        seenCardId: null,
+      };
+      return { ...slot, ...values, seenCardId: desiredCardId(pocket, owned, species) };
+    });
+
+    tx.insert(binders).values(binder).run();
+    tx.insert(pages).values(provision.pages).run();
+    // One page of slots per insert keeps the bound-parameter count small.
+    for (const page of provision.pages) {
+      tx.insert(slots)
+        .values(slotRows.filter((slot) => slot.pageId === page.id))
+        .run();
+    }
+    return binder.id;
+  });
+}
+
+function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScope['type']): TemplatePocket[] {
+  const rows = tx
+    .select({
+      slotId: slots.id,
+      cardId: slots.cardId,
+      variant: slots.variant,
+      dexNumber: slots.dexNumber,
+      seenCardId: slots.seenCardId,
+    })
+    .from(slots)
+    .innerJoin(pages, eq(slots.pageId, pages.id))
+    .where(eq(pages.binderId, binder.id))
+    .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
+    .all();
+  return rows.map((row, ordinal) => {
+    const key = slotToPocketKey(row, scopeType);
+    return {
+      slotId: row.slotId,
+      ordinal,
+      key,
+      // Only dex pockets use slots.card_id as a chase card; card pockets use it as identity.
+      chaseCardId: key.kind === 'dex' ? row.cardId : null,
+      seenCardId: row.seenCardId,
+    };
+  });
+}
+
+function readTemplateBinder(tx: Tx | Db, binderId: string): { binder: BinderRow; scope: TemplateScope } {
+  const [binder] = tx.select().from(binders).where(eq(binders.id, binderId)).all();
+  if (!binder) throw new Error(`binder ${binderId} not found`);
+  const scope = binder.kind === 'template' ? parseTemplateScope(binder.templateScope) : null;
+  if (!scope) throw new Error(`binder ${binderId} is not a template binder`);
+  return { binder, scope };
+}
+
+export async function loadTemplatePockets(db: Db, binderId: string): Promise<TemplatePocket[]> {
+  const { binder, scope } = readTemplateBinder(db, binderId);
+  return readPocketsSync(db, binder, scope.type);
+}
+
+export async function syncTemplatePockets(
+  db: Db,
+  binderId: string,
+): Promise<{ pocketsAdded: number }> {
+  const { scope } = readTemplateBinder(db, binderId);
+  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
+  const natural = naturalPocketKeys(scope, scopeCards, species);
+
+  return db.transaction((tx) => {
+    const { binder } = readTemplateBinder(tx, binderId);
+    const pockets = readPocketsSync(tx, binder, scope.type);
+    const missing = missingPocketKeys(
+      pockets.map((pocket) => pocket.key),
+      natural,
+    );
+    if (missing.length === 0) return { pocketsAdded: 0 };
+
+    const { slotsPerPage } = layoutSpec(binder.layout);
+    // Only unkeyed slots at the very end of the last page are free to reuse.
+    const lastPageStart = Math.max(0, pockets.length - slotsPerPage);
+    let firstFreeOrdinal = pockets.length;
+    while (firstFreeOrdinal > lastPageStart && pockets[firstFreeOrdinal - 1].key.kind === 'none') {
+      firstFreeOrdinal--;
+    }
+    const reusableSlotIds = pockets.slice(firstFreeOrdinal).map((pocket) => pocket.slotId);
+    const reusedCount = Math.min(reusableSlotIds.length, missing.length);
+    const appendCount = missing.length - reusedCount;
+    const pagesToAdd = Math.ceil(appendCount / slotsPerPage);
+
+    // Checked before any write: past these limits the next backup would not restore.
+    assertGrowthFits(tx, binderId, pagesToAdd, slotsPerPage);
+
+    const targetSlotIds = reusableSlotIds.slice(0, reusedCount);
+    if (appendCount > 0) {
+      for (const slotId of appendPagesForSlotsSync(tx, binderId, appendCount)) {
+        targetSlotIds.push(slotId);
+      }
+    }
+    // seenCardId stays null so an already-owned new card shows up as "Put in".
+    missing.forEach((key, i) => {
+      tx.update(slots)
+        .set({ ...slotValuesForKey(key), seenCardId: null })
+        .where(eq(slots.id, targetSlotIds[i]))
+        .run();
+    });
+    tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+    return { pocketsAdded: missing.length };
+  });
+}
+
+export interface TemplateState {
+  binder: BinderRow;
+  scope: TemplateScope;
+  pockets: TemplatePocket[];
+  /** Keyed by slotId: the card the pocket should show given what is owned now. */
+  shownCardId: Map<string, string | null>;
+  pending: PendingEntry[];
+  /** Slot ids of pockets outside the scope's current natural keys. */
+  outOfScope: Set<string>;
+  speciesNameByDex: Map<number, string>;
+}
+
+export async function getTemplateState(db: Db, binderId: string): Promise<TemplateState> {
+  const { binder, scope } = readTemplateBinder(db, binderId);
+  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
+  const pockets = readPocketsSync(db, binder, scope.type);
+  const owned = ownedLookupFrom(
+    await db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
+  );
+
+  const shownCardId = new Map<string, string | null>();
+  for (const pocket of pockets) {
+    shownCardId.set(pocket.slotId, desiredCardId(pocket, owned, species));
+  }
+
+  const natural = naturalPocketKeys(scope, scopeCards, species);
+  const outOfScope = new Set<string>();
+  for (const index of outOfScopeIndexes(
+    pockets.map((pocket) => pocket.key),
+    natural,
+  )) {
+    outOfScope.add(pockets[index].slotId);
+  }
+
+  return {
+    binder,
+    scope,
+    pockets,
+    shownCardId,
+    pending: pendingEntries(pockets, owned, species),
+    outOfScope,
+    speciesNameByDex: species.nameByDex,
+  };
+}

@@ -166,3 +166,44 @@ export function binderPockets(raw: DatabaseSync, binderId: string): { id: string
     .all(binderId)
     .map((row) => ({ ...(row as { id: string; card_id: string | null; variant: string | null }) }));
 }
+
+export interface SeedSet {
+  id: string;
+  releaseDate: string;
+}
+
+export interface SeedCatalogueCard {
+  id: string;
+  setId: string;
+  number: string;
+  name: string;
+  supertype?: string;
+  dexIds?: number[];
+  illustrator?: string | null;
+  variants: string[];
+}
+
+/** Sets and cards for template tests; sets are marked ingested so the species cache key moves. */
+export function seedCatalogue(raw: DatabaseSync, sets: SeedSet[], cards: SeedCatalogueCard[]): void {
+  const insertSet = raw.prepare(
+    `INSERT OR IGNORE INTO sets (id, name, series, printed_total, total, release_date, cards_ingested_at)
+     VALUES (?, ?, 'Series', 1, 1, ?, 1)`,
+  );
+  for (const set of sets) insertSet.run(set.id, set.id, set.releaseDate);
+  const insertCard = raw.prepare(
+    `INSERT INTO cards (id, name, set_id, number, supertype, types, national_pokedex_numbers, illustrator, variants)
+     VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?)`,
+  );
+  for (const card of cards) {
+    insertCard.run(
+      card.id,
+      card.name,
+      card.setId,
+      card.number,
+      card.supertype ?? 'Pokémon',
+      JSON.stringify(card.dexIds ?? []),
+      card.illustrator ?? null,
+      JSON.stringify(card.variants),
+    );
+  }
+}
