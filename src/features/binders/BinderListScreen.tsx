@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { desc } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -27,6 +27,14 @@ export function BinderListScreen() {
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<BinderRow | null>(null);
 
+  const chooseKind = useCallback(() => {
+    Alert.alert('New binder', 'What kind of binder?', [
+      { text: 'Template', onPress: () => navigation.navigate('CreateTemplate') },
+      { text: 'Collection', onPress: () => setCreating(true) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }, [navigation]);
+
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
@@ -42,13 +50,13 @@ export function BinderListScreen() {
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
           </Pressable>
-          <Pressable onPress={() => setCreating(true)} hitSlop={12}>
+          <Pressable onPress={chooseKind} hitSlop={12}>
             <Text style={styles.addButton}>＋</Text>
           </Pressable>
         </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, chooseKind]);
 
   const showActions = (binder: BinderRow) => {
     Alert.alert(binder.name, undefined, [

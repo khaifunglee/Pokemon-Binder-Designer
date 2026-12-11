@@ -18,6 +18,12 @@ export type RootStackParamList = {
   Import: { binderId?: string } | undefined;
   /** Completion %, missing list, cost-to-complete. */
   BinderStats: { binderId: string };
+  /** Template binder creation: kind of scope, scope picker, name and layout. */
+  CreateTemplate: undefined;
+  /** Optional setup after creation: tick cards already owned. */
+  TemplateSetup: { binderId: string };
+  /** Pokédex template: one species' cards, owned ticks and the chase-card star. */
+  SpeciesCards: { binderId: string; slotId: string };
   /** Mirror mode: pocket-by-pocket capture of a physical binder. */
   MirrorCapture: { binderId: string };
   /** Physical re-sort: checkable move list for a strategy. */
