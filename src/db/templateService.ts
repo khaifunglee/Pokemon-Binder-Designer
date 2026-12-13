@@ -39,6 +39,8 @@ const INVALID_SCOPE_MESSAGE = "This binder can't be made from that choice. Pick 
 
 // Both caches are dropped whenever the catalogue changes (see catalogueVersion). The species
 // index scans every Pokémon card; an artist scope's natural keys scan ~20k illustrated cards.
+// Set scopes are never cached: master-set keys depend on cards.variants, which change (price-key
+// top-up, manual variants, restore) without moving the card count or any ingest timestamp.
 let cachedVersion: string | null = null;
 let speciesCache: SpeciesIndex | null = null;
 const naturalKeysByScope = new Map<string, readonly PocketKey[]>();
@@ -64,12 +66,16 @@ const scopeCardColumns = {
   illustrator: cards.illustrator,
 };
 
-/** Changes whenever cards are added or a set is (re-)ingested. */
+/**
+ * Changes whenever cards are added, a set is (re-)ingested or a release date moves (artist order
+ * uses release dates). Does not see variant changes: only artist and Pokédex caches rely on it.
+ */
 async function catalogueVersion(db: Db): Promise<string> {
   const [{ cardCount }] = await db.select({ cardCount: count() }).from(cards);
   const [{ latest }] = await db.select({ latest: max(sets.cardsIngestedAt) }).from(sets);
+  const [{ latestRelease }] = await db.select({ latestRelease: max(sets.releaseDate) }).from(sets);
   const latestMs = latest instanceof Date ? latest.getTime() : (latest ?? 0);
-  return `${cardCount}:${latestMs}`;
+  return `${cardCount}:${latestMs}:${latestRelease ?? ''}`;
 }
 
 function scopeIdOf(scope: TemplateScope): string {
@@ -106,7 +112,7 @@ export async function loadScopeCatalogue(db: Db, scope: TemplateScope): Promise<
   }
 
   const species = emptySpeciesIndex();
-  const cached = naturalKeysByScope.get(scopeId);
+  const cached = scope.type === 'artist' ? naturalKeysByScope.get(scopeId) : undefined;
   if (cached) return { scopeId, natural: cached, species };
 
   const where =
@@ -117,6 +123,8 @@ export async function loadScopeCatalogue(db: Db, scope: TemplateScope): Promise<
     .innerJoin(sets, eq(cards.setId, sets.id))
     .where(where);
   const natural = naturalPocketKeys(scope, scopeCards, species);
+  // A set query is a few hundred rows filtered by set_id, so it is recomputed on every load.
+  if (scope.type !== 'artist') return { scopeId, natural, species };
   if (naturalKeysByScope.size >= MAX_CACHED_SCOPES) {
     const oldest = naturalKeysByScope.keys().next().value;
     if (oldest !== undefined) naturalKeysByScope.delete(oldest);

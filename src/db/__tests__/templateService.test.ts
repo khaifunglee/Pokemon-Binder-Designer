@@ -22,6 +22,7 @@ import {
   applyTemplateRestore,
 } from '../templateService';
 import { collectionRows } from './helpers/nodeSqliteDb';
+import { addManualVariant } from '../variantService';
 import * as pocketsModule from '../../lib/template/pockets';
 import * as speciesModule from '../../lib/template/species';
 
@@ -287,9 +288,11 @@ describe('catalogue loading', () => {
     expect(bySet.species.cardIdsByDex.size).toBe(0);
   });
 
-  it('reuses cached natural keys until a set is re-ingested', async () => {
-    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
-    const scope = { type: 'set', setId: 's1', mode: 'complete' } as const;
+  it('reuses cached artist natural keys until a set is re-ingested', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'X', variants: ['normal'] },
+    ]);
+    const scope = { type: 'artist', artist: 'X' } as const;
     const natural = jest.spyOn(pocketsModule, 'naturalPocketKeys');
 
     await loadScopeCatalogue(t.db, scope);
@@ -299,6 +302,46 @@ describe('catalogue loading', () => {
     t.raw.prepare("UPDATE sets SET cards_ingested_at = 1234 WHERE id = 's1'").run();
     await loadScopeCatalogue(t.db, scope);
     expect(natural).toHaveBeenCalledTimes(2);
+  });
+
+  it('appends a pocket when a manual variant is added to a master-set card', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(2, ['normal']));
+    const id = await createTemplateBinder(t.db, {
+      name: 'M',
+      layout: '3x3',
+      scope: { type: 'set', setId: 's1', mode: 'master' },
+    });
+    // Warm any cache: neither the card count nor cards_ingested_at changes below.
+    await getTemplateState(t.db, id);
+    await syncTemplatePockets(t.db, id);
+
+    await addManualVariant(t.db, 's1-001', 'holofoil');
+    const result = await syncTemplatePockets(t.db, id);
+
+    expect(result).toEqual({ pocketsAdded: 1 });
+    const keyed = binderPockets(t.raw, id).filter((p) => p.card_id !== null);
+    expect(keyed.filter((p) => p.variant === 'holofoil').map((p) => p.card_id)).toEqual(['s1-001']);
+  });
+
+  it('rebuilds an artist scope when a set release date changes', async () => {
+    seedCatalogue(
+      t.raw,
+      [
+        { id: 's1', releaseDate: '2026-01-01' },
+        { id: 's2', releaseDate: '2026-02-01' },
+      ],
+      [
+        { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'X', variants: ['normal'] },
+        { id: 'b', setId: 's2', number: '1', name: 'B', illustrator: 'X', variants: ['normal'] },
+      ],
+    );
+    const scope = { type: 'artist', artist: 'X' } as const;
+    const before = await loadScopeCatalogue(t.db, scope);
+    expect(before.natural.map((k) => (k.kind === 'card' ? k.cardId : ''))).toEqual(['a', 'b']);
+
+    t.raw.prepare("UPDATE sets SET release_date = '2026-03-01' WHERE id = 's1'").run();
+    const after = await loadScopeCatalogue(t.db, scope);
+    expect(after.natural.map((k) => (k.kind === 'card' ? k.cardId : ''))).toEqual(['b', 'a']);
   });
 
   it('toggling a pocket on an artist binder neither rebuilds species nor reloads the catalogue', async () => {
