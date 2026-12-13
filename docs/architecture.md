@@ -38,7 +38,7 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 | Card data + prices | **TCGdex**, free, no key | Card metadata over GraphQL (`/v2/graphql`), set list and prices over REST (`/v2/en`). Migrated from pokemontcg.io in M5 |
 | FX rates | frankfurter.dev (ECB), no key | 24h TTL cache |
 | Other Expo modules | expo-image (disk cache), expo-file-system (legacy API), expo-document-picker, expo-image-picker, expo-haptics, expo-sharing, expo-crypto; react-native-view-shot | |
-| Tests | Jest 29 via `jest-expo` preset | Pure-logic tests only |
+| Tests | Jest 29 via `jest-expo` preset | Pure-logic tests, plus DB-service tests on an in-memory `node:sqlite` database |
 
 ## 3. Structure
 
@@ -63,10 +63,12 @@ src/
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
     stackingService.ts statsService.ts      Variant (un)stacking, completion/cost stats
     ratesService.ts                         FX rates + display currency (app_settings)
-    backupService.ts    Backup I/O: schema-agnostic raw export, write/list/share/prune files, atomic restore
+    backupService.ts    Backup I/O: write/list/share/prune files, atomic restore
+    rawExport.ts        Schema-agnostic raw export (SELECT *) behind a narrow reader, so tests can run it
     repairService.ts    Startup repair of binder names stored before name cleaning (names only)
     appendPages.ts      Append empty pages inside a transaction (stacking off, import)
-    templateService.ts  Template binders: create + pocket sync, owned toggle, acknowledge, restore order
+    templateService.ts  Template binders: create + pocket sync, owned toggle, acknowledge, restore order;
+                        caches natural pocket keys and the species index per catalogue version
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
@@ -90,6 +92,7 @@ src/
                         (re-sort plan for the move list), pocketView (shown card + pending list)
     settings.ts         Setting keys + parseBoolSetting (placeMarksOwned, showVariantBadges)
     search.ts currency.ts text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
+    serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
                         ShuffleOverlay), stats, mirror capture, move list
@@ -232,7 +235,7 @@ when older than 24h (PRICE_TTL_MS). Checklists show no prices.
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 54** on device
-npm test                  # Jest: 61 suites / 1394 tests, all in src/lib/**/__tests__
+npm test                  # Jest: 64 suites / 1409 tests, in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)
@@ -243,8 +246,11 @@ npx expo install --check         # Expo-SDK version alignment check
   `tsc` remains the type check.
 - Tests cover pure logic only: sort, organize, diff, moveText, stacking,
   layout, dnd, provision, completion, CSV/format/resolve, search, currency, and the
-  TCGdex mappers, api, graphql, filter, variants and syncPlan, and throttle. No UI or
-  DB-service tests. Migrations 0004 and 0005 have their own checks:
+  TCGdex mappers, api, graphql, filter, variants and syncPlan, and throttle. DB services
+  (step 4a services, template binders, stats, template backup round trip) are tested in
+  `src/db/__tests__/` against the real migrations on `node:sqlite`
+  (`helpers/nodeSqliteDb.ts`, which runs Drizzle's expo-sqlite session on it). No UI tests.
+  Migrations 0004 and 0005 have their own checks:
   `bash scripts/verify-migration-000{4,5}.sh <scratch-dir>`.
 - **Dependency pitfalls** (from PROGRESS.md and this session):
   - `npm audit fix --force` jumps Expo to 58 and breaks Metro, tsc, and Jest at

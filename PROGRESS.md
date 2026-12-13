@@ -6,7 +6,7 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-11): step 5 (template binders) is implemented on `feat/step5-template-binders`, pending the Simulator check. Earlier status (2026-12-10): steps 1–4a merged (PR #1–#4; 4a = PR #4, 2026-12-06). Step 4b (CSV import adapters) is implemented on `feat/step4b-import-adapters` (branched from master after the 4a merge, no rebase needed). Whole-branch review and security audit are done, and their fixes have been re-reviewed; Simulator check and PR next. Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D23 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-11): step 5 (template binders) is implemented on `feat/step5-template-binders`, pending the Simulator check. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
 ## Roadmap step 5: template binders (2026-12-11) — implemented on `feat/step5-template-binders`, Simulator check next
 
@@ -18,7 +18,7 @@ Spec: docs/superpowers/specs/2026-12-11-step5-template-binders-design.md. Decisi
 - Verification (2026-12-11): `npx tsc --noEmit` clean; `npm test` 61 suites / 1394 tests passed; `npm run lint` 0 errors, 2 pre-existing warnings (src/navigation/types.ts); `npx expo export --platform ios` OK.
 - NOT verified on a device: greyscale rendering (mixBlendMode overlay) and whether PNG export keeps it; 60fps on a 4x4 page; synchronous Drizzle reads outside transactions on expo-sqlite; the beforeRemove acknowledge on setup exit; SpeciesCards acknowledge on return.
 
-## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — implemented and reviewed, Simulator check next
+## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — merged as PR #5 (2026-12-10)
 
 Spec: docs/superpowers/specs/2026-12-08-step4b-import-adapters-design.md. Decisions: D6 in docs/idea.md.
 - **Adapters:** pkmnbindr and TCGplayer are locked against my real exports (fixtures
