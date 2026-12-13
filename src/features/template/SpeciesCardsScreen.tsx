@@ -86,8 +86,8 @@ export function SpeciesCardsScreen({ route, navigation }: Props) {
         keyExtractor={(entry) => entry.card.id}
         ListHeaderComponent={
           <Text style={styles.hint}>
-            Star the card you want shown in this pocket. Without a star, the earliest card you own
-            is shown.
+            Star the card you want shown in this pocket. Without a star, the first card you owned
+            stays in the pocket.
           </Text>
         }
         renderItem={({ item }) => (
