@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 
 import appConfig from '../../app.json';
 import journal from '../../drizzle/meta/_journal.json';
-import { buildBackup, type RawExport } from '../lib/backup/build';
+import { buildBackup, referencedCardIds, type RawExport } from '../lib/backup/build';
 import { backupFileName, parseBackupFileName, selectForDeletion } from '../lib/backup/files';
 import {
   KEEP_BACKUPS,
@@ -13,7 +13,7 @@ import {
   type BackupReason,
   type RawRow,
 } from '../lib/backup/format';
-import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing';
+import { partitionForCatalogue, restoredCardIds, type MissingCards } from '../lib/backup/missing';
 import { NOT_A_BACKUP, parseBackup, type RestoreData } from '../lib/backup/validate';
 import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
@@ -87,14 +87,7 @@ function readRawExport(): RawExport {
     .map((row) => ({ card_id: row.id, manual_variants: parseStringArray(row.manual_variants) }))
     .filter((row) => row.manual_variants.length > 0);
 
-  const referenced = new Set<string>();
-  for (const row of slotsRows) {
-    if (typeof row.card_id === 'string') referenced.add(row.card_id);
-  }
-  for (const row of collectionRows) {
-    if (typeof row.card_id === 'string') referenced.add(row.card_id);
-  }
-  for (const row of manualVariants) referenced.add(row.card_id);
+  const referenced = referencedCardIds(slotsRows, collectionRows, manualVariants);
 
   const cardSets: RawExport['cardSets'] = [];
   for (const ids of chunk([...referenced])) {
@@ -248,14 +241,6 @@ function localSetNames(setIds: string[]): Map<string, string> {
     for (const row of rows) names.set(row.id, row.name);
   }
   return names;
-}
-
-function restoredCardIds(restore: RestoreData): Set<string> {
-  const ids = new Set<string>();
-  for (const slot of restore.slots) if (slot.cardId != null) ids.add(slot.cardId);
-  for (const row of restore.collection) ids.add(row.cardId);
-  for (const row of restore.manualVariants) ids.add(row.cardId);
-  return ids;
 }
 
 export interface RestoreOutcome {

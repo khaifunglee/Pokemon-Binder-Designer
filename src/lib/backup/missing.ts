@@ -20,6 +20,18 @@ function fileSetName(name: string): string {
   return cut.length < clean.length ? `${cut}…` : cut;
 }
 
+/** Every card id the restore would write, including template pockets' seen cards. */
+export function restoredCardIds(restore: RestoreData): Set<string> {
+  const ids = new Set<string>();
+  for (const slot of restore.slots) {
+    if (slot.cardId != null) ids.add(slot.cardId);
+    if (slot.seenCardId != null) ids.add(slot.seenCardId);
+  }
+  for (const row of restore.collection) ids.add(row.cardId);
+  for (const row of restore.manualVariants) ids.add(row.cardId);
+  return ids;
+}
+
 /**
  * Restoring a card the catalogue lacks would break foreign keys, so unknown cards are
  * stripped (pockets stay, empty) and reported instead. Does not mutate `restore`.
@@ -42,8 +54,9 @@ export function partitionForCatalogue(
     const seenCardId =
       slot.seenCardId != null && noteUnknown(slot.seenCardId) ? null : slot.seenCardId;
     if (slot.cardId != null && noteUnknown(slot.cardId)) {
-      // dex_number stays: a template pocket is still that Pokédex pocket without the card.
-      return { ...slot, cardId: null, variant: null, condition: null, seenCardId: null };
+      // dex_number stays: a template pocket is still that Pokédex pocket without the card. A
+      // known seen card stays too: it is what is physically in the pocket, not the chase card.
+      return { ...slot, cardId: null, variant: null, condition: null, seenCardId: seenCardId ?? null };
     }
     return { ...slot, seenCardId };
   });

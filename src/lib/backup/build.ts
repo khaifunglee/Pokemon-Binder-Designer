@@ -18,6 +18,27 @@ export interface RawExport {
   cardSets: { card_id: string; set_id: string; set_name: string }[]; // for referenced cards
 }
 
+/**
+ * Every card id the backup refers to, so each gets a set entry and a missing card can be named
+ * by its set on restore. Raw rows, since an older schema may lack seen_card_id.
+ */
+export function referencedCardIds(
+  slots: readonly RawRow[],
+  collection: readonly RawRow[],
+  manualVariants: RawExport["manualVariants"],
+): Set<string> {
+  const referenced = new Set<string>();
+  for (const row of slots) {
+    if (typeof row.card_id === "string") referenced.add(row.card_id);
+    if (typeof row.seen_card_id === "string") referenced.add(row.seen_card_id);
+  }
+  for (const row of collection) {
+    if (typeof row.card_id === "string") referenced.add(row.card_id);
+  }
+  for (const row of manualVariants) referenced.add(row.card_id);
+  return referenced;
+}
+
 export function summarize(data: BackupData): {
   binders: number;
   cards: number;

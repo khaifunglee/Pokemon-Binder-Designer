@@ -1,4 +1,4 @@
-import { buildBackup, summarize, type RawExport } from "../build";
+import { buildBackup, referencedCardIds, summarize, type RawExport } from "../build";
 import { BACKUP_FORMAT } from "../format";
 
 function rawExport(): RawExport {
@@ -32,6 +32,25 @@ const meta = {
   now: new Date("2026-11-25T10:00:00.000Z"),
   appVersion: "1.0.0",
 };
+
+describe("referencedCardIds", () => {
+  it("collects slot cards, seen cards, owned cards and manual variants", () => {
+    const ids = referencedCardIds(
+      [
+        { card_id: "chase-1", seen_card_id: "seen-1" },
+        { card_id: null, seen_card_id: "seen-2" },
+        { card_id: null, seen_card_id: null },
+      ],
+      [{ card_id: "owned-1" }],
+      [{ card_id: "manual-1", manual_variants: ["holofoil"] }],
+    );
+    expect([...ids].sort()).toEqual(["chase-1", "manual-1", "owned-1", "seen-1", "seen-2"]);
+  });
+
+  it("works on rows from before seen_card_id existed", () => {
+    expect([...referencedCardIds([{ card_id: "a" }], [], [])]).toEqual(["a"]);
+  });
+});
 
 describe("summarize", () => {
   it("counts distinct owned cards", () => {
