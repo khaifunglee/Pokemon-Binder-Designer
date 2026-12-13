@@ -25,6 +25,7 @@ import {
 import { loadCardsWithSets } from '../../db/templateSetupService';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
+import { createSerialQueue } from '../../lib/serialQueue';
 import { pendingEntryText } from '../../lib/template/ownership';
 import { pocketTapAction, toggleToastText } from '../../lib/template/pocketView';
 import type { RootStackParamList } from '../../navigation/types';
@@ -66,8 +67,8 @@ export function TemplateBinderView({ route, navigation }: Props) {
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const toastIdRef = useRef(0);
-  /** Serializes ownership writes (toggles and Undo) so they apply in tap order. */
-  const writingRef = useRef(false);
+  /** Ownership writes (toggles and Undo) queue up and apply in tap order; none are dropped. */
+  const [enqueueWrite] = useState(() => createSerialQueue());
   /** Dex pocket whose SpeciesCards screen is open; acknowledged when the binder regains focus. */
   const speciesSlotRef = useRef<string | null>(null);
 
@@ -201,41 +202,38 @@ export function TemplateBinderView({ route, navigation }: Props) {
     [turnDirection, turnProgress],
   );
 
-  const runUndo = useCallback(async (undo: PocketToggleUndo) => {
-    if (writingRef.current) return;
-    writingRef.current = true;
-    try {
-      await undoPocketToggle(db, undo);
-    } catch (e) {
-      showFailure('undo failed', 'Could not undo', e, GENERIC_FAILURE);
-    } finally {
-      writingRef.current = false;
-    }
-  }, []);
+  const runUndo = useCallback(
+    (undo: PocketToggleUndo) =>
+      enqueueWrite(async () => {
+        try {
+          await undoPocketToggle(db, undo);
+        } catch (e) {
+          showFailure('undo failed', 'Could not undo', e, GENERIC_FAILURE);
+        }
+      }),
+    [enqueueWrite],
+  );
 
   const toggle = useCallback(
-    async (pocket: TemplatePocketVM, cardId: string, variant: string) => {
-      if (writingRef.current) return;
-      writingRef.current = true;
-      try {
-        // The service reads owned state inside its transaction, so a fast second tap can't
-        // act on this render's stale snapshot.
-        const { owned: nowOwned, undo } = await flipPocketOwned(db, pocket.slot.id, cardId, variant);
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        const name = cardInfo.get(cardId)?.name ?? 'Card';
-        toastIdRef.current += 1;
-        setToast({
-          id: toastIdRef.current,
-          text: toggleToastText(name, nowOwned),
-          onUndo: () => void runUndo(undo),
-        });
-      } catch (e) {
-        showFailure('toggle failed', 'Could not update your collection', e, GENERIC_FAILURE);
-      } finally {
-        writingRef.current = false;
-      }
-    },
-    [cardInfo, runUndo],
+    (pocket: TemplatePocketVM, cardId: string, variant: string) =>
+      enqueueWrite(async () => {
+        try {
+          // The service reads owned state inside its transaction, so a queued second tap
+          // can't act on this render's stale snapshot.
+          const { owned: nowOwned, undo } = await flipPocketOwned(db, pocket.slot.id, cardId, variant);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          const name = cardInfo.get(cardId)?.name ?? 'Card';
+          toastIdRef.current += 1;
+          setToast({
+            id: toastIdRef.current,
+            text: toggleToastText(name, nowOwned),
+            onUndo: () => void runUndo(undo),
+          });
+        } catch (e) {
+          showFailure('toggle failed', 'Could not update your collection', e, GENERIC_FAILURE);
+        }
+      }),
+    [cardInfo, runUndo, enqueueWrite],
   );
 
   const onPocketPress = (pocket: TemplatePocketVM) => {
