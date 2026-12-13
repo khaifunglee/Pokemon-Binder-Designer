@@ -177,19 +177,13 @@ export function TemplateBinderView({ route, navigation }: Props) {
       title: state?.binder.name ?? 'Binder',
       headerRight: () => (
         <View style={styles.headerRow}>
-          <Pressable
-            onPress={() => navigation.navigate('BinderStats', { binderId })}
-            hitSlop={12}
-          >
-            <Text style={styles.headerBtn}>％</Text>
-          </Pressable>
           <Pressable onPress={() => void requestRestoreOrder()} hitSlop={12}>
             <Text style={styles.headerText}>Restore order</Text>
           </Pressable>
         </View>
       ),
     });
-  }, [navigation, state?.binder.name, binderId, requestRestoreOrder]);
+  }, [navigation, state?.binder.name, requestRestoreOrder]);
 
   const goToPage = useCallback(
     (index: number) => {
@@ -394,7 +388,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
   failed: { color: '#546e7a', textAlign: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
-  headerBtn: { color: '#e3350d', fontSize: 18, fontWeight: '600' },
   headerText: { color: '#e3350d', fontSize: 15, fontWeight: '600' },
   pager: { flex: 1 },
   pageContainer: {

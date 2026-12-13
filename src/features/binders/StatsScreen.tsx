@@ -59,9 +59,11 @@ export function StatsScreen({ route, navigation }: Props) {
     // Background freshness: rates + per-set prices (TTL-guarded), then
     // recompute. Failures are fine — stale data stays on screen.
     void (async () => {
+      const current = await computeBinderStats(db, binderId);
+      // Template binders show no prices yet, so they make no price or rate requests.
+      if (current.isTemplate) return;
       let changed = false;
       changed = (await refreshRates(db).catch(() => false)) || changed;
-      const current = await computeBinderStats(db, binderId);
       for (const set of current.summary.sets) {
         changed =
           (await refreshSetPrices(db, set.setId).catch(() => false)) || changed;
@@ -97,6 +99,14 @@ export function StatsScreen({ route, navigation }: Props) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (stats.isTemplate) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.hint}>Template stats arrive in a later update.</Text>
       </View>
     );
   }
