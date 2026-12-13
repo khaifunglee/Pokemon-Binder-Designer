@@ -13,7 +13,6 @@ import {
   loadScopeCatalogue,
   syncTemplatePockets,
   clearCatalogueCache,
-  togglePocketOwned,
   flipPocketOwned,
   undoPocketToggle,
   acknowledgePending,
@@ -334,36 +333,15 @@ describe('pocket actions', () => {
     return { id, pockets: binderPockets(t.raw, id) };
   }
 
-  it('toggling a pocket owned writes collection and leaves nothing pending', async () => {
+  it('flipping a pocket owned writes collection and leaves nothing pending', async () => {
     const { id, pockets } = await setBinder();
-    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
+    const { owned, undo } = await flipPocketOwned(t.db, pockets[0].id, 's1-001', 'normal');
+    expect(owned).toBe(true);
     expect(undo.previous).toBeNull();
     expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 0 }]);
-    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
-  });
-
-  it('toggling off removes the row and leaves nothing pending', async () => {
-    const { id, pockets } = await setBinder();
-    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
-    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
-    expect(collectionRows(t.raw)).toEqual([]);
-    expect((await getTemplateState(t.db, id)).pending).toEqual([]);
-  });
-
-  it('keeps spares when marking owned a card that already has them', async () => {
-    const { pockets } = await setBinder();
-    own(t.raw, 's1-001', 'normal', true);
-    await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', true);
-    expect(collectionRows(t.raw)[0].has_spares).toBe(1);
-  });
-
-  it('undo restores spares after toggling off', async () => {
-    const { pockets } = await setBinder();
-    own(t.raw, 's1-001', 'normal', true);
-    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
-    expect(collectionRows(t.raw)).toEqual([]);
-    await undoPocketToggle(t.db, undo);
-    expect(collectionRows(t.raw)).toEqual([{ card_id: 's1-001', variant: 'normal', has_spares: 1 }]);
+    const state = await getTemplateState(t.db, id);
+    expect(state.pending).toEqual([]);
+    expect(state.pockets[0].seenCardId).toBe('s1-001');
   });
 
   it('undo after the card changed elsewhere writes the captured state and recomputes seen', async () => {
@@ -371,7 +349,7 @@ describe('pocket actions', () => {
     own(t.raw, 's1-001', 'normal');
     // Acknowledge the owned card, then toggle it off from the pocket.
     await acknowledgePending(t.db, id);
-    const undo = await togglePocketOwned(t.db, pockets[0].id, 's1-001', 'normal', false);
+    const { undo } = await flipPocketOwned(t.db, pockets[0].id, 's1-001', 'normal');
     // Elsewhere (checklist) the card is ticked again with spares.
     own(t.raw, 's1-001', 'normal', true);
     await undoPocketToggle(t.db, undo);

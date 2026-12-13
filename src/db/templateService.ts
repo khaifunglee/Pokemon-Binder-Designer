@@ -271,11 +271,6 @@ function readTemplateBinder(tx: Tx | Db, binderId: string): { binder: BinderRow;
   return { binder, scope };
 }
 
-export async function loadTemplatePockets(db: Db, binderId: string): Promise<TemplatePocket[]> {
-  const { binder, scope } = readTemplateBinder(db, binderId);
-  return readPocketsSync(db, binder, scope.type);
-}
-
 export async function syncTemplatePockets(
   db: Db,
   binderId: string,
@@ -435,23 +430,6 @@ function recomputeSeenSync(tx: Tx, slotId: string, species: SpeciesIndex): void 
 async function speciesForSlot(db: Db, slotId: string): Promise<SpeciesIndex> {
   const { scope } = readTemplateBinder(db, binderIdForSlot(db, slotId));
   return speciesForScope(db, scope);
-}
-
-export async function togglePocketOwned(
-  db: Db,
-  slotId: string,
-  cardId: string,
-  variant: string,
-  owned: boolean,
-): Promise<PocketToggleUndo> {
-  const species = await speciesForSlot(db, slotId);
-  return db.transaction((tx) => {
-    const previous = readOwnedState(tx, cardId, variant);
-    // Ticking an already-owned card must not clear its spares flag.
-    writeOwnedStateSync(tx, cardId, variant, owned ? (previous ?? { spares: false }) : null);
-    recomputeSeenSync(tx, slotId, species);
-    return { slotId, cardId, variant, previous };
-  });
 }
 
 /**
