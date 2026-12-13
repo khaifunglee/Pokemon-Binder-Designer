@@ -233,9 +233,9 @@ export async function restoreBackup(
       .where(sql`${cards.manualVariants} != '[]'`)
       .run();
 
-    // Parents before children. chunk()'s 100 rows x at most 8 columns stays
-    // under SQLite's conservative 999 bound-variable limit.
-    for (const batch of chunk(data.binders)) tx.insert(binders).values(batch).run();
+    // Parents before children. Every batch stays under SQLite's conservative 999
+    // bound-variable limit: binders have 10 columns (90 rows = 900), slots 8 (100 rows = 800).
+    for (const batch of chunk(data.binders, 90)) tx.insert(binders).values(batch).run();
     for (const batch of chunk(data.pages)) tx.insert(pages).values(batch).run();
     for (const batch of chunk(data.slots)) tx.insert(slots).values(batch).run();
     for (const batch of chunk(data.collection)) tx.insert(collection).values(batch).run();
