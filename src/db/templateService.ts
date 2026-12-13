@@ -20,10 +20,9 @@ import {
   outOfScopeIndexes,
   slotToPocketKey,
   type PocketKey,
-  type ScopeCard,
 } from '../lib/template/pockets';
 import { parseTemplateScope, type TemplateScope } from '../lib/template/scope';
-import { buildSpeciesIndex, type SpeciesIndex } from '../lib/template/species';
+import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/template/species';
 import { UserFacingError } from '../lib/userFacingError';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
 import type { Db } from './client';
@@ -38,12 +37,19 @@ const TOO_BIG_MESSAGE =
 const EMPTY_MESSAGE = 'This binder would be empty. Try again after the card download finishes.';
 const INVALID_SCOPE_MESSAGE = "This binder can't be made from that choice. Pick again.";
 
-// The species index scans every Pokémon card, so it is rebuilt only when the catalogue changes.
-let speciesCache: { key: string; species: SpeciesIndex } | null = null;
+// Both caches are dropped whenever the catalogue changes (see catalogueVersion). The species
+// index scans every Pokémon card; an artist scope's natural keys scan ~20k illustrated cards.
+let cachedVersion: string | null = null;
+let speciesCache: SpeciesIndex | null = null;
+const naturalKeysByScope = new Map<string, readonly PocketKey[]>();
+// A user moves between a handful of binders; more entries would only hold memory.
+const MAX_CACHED_SCOPES = 8;
 
 /** Test hook: the cache key can match across fresh in-memory databases. */
-export function clearSpeciesCache(): void {
+export function clearCatalogueCache(): void {
+  cachedVersion = null;
   speciesCache = null;
+  naturalKeysByScope.clear();
 }
 
 const scopeCardColumns = {
@@ -58,33 +64,50 @@ const scopeCardColumns = {
   illustrator: cards.illustrator,
 };
 
-async function speciesCacheKey(db: Db): Promise<string> {
-  const [{ cardCount }] = await db
-    .select({ cardCount: count() })
-    .from(cards)
-    .where(eq(cards.supertype, POKEMON_SUPERTYPE));
+/** Changes whenever cards are added or a set is (re-)ingested. */
+async function catalogueVersion(db: Db): Promise<string> {
+  const [{ cardCount }] = await db.select({ cardCount: count() }).from(cards);
   const [{ latest }] = await db.select({ latest: max(sets.cardsIngestedAt) }).from(sets);
   const latestMs = latest instanceof Date ? latest.getTime() : (latest ?? 0);
   return `${cardCount}:${latestMs}`;
 }
 
-export async function loadScopeCatalogue(
-  db: Db,
-  scope: TemplateScope,
-): Promise<{ cards: ScopeCard[]; species: SpeciesIndex }> {
-  if (scope.type === 'pokedex') {
-    const key = await speciesCacheKey(db);
-    // Pokédex keys come from the species index alone, so a cache hit skips the card load.
-    if (speciesCache && speciesCache.key === key) return { cards: [], species: speciesCache.species };
-    const pokemonCards = await db
-      .select(scopeCardColumns)
-      .from(cards)
-      .innerJoin(sets, eq(cards.setId, sets.id))
-      .where(eq(cards.supertype, POKEMON_SUPERTYPE));
-    const species = buildSpeciesIndex(pokemonCards);
-    speciesCache = { key, species };
-    return { cards: pokemonCards, species };
+function scopeIdOf(scope: TemplateScope): string {
+  return JSON.stringify(scope);
+}
+
+export interface ScopeCatalogue {
+  scopeId: string;
+  /** Shared with the cache: never mutate. */
+  natural: readonly PocketKey[];
+  /** Empty for set and artist scopes, whose card pockets never use it. */
+  species: SpeciesIndex;
+}
+
+export async function loadScopeCatalogue(db: Db, scope: TemplateScope): Promise<ScopeCatalogue> {
+  const version = await catalogueVersion(db);
+  if (version !== cachedVersion) {
+    clearCatalogueCache();
+    cachedVersion = version;
   }
+  const scopeId = scopeIdOf(scope);
+
+  if (scope.type === 'pokedex') {
+    if (!speciesCache) {
+      const pokemonCards = await db
+        .select(scopeCardColumns)
+        .from(cards)
+        .innerJoin(sets, eq(cards.setId, sets.id))
+        .where(eq(cards.supertype, POKEMON_SUPERTYPE));
+      speciesCache = buildSpeciesIndex(pokemonCards);
+    }
+    // Pokédex keys come from the species index alone: a short loop over the dex range.
+    return { scopeId, natural: naturalPocketKeys(scope, [], speciesCache), species: speciesCache };
+  }
+
+  const species = emptySpeciesIndex();
+  const cached = naturalKeysByScope.get(scopeId);
+  if (cached) return { scopeId, natural: cached, species };
 
   const where =
     scope.type === 'set' ? eq(cards.setId, scope.setId) : isNotNull(cards.illustrator);
@@ -93,7 +116,35 @@ export async function loadScopeCatalogue(
     .from(cards)
     .innerJoin(sets, eq(cards.setId, sets.id))
     .where(where);
-  return { cards: scopeCards, species: buildSpeciesIndex(scopeCards) };
+  const natural = naturalPocketKeys(scope, scopeCards, species);
+  if (naturalKeysByScope.size >= MAX_CACHED_SCOPES) {
+    const oldest = naturalKeysByScope.keys().next().value;
+    if (oldest !== undefined) naturalKeysByScope.delete(oldest);
+  }
+  naturalKeysByScope.set(scopeId, natural);
+  return { scopeId, natural, species };
+}
+
+/** Reuses a catalogue the caller already loaded for this scope (one load per screen reload). */
+async function catalogueFor(
+  db: Db,
+  scope: TemplateScope,
+  given: ScopeCatalogue | undefined,
+): Promise<ScopeCatalogue> {
+  if (given && given.scopeId === scopeIdOf(scope)) return given;
+  return loadScopeCatalogue(db, scope);
+}
+
+/** The catalogue for a template binder's scope, to pass to sync and state in one reload. */
+export async function loadBinderCatalogue(db: Db, binderId: string): Promise<ScopeCatalogue> {
+  const { scope } = readTemplateBinder(db, binderId);
+  return loadScopeCatalogue(db, scope);
+}
+
+// Only dex pockets read the species index, so other scopes skip the catalogue entirely.
+async function speciesForScope(db: Db, scope: TemplateScope): Promise<SpeciesIndex> {
+  if (scope.type !== 'pokedex') return emptySpeciesIndex();
+  return (await loadScopeCatalogue(db, scope)).species;
 }
 
 export async function listArtists(db: Db): Promise<ArtistEntry[]> {
@@ -143,8 +194,7 @@ export async function createTemplateBinder(
   // leave a binder that can't open and a backup that can't be made.
   const scope = parseTemplateScope(input.scope);
   if (!scope) throw new UserFacingError(INVALID_SCOPE_MESSAGE);
-  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
-  const keys = naturalPocketKeys(scope, scopeCards, species);
+  const { natural: keys, species } = await loadScopeCatalogue(db, scope);
   if (keys.length === 0) throw new UserFacingError(EMPTY_MESSAGE);
 
   const { slotsPerPage } = layoutSpec(input.layout);
@@ -229,10 +279,10 @@ export async function loadTemplatePockets(db: Db, binderId: string): Promise<Tem
 export async function syncTemplatePockets(
   db: Db,
   binderId: string,
+  catalogue?: ScopeCatalogue,
 ): Promise<{ pocketsAdded: number }> {
   const { scope } = readTemplateBinder(db, binderId);
-  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
-  const natural = naturalPocketKeys(scope, scopeCards, species);
+  const { natural } = await catalogueFor(db, scope, catalogue);
 
   return db.transaction((tx) => {
     const { binder } = readTemplateBinder(tx, binderId);
@@ -288,9 +338,13 @@ export interface TemplateState {
   speciesNameByDex: Map<number, string>;
 }
 
-export async function getTemplateState(db: Db, binderId: string): Promise<TemplateState> {
+export async function getTemplateState(
+  db: Db,
+  binderId: string,
+  catalogue?: ScopeCatalogue,
+): Promise<TemplateState> {
   const { binder, scope } = readTemplateBinder(db, binderId);
-  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
+  const { natural, species } = await catalogueFor(db, scope, catalogue);
   const pockets = readPocketsSync(db, binder, scope.type);
   const owned = ownedLookupFrom(
     await db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
@@ -301,7 +355,6 @@ export async function getTemplateState(db: Db, binderId: string): Promise<Templa
     shownCardId.set(pocket.slotId, desiredCardId(pocket, owned, species));
   }
 
-  const natural = naturalPocketKeys(scope, scopeCards, species);
   const outOfScope = new Set<string>();
   for (const index of outOfScopeIndexes(
     pockets.map((pocket) => pocket.key),
@@ -381,7 +434,7 @@ function recomputeSeenSync(tx: Tx, slotId: string, species: SpeciesIndex): void 
 
 async function speciesForSlot(db: Db, slotId: string): Promise<SpeciesIndex> {
   const { scope } = readTemplateBinder(db, binderIdForSlot(db, slotId));
-  return (await loadScopeCatalogue(db, scope)).species;
+  return speciesForScope(db, scope);
 }
 
 export async function togglePocketOwned(
@@ -432,7 +485,7 @@ export async function undoPocketToggle(db: Db, undo: PocketToggleUndo): Promise<
 
 export async function acknowledgePending(db: Db, binderId: string): Promise<void> {
   const { scope } = readTemplateBinder(db, binderId);
-  const { species } = await loadScopeCatalogue(db, scope);
+  const species = await speciesForScope(db, scope);
   db.transaction((tx) => {
     const { binder } = readTemplateBinder(tx, binderId);
     const owned = readOwned(tx);
@@ -459,11 +512,10 @@ export async function setChaseCard(db: Db, slotId: string, cardId: string | null
 }
 
 async function readRestorePlan(db: Db, binderId: string) {
-  const state = await getTemplateState(db, binderId);
+  const catalogue = await loadBinderCatalogue(db, binderId);
+  const state = await getTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
-  const { cards: scopeCards, species } = await loadScopeCatalogue(db, state.scope);
-  const natural = naturalPocketKeys(state.scope, scopeCards, species);
-  return { state, plan: restoreOrderPlan(state.pockets, natural) };
+  return { state, plan: restoreOrderPlan(state.pockets, catalogue.natural) };
 }
 
 export async function computeTemplateRestorePlan(db: Db, binderId: string): Promise<MovePlan> {

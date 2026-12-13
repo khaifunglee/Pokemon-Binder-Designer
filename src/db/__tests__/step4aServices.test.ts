@@ -9,7 +9,7 @@ import { placeIntoSlot } from '../../features/cards/placement';
 import { markOwnedSync, setOwnedState } from '../collectionService';
 import { applyImport, applyImportOwnedOnly, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
-import { clearSpeciesCache, createTemplateBinder } from '../templateService';
+import { clearCatalogueCache, createTemplateBinder } from '../templateService';
 import { loadVariantSources } from '../variantSources';
 import { mergeSlotVariant, swapSlotContents } from '../slots';
 import { countStackOff, countStackOn, stackVariants, unstackVariants } from '../stackingService';
@@ -556,7 +556,7 @@ describe('applyImport', () => {
 describe('template slots', () => {
   const card = (id: string) => t.db.select().from(cards).where(eq(cards.id, id)).all()[0];
   beforeEach(() => {
-    clearSpeciesCache();
+    clearCatalogueCache();
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     seedCatalogue(
       t.raw,

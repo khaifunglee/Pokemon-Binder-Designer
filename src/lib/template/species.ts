@@ -19,6 +19,11 @@ export interface SpeciesIndex {
 
 const POKEMON_SUPERTYPE = 'Pokémon';
 
+/** Set and artist pockets are card pockets, which never consult the species index. */
+export function emptySpeciesIndex(): SpeciesIndex {
+  return { nameByDex: new Map(), cardIdsByDex: new Map() };
+}
+
 // Patterns are start- or end-anchored with no nested quantifiers, so a hostile card name
 // cannot cause backtracking blow-up.
 const OWNER_PREFIX = /^[^']{1,40}'s /;

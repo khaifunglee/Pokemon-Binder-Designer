@@ -12,7 +12,7 @@ import {
   listArtists,
   loadScopeCatalogue,
   syncTemplatePockets,
-  clearSpeciesCache,
+  clearCatalogueCache,
   togglePocketOwned,
   flipPocketOwned,
   undoPocketToggle,
@@ -23,6 +23,8 @@ import {
   applyTemplateRestore,
 } from '../templateService';
 import { collectionRows } from './helpers/nodeSqliteDb';
+import * as pocketsModule from '../../lib/template/pockets';
+import * as speciesModule from '../../lib/template/species';
 
 jest.mock('expo-crypto', () => {
   let n = 0;
@@ -31,10 +33,13 @@ jest.mock('expo-crypto', () => {
 
 let t: TestDb;
 beforeEach(() => {
-  clearSpeciesCache();
+  clearCatalogueCache();
   t = openTestDb();
 });
-afterEach(() => t.close());
+afterEach(() => {
+  jest.restoreAllMocks();
+  t.close();
+});
 
 function setCards(count: number, variants: string[] = ['normal']): SeedCatalogueCard[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -266,9 +271,57 @@ describe('catalogue loading', () => {
       ],
     );
     const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's2', mode: 'complete' });
-    expect(bySet.cards.map((c) => c.id)).toEqual(['b']);
+    expect(bySet.natural).toEqual([{ kind: 'card', cardId: 'b', variant: null }]);
     const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
-    expect(byArtist.cards.map((c) => c.id)).toEqual(['a']);
+    expect(byArtist.natural).toEqual([{ kind: 'card', cardId: 'a', variant: null }]);
+  });
+
+  it('builds no species index for set and artist scopes', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
+    ]);
+    const build = jest.spyOn(speciesModule, 'buildSpeciesIndex');
+    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
+    const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's1', mode: 'complete' });
+    expect(build).not.toHaveBeenCalled();
+    expect(byArtist.species.cardIdsByDex.size).toBe(0);
+    expect(bySet.species.cardIdsByDex.size).toBe(0);
+  });
+
+  it('reuses cached natural keys until a set is re-ingested', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
+    const scope = { type: 'set', setId: 's1', mode: 'complete' } as const;
+    const natural = jest.spyOn(pocketsModule, 'naturalPocketKeys');
+
+    await loadScopeCatalogue(t.db, scope);
+    await loadScopeCatalogue(t.db, scope);
+    expect(natural).toHaveBeenCalledTimes(1);
+
+    t.raw.prepare("UPDATE sets SET cards_ingested_at = 1234 WHERE id = 's1'").run();
+    await loadScopeCatalogue(t.db, scope);
+    expect(natural).toHaveBeenCalledTimes(2);
+  });
+
+  it('toggling a pocket on an artist binder neither rebuilds species nor reloads the catalogue', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
+      { id: 'b', setId: 's1', number: '2', name: 'Raichu', dexIds: [26], illustrator: 'X', variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, { name: 'X', layout: '3x3', scope: { type: 'artist', artist: 'X' } });
+    const [first] = binderPockets(t.raw, id);
+    // A cold cache, so any catalogue load would have to recompute the natural keys.
+    clearCatalogueCache();
+    const build = jest.spyOn(speciesModule, 'buildSpeciesIndex');
+    const natural = jest.spyOn(pocketsModule, 'naturalPocketKeys');
+
+    const { undo } = await flipPocketOwned(t.db, first.id, 'a', 'normal');
+    await undoPocketToggle(t.db, undo);
+    await acknowledgePocket(t.db, first.id);
+    await acknowledgePending(t.db, id);
+
+    expect(build).not.toHaveBeenCalled();
+    expect(natural).not.toHaveBeenCalled();
+    expect(collectionRows(t.raw)).toEqual([]);
   });
 });
 

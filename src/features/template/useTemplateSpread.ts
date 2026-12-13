@@ -4,7 +4,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { db } from '../../db/client';
 import { appSettings, cards, collection } from '../../db/schema';
-import { getTemplateState, syncTemplatePockets, type TemplateState } from '../../db/templateService';
+import {
+  getTemplateState,
+  loadBinderCatalogue,
+  syncTemplatePockets,
+  type ScopeCatalogue,
+  type TemplateState,
+} from '../../db/templateService';
 import { variantBadgeLabel } from '../../lib/binder/badges';
 import { layoutSpec } from '../../lib/binder/layout';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
@@ -47,14 +53,17 @@ export function useTemplateSpread(binderId: string, currentPage: number) {
   const [cardInfo, setCardInfo] = useState<ReadonlyMap<string, CardInfo>>(new Map());
 
   const reload = useCallback(async (): Promise<TemplateState | null> => {
+    // One catalogue load serves both sync and state: an artist scope scans ~20k cards.
+    let catalogue: ScopeCatalogue | undefined;
     try {
-      await syncTemplatePockets(db, binderId);
+      catalogue = await loadBinderCatalogue(db, binderId);
+      await syncTemplatePockets(db, binderId, catalogue);
     } catch (e) {
       // The binder still opens with the pockets it already has.
       showFailure('sync failed', 'Could not add new pockets', e, 'Something went wrong. Please try again.');
     }
     try {
-      const next = await getTemplateState(db, binderId);
+      const next = await getTemplateState(db, binderId, catalogue);
       setState(next);
       setLoadFailed(false);
       return next;
