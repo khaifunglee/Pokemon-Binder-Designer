@@ -519,6 +519,31 @@ describe('restore order', () => {
     expect(plan.movingCount).toBe(0);
   });
 
+  it('still plans when the binder cannot grow, over its existing pockets', async () => {
+    // Nine cards fill the 3x3 page, so the new card below needs a new page.
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(9));
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    seedCatalogue(t.raw, [], [{ id: 's1-010', setId: 's1', number: '010', name: 'New', variants: ['normal'] }]);
+    t.raw
+      .prepare(
+        `INSERT INTO binders (id, name, layout, sort_strategy, variant_stacking, created_at, updated_at)
+         VALUES ('filler', 'filler', '3x3', 'custom', 0, 0, 0)`,
+      )
+      .run();
+    t.raw.prepare("INSERT INTO pages (id, binder_id, page_index) VALUES ('filler-p0', 'filler', 0)").run();
+    t.raw
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 99995)
+         INSERT INTO slots (id, page_id, slot_index) SELECT 'f' || i, 'filler-p0', i FROM n`,
+      )
+      .run();
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const plan = await computeTemplateRestorePlan(t.db, id);
+
+    expect(plan.movingCount).toBe(0);
+  });
+
   it('plans nothing for an ordered binder', async () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
     const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });

@@ -23,6 +23,7 @@ import {
 } from '../lib/template/pockets';
 import { parseTemplateScope, type TemplateScope } from '../lib/template/scope';
 import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/template/species';
+import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
 import type { Db } from './client';
@@ -501,7 +502,14 @@ async function readRestorePlan(db: Db, binderId: string) {
   const catalogue = await loadBinderCatalogue(db, binderId);
   // The binder list's menu opens Restore order without opening the binder, so sync here too:
   // both entry points then plan over the same pockets.
-  await syncTemplatePockets(db, binderId, catalogue);
+  // A binder that can't grow still has pockets worth ordering, so a refused sync isn't fatal
+  // (useTemplateSpread's reload treats it the same way). Anything else propagates.
+  try {
+    await syncTemplatePockets(db, binderId, catalogue);
+  } catch (e) {
+    if (!(e instanceof UserFacingError) || e.message !== TOO_BIG_MESSAGE) throw e;
+    console.warn('Restore order planned without new pockets', errorSummary(e));
+  }
   const state = await getTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
   return { state, plan: restoreOrderPlan(state.pockets, catalogue.natural) };
