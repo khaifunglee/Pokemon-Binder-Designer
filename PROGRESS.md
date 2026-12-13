@@ -6,17 +6,18 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-11): step 5 (template binders) is implemented on `feat/step5-template-binders`, pending the Simulator check. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-13): step 5 (template binders) is implemented on `feat/step5-template-binders` and passed the Simulator check; PR next. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 5: template binders (2026-12-11) — implemented on `feat/step5-template-binders`, Simulator check next
+## Roadmap step 5: template binders (2026-12-11) — implemented on `feat/step5-template-binders`, Simulator check passed (2026-12-13)
 
 Spec: docs/superpowers/specs/2026-12-11-step5-template-binders-design.md. Decisions: docs/idea.md D24–D29.
 
 - Migration 0008_step5-template-binders: `binders.kind` (default 'collection'), `binders.template_scope`, `slots.dex_number`, `slots.seen_card_id`. Backup schema version 9, `UPGRADES[8] = addTemplateColumns`.
 - Pure logic in `src/lib/template/` (scope, artists, species, pockets, ownership, restoreOrder, pocketView) and `src/lib/backup/fieldRules.ts`; services `src/db/templateService.ts` and `templateSetupService.ts`; UI in `src/features/template/`.
 - Import to collection only (`applyImportOwnedOnly`; Checklists header + template long-press).
-- Verification (2026-12-11): `npx tsc --noEmit` clean; `npm test` 61 suites / 1394 tests passed; `npm run lint` 0 errors, 2 pre-existing warnings (src/navigation/types.ts); `npx expo export --platform ios` OK.
-- NOT verified on a device: greyscale rendering (mixBlendMode overlay) and whether PNG export keeps it; 60fps on a 4x4 page; synchronous Drizzle reads outside transactions on expo-sqlite; the beforeRemove acknowledge on setup exit; SpeciesCards acknowledge on return.
+- **Final review (2026-12-13):** code review (2 Important: Stats on templates fetched whole-set prices → hidden until step 6; artist binders reloaded the catalogue per tap → species index only for Pokédex, artist pocket keys cached, taps queued) and security review (1 Medium: artist scope not validated on create → validated, unsafe artist names filtered; 5 Low, 4 to backlog #24–#31) fixed with tests, plus a follow-up so master-set binders pick up new variants without a restart.
+- Verification (2026-12-13): `npx tsc --noEmit` clean; `npm test` 64 suites / 1412 tests passed; `npm run lint` 0 errors, 2 pre-existing warnings (src/navigation/types.ts); `npx expo export --platform ios` OK.
+- **Simulator check (2026-12-13): all 10 pass** — create each scope (setup skippable); greyscale missing pockets, smooth 4x4 scrolling, PNG export keeps greyscale; pocket toggle + Undo, quick taps all register; put-in list after Checklist ticks (Done dismisses it); no list after ticking from a species screen; a manual variant adds a pocket at the end of a master-set binder; Restore order from the header and the long-press menu; import to collection only; no Stats/drag on templates, 4-item long-press menu; backup + restore keeps template binders. The mixBlendMode overlay is the greyscale method. Low-end Android profiling is still outstanding (D17).
 
 ## Roadmap step 4b: CSV import adapters (2026-12-08 – 2026-12-10) — merged as PR #5 (2026-12-10)
 
