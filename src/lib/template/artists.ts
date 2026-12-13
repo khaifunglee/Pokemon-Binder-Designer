@@ -1,3 +1,6 @@
+import { isShownText } from '../backup/fieldRules';
+import { MAX_ARTIST_LENGTH } from './scope';
+
 // Artist names in the catalogue are inconsistent (spacing, case, joint credits),
 // so artist templates match on a normalised key rather than the raw string.
 
@@ -29,7 +32,11 @@ export function buildArtistIndex(illustrators: readonly (string | null)[]): Arti
 
   for (const illustrator of illustrators) {
     const keysSeenOnCard = new Set<string>();
-    for (const name of splitCredits(illustrator)) {
+    for (const credit of splitCredits(illustrator)) {
+      // The listed name becomes a stored template scope, so it must pass the scope parser or the
+      // binder would fail to open and block every backup.
+      const name = credit.replace(/\s+/g, ' ');
+      if (!isShownText(name, MAX_ARTIST_LENGTH)) continue;
       const key = artistKey(name);
       if (key === '') continue;
       const spellings = spellingCounts.get(key) ?? new Map<string, number>();

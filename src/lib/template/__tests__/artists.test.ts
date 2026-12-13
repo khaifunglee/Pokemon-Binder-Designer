@@ -56,6 +56,21 @@ describe('buildArtistIndex', () => {
     expect(index).toHaveLength(1);
     expect(index[0].name).toBe(['saino misaki', 'Saino Misaki'].sort((a, b) => a.localeCompare(b))[0]);
   });
+
+  it('collapses inner whitespace, so a tab never reaches a stored artist scope', () => {
+    const index = buildArtistIndex(['Ken\tSugimori', 'Ken  Sugimori']);
+    expect(index).toEqual([{ key: 'kensugimori', name: 'Ken Sugimori', cardCount: 2 }]);
+  });
+
+  it('drops names a template scope would reject (bidi override, over 100 characters)', () => {
+    const crafted = ['Evil\u202Ename', 'A'.repeat(101), 'Atsuko Nishida'];
+    const index = buildArtistIndex(crafted);
+    expect(index.map((entry) => entry.name)).toEqual(['Atsuko Nishida']);
+  });
+
+  it('keeps a name of exactly 100 characters', () => {
+    expect(buildArtistIndex(['B'.repeat(100)]).map((entry) => entry.name)).toEqual(['B'.repeat(100)]);
+  });
 });
 
 describe('cardHasArtist', () => {

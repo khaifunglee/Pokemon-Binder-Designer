@@ -144,6 +144,20 @@ describe('createTemplateBinder', () => {
     expect(binderCount()).toBe(0);
   });
 
+  it('refuses a scope the parser rejects and writes nothing', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'Evil\u202Ename', variants: ['normal'] },
+    ]);
+    await expect(
+      createTemplateBinder(t.db, {
+        name: 'Bad',
+        layout: '3x3',
+        scope: { type: 'artist', artist: 'Evil\u202Ename' },
+      }),
+    ).rejects.toThrow("This binder can't be made from that choice. Pick again.");
+    expect(binderCount()).toBe(0);
+  });
+
   it('refuses growth past the backup limit and writes nothing', async () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
     // Fill the slots table to just under MAX_ROWS (100000) with one filler binder.
@@ -228,6 +242,15 @@ describe('catalogue loading', () => {
       { id: 'b', setId: 's1', number: '2', name: 'B', illustrator: null, variants: ['normal'] },
     ]);
     expect(await listArtists(t.db)).toEqual([{ key: 'mitsuhiroarita', name: 'Mitsuhiro Arita', cardCount: 1 }]);
+  });
+
+  it('never lists a crafted illustrator name as an artist', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'Tab\tName', variants: ['normal'] },
+      { id: 'b', setId: 's1', number: '2', name: 'B', illustrator: 'Evil\u202Ename', variants: ['normal'] },
+      { id: 'c', setId: 's1', number: '3', name: 'C', illustrator: 'L'.repeat(101), variants: ['normal'] },
+    ]);
+    expect((await listArtists(t.db)).map((artist) => artist.name)).toEqual(['Tab Name']);
   });
 
   it('loads only the set for a set scope and only illustrated cards for an artist scope', async () => {

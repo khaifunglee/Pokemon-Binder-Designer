@@ -36,6 +36,7 @@ const POKEMON_SUPERTYPE = 'Pokémon';
 const TOO_BIG_MESSAGE =
   'This binder would be too big to back up. Pick a smaller scope or a larger layout.';
 const EMPTY_MESSAGE = 'This binder would be empty. Try again after the card download finishes.';
+const INVALID_SCOPE_MESSAGE = "This binder can't be made from that choice. Pick again.";
 
 // The species index scans every Pokémon card, so it is rebuilt only when the catalogue changes.
 let speciesCache: { key: string; species: SpeciesIndex } | null = null;
@@ -138,8 +139,12 @@ export async function createTemplateBinder(
   db: Db,
   input: { name: string; layout: BinderLayout; scope: TemplateScope },
 ): Promise<string> {
-  const { cards: scopeCards, species } = await loadScopeCatalogue(db, input.scope);
-  const keys = naturalPocketKeys(input.scope, scopeCards, species);
+  // Readers and the backup validator reject a scope that fails the parser, so storing one would
+  // leave a binder that can't open and a backup that can't be made.
+  const scope = parseTemplateScope(input.scope);
+  if (!scope) throw new UserFacingError(INVALID_SCOPE_MESSAGE);
+  const { cards: scopeCards, species } = await loadScopeCatalogue(db, scope);
+  const keys = naturalPocketKeys(scope, scopeCards, species);
   if (keys.length === 0) throw new UserFacingError(EMPTY_MESSAGE);
 
   const { slotsPerPage } = layoutSpec(input.layout);
@@ -148,7 +153,7 @@ export async function createTemplateBinder(
     { name: input.name, layout: input.layout, sortStrategy: 'custom', pageCount },
     randomUUID,
   );
-  const binder = { ...provision.binder, kind: 'template' as const, templateScope: input.scope };
+  const binder = { ...provision.binder, kind: 'template' as const, templateScope: scope };
 
   return db.transaction((tx) => {
     // Checked before any write so a refused creation leaves nothing behind.
