@@ -41,8 +41,12 @@ export function CreateTemplateScreen({ navigation }: Props) {
   }, []);
 
   const goBack = () => {
-    if (step === 'name') setStep('scope');
-    else if (step === 'scope') setStep('type');
+    if (step === 'name') {
+      // The picker remounts empty, so a kept scope would enable Next for a choice it doesn't show.
+      setScope(null);
+      setChosenSetName(undefined);
+      setStep('scope');
+    } else if (step === 'scope') setStep('type');
     else navigation.goBack();
   };
 
