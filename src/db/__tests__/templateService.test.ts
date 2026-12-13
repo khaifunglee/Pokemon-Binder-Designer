@@ -483,6 +483,21 @@ describe('restore order', () => {
     await expect(computeTemplateRestorePlan(t.db, id)).rejects.toThrow('Put away your new cards first.');
   });
 
+  it('adds new catalogue pockets before planning, so every entry point sees the same binder', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'A', variants: ['normal'] },
+      { id: 's1-003', setId: 's1', number: '003', name: 'C', variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    seedCatalogue(t.raw, [], [{ id: 's1-002', setId: 's1', number: '002', name: 'B', variants: ['normal'] }]);
+
+    // No syncTemplatePockets call first: the long-press menu opens Restore order directly.
+    const plan = await computeTemplateRestorePlan(t.db, id);
+
+    expect(binderPockets(t.raw, id).slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-003', 's1-002']);
+    expect(plan.movingCount).toBe(0);
+  });
+
   it('plans nothing for an ordered binder', async () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
     const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });

@@ -513,6 +513,9 @@ export async function setChaseCard(db: Db, slotId: string, cardId: string | null
 
 async function readRestorePlan(db: Db, binderId: string) {
   const catalogue = await loadBinderCatalogue(db, binderId);
+  // The binder list's menu opens Restore order without opening the binder, so sync here too:
+  // both entry points then plan over the same pockets.
+  await syncTemplatePockets(db, binderId, catalogue);
   const state = await getTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
   return { state, plan: restoreOrderPlan(state.pockets, catalogue.natural) };
