@@ -574,6 +574,15 @@ describe('restore order', () => {
     await expect(computeTemplateRestorePlan(t.db, id)).rejects.toThrow('Put away your new cards first.');
   });
 
+  it('apply also refuses while new cards are pending, and changes no pocket', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    const before = binderPockets(t.raw, id);
+    own(t.raw, 's1-001', 'normal');
+    await expect(applyTemplateRestore(t.db, id)).rejects.toThrow('Put away your new cards first.');
+    expect(binderPockets(t.raw, id)).toEqual(before);
+  });
+
   it('adds new catalogue pockets before planning, so every entry point sees the same binder', async () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
       { id: 's1-001', setId: 's1', number: '001', name: 'A', variants: ['normal'] },
