@@ -56,13 +56,18 @@ export function BinderFormModal({
   }, [visible, initialName]);
 
   const canSubmit = cleanBinderName(name).length > 0 && !submitting;
+  // Closing mid-write would let the write's success close a form opened after it,
+  // and a "cancelled" create would still create the binder.
+  const closeUnlessSubmitting = () => {
+    if (!submitting) onClose();
+  };
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={closeUnlessSubmitting}
     >
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
@@ -122,7 +127,11 @@ export function BinderFormModal({
           )}
 
           <View style={styles.actions}>
-            <Pressable style={styles.actionBtn} onPress={onClose}>
+            <Pressable
+              style={[styles.actionBtn, submitting && styles.disabled]}
+              disabled={submitting}
+              onPress={closeUnlessSubmitting}
+            >
               <Text style={styles.cancelText}>Cancel</Text>
             </Pressable>
             <Pressable
