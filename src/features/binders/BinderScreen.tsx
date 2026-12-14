@@ -61,7 +61,8 @@ function readStackCount(count: () => number): number | null {
     return count();
   } catch (e) {
     console.warn('[stacking] count failed', errorSummary(e));
-    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+    // Distinct from the write failure so a report says which stage broke.
+    Alert.alert('Stacking not changed', "Couldn't check your pockets. Nothing was changed.");
     return null;
   }
 }
