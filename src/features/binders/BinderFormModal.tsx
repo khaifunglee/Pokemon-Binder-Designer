@@ -24,7 +24,11 @@ interface Props {
   /** Prefill for rename; layout/pages are hidden when renaming. */
   initialName?: string;
   nameOnly?: boolean;
-  onSubmit: (values: BinderFormValues) => void;
+  /**
+   * The parent closes the modal once the write succeeds. On failure it stays open, so the
+   * typed name isn't lost.
+   */
+  onSubmit: (values: BinderFormValues) => Promise<void>;
   onClose: () => void;
 }
 
@@ -40,6 +44,8 @@ export function BinderFormModal({
   const [name, setName] = useState(initialName);
   const [layout, setLayout] = useState<BinderLayout>("3x3");
   const [pageCount, setPageCount] = useState(4);
+  // Blocks a second tap while the first write is still running.
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -49,7 +55,7 @@ export function BinderFormModal({
     }
   }, [visible, initialName]);
 
-  const canSubmit = cleanBinderName(name).length > 0;
+  const canSubmit = cleanBinderName(name).length > 0 && !submitting;
 
   return (
     <Modal
@@ -122,7 +128,12 @@ export function BinderFormModal({
             <Pressable
               style={[styles.actionBtn, !canSubmit && styles.disabled]}
               disabled={!canSubmit}
-              onPress={() => onSubmit({ name: cleanBinderName(name), layout, pageCount })}
+              onPress={() => {
+                setSubmitting(true);
+                void onSubmit({ name: cleanBinderName(name), layout, pageCount }).finally(() =>
+                  setSubmitting(false),
+                );
+              }}
             >
               <Text style={styles.submitText}>{submitLabel}</Text>
             </Pressable>

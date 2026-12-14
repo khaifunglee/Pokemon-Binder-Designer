@@ -165,12 +165,14 @@ export function BinderListScreen() {
         title="New binder"
         submitLabel="Create"
         onClose={() => setCreating(false)}
-        onSubmit={(values) => {
-          setCreating(false);
-          createBinder(db, values).catch((e: unknown) => {
+        onSubmit={async (values) => {
+          try {
+            await createBinder(db, values);
+            setCreating(false);
+          } catch (e: unknown) {
             console.warn('[binders] create failed', errorSummary(e));
             Alert.alert("Couldn't create this binder. Please try again.");
-          });
+          }
         }}
       />
       <BinderFormModal
@@ -180,14 +182,15 @@ export function BinderListScreen() {
         nameOnly
         initialName={renaming?.name ?? ''}
         onClose={() => setRenaming(null)}
-        onSubmit={(values) => {
-          const target = renaming;
-          setRenaming(null);
-          if (!target) return;
-          updateBinder(db, target.id, { name: values.name }).catch((e: unknown) => {
+        onSubmit={async (values) => {
+          if (!renaming) return;
+          try {
+            await updateBinder(db, renaming.id, { name: values.name });
+            setRenaming(null);
+          } catch (e: unknown) {
             console.warn('[binders] rename failed', errorSummary(e));
             Alert.alert("Couldn't rename this binder. Please try again.");
-          });
+          }
         }}
       />
     </View>
