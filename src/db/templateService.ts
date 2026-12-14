@@ -453,13 +453,19 @@ async function speciesForSlot(db: Db, slotId: string): Promise<SpeciesIndex> {
  * their cards are ticked from the species screen.
  */
 function assertPocketTarget(tx: Tx, slotId: string, cardId: string, variant: string): void {
-  const { binder, scope } = readTemplateBinder(tx, binderIdForSlot(tx, slotId));
-  const pocket = readPocketsSync(tx, binder, scope.type).find((p) => p.slotId === slotId);
-  if (!pocket || pocket.key.kind !== 'card' || pocket.key.cardId !== cardId) {
+  const { scope } = readTemplateBinder(tx, binderIdForSlot(tx, slotId));
+  // One slot row, not the whole binder: an artist binder can hold ~1,800 pockets.
+  const [slot] = tx
+    .select({ cardId: slots.cardId, variant: slots.variant, dexNumber: slots.dexNumber })
+    .from(slots)
+    .where(eq(slots.id, slotId))
+    .all();
+  const key = slot ? slotToPocketKey(slot, scope.type) : null;
+  if (!key || key.kind !== 'card' || key.cardId !== cardId) {
     throw new Error('card does not belong to this pocket');
   }
-  if (pocket.key.variant !== null) {
-    if (pocket.key.variant !== variant) throw new Error('variant does not belong to this pocket');
+  if (key.variant !== null) {
+    if (key.variant !== variant) throw new Error('variant does not belong to this pocket');
     return;
   }
   const [card] = tx.select({ variants: cards.variants }).from(cards).where(eq(cards.id, cardId)).all();
