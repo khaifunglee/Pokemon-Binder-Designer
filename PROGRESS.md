@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-13): step 5 (template binders) is implemented on `feat/step5-template-binders` and passed the Simulator check; PR next. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-14): step 5 (template binders) is merged as PR #6 (2026-12-14). Pre-step-6 cleanup on `chore/pre-step6-cleanup`; step 6 (template stats/prices) next. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 5: template binders (2026-12-11) — implemented on `feat/step5-template-binders`, Simulator check passed (2026-12-13)
+## Roadmap step 5: template binders (2026-12-11) — merged as PR #6 (2026-12-14)
 
 Spec: docs/superpowers/specs/2026-12-11-step5-template-binders-design.md. Decisions: docs/idea.md D24–D29.
 

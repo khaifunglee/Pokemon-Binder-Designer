@@ -283,7 +283,7 @@ Each step gets its own plan → approval → tested commits.
 5. **Template binders:** binder kind plus scope in the data model. Set (complete / master) →
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
-   (D24–D29); pending the Simulator check.*
+   (D24–D29); merged as PR #6 (2026-12-14).*
 6. **Stats / prices for templates** (D19), labelled as estimates.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
@@ -411,8 +411,9 @@ From roadmap step 3 (2026-11-26 to 2026-11-30):
 - ~~Repair message plurals read "1 pockets … were split".~~ Fixed 2026-12-02.
 - A failed restore shows the generic text even when the pre-restore backup's self-check
   gave a readable reason.
-- Raw error text still reaches the screen in the checklist (variant and re-sync errors)
-  and the PNG export. (The import screen was fixed 2026-12-02.)
+- ~~Raw error text still reaches the screen in the checklist (variant and re-sync errors)
+  and the PNG export.~~ *Checked 2026-12-14: already fixed; both show fixed text and log only
+  the error class (the checklist shows `UserFacingError` text only).*
 - The startup repair has no upper bound for absurd pre-cap quantities (about 1e8 copies
   would build that many pockets in one transaction).
 - Pages with fewer pockets than their layout are accepted on restore.
