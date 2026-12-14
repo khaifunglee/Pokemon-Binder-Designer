@@ -17,12 +17,18 @@ import type { MovePlan } from '../../db/movePlan';
 import { autoOrganize } from '../../db/organize';
 import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
 import { errorSummary } from '../../lib/errorSummary';
+import { isUserFacingError } from '../../lib/userFacingError';
 import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
 import { STRATEGY_LABELS } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ResortMoves'>;
+
+/** A service's readable reason (e.g. "Put away your new cards first.") beats the generic text. */
+function failureMessage(error: unknown, fallback: string): string {
+  return isUserFacingError(error) ? error.message : fallback;
+}
 
 interface StepVM extends InstructionText {
   key: string;
@@ -52,7 +58,7 @@ export function MoveListScreen({ route, navigation }: Props) {
         : computeMovePlan(db, binderId, strategy);
     planPromise.then(setPlan).catch((e) => {
       console.warn('[moves] plan failed', errorSummary(e));
-      Alert.alert('Could not work out the moves', 'Please try again.', [
+      Alert.alert('Could not work out the moves', failureMessage(e, 'Please try again.'), [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     });
@@ -90,7 +96,7 @@ export function MoveListScreen({ route, navigation }: Props) {
       .catch((e) => {
         console.warn('[moves] update failed', errorSummary(e));
         setCommitting(false);
-        Alert.alert('Update failed', 'The app binder could not be updated.');
+        Alert.alert('Update failed', failureMessage(e, 'The app binder could not be updated.'));
       });
   };
 
