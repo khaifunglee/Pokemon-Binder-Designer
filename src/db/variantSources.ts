@@ -1,7 +1,7 @@
-import { inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { cards, collection, slots } from './schema';
+import { binders, cards, collection, pages, slots } from './schema';
 
 /** A transaction handle or the db itself; both run the same queries. */
 export type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -57,7 +57,10 @@ export function loadVariantSources(
     const placed = db
       .select({ cardId: slots.cardId, variant: slots.variant })
       .from(slots)
-      .where(inArray(slots.cardId, ids))
+      .innerJoin(pages, eq(slots.pageId, pages.id))
+      .innerJoin(binders, eq(pages.binderId, binders.id))
+      // Template pockets are views over the collection, so they never pin a variant.
+      .where(and(inArray(slots.cardId, ids), eq(binders.kind, 'collection')))
       .all();
     for (const row of cardRows) {
       out.set(row.id, {

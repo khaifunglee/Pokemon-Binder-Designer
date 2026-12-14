@@ -26,6 +26,8 @@ describe('buildPageSlots', () => {
       cardId: null,
       variant: null,
       condition: null,
+      dexNumber: null,
+      seenCardId: null,
     });
   });
 });

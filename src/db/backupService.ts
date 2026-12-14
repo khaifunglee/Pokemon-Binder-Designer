@@ -4,22 +4,22 @@ import * as Sharing from 'expo-sharing';
 
 import appConfig from '../../app.json';
 import journal from '../../drizzle/meta/_journal.json';
-import { buildBackup, type RawExport } from '../lib/backup/build';
+import { buildBackup } from '../lib/backup/build';
 import { backupFileName, parseBackupFileName, selectForDeletion } from '../lib/backup/files';
 import {
   KEEP_BACKUPS,
   MAX_BACKUP_BYTES,
   schemaVersionFor,
   type BackupReason,
-  type RawRow,
 } from '../lib/backup/format';
-import { partitionForCatalogue, type MissingCards } from '../lib/backup/missing';
+import { partitionForCatalogue, restoredCardIds, type MissingCards } from '../lib/backup/missing';
 import { NOT_A_BACKUP, parseBackup, type RestoreData } from '../lib/backup/validate';
 import { errorSummary } from '../lib/errorSummary';
 import { mergeVariants } from '../lib/tcgdex/variants';
 import { UserFacingError } from '../lib/userFacingError';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
+import { readRawExport } from './rawExport';
 import { appSettings, binders, cards, collection, pages, sets, slots } from './schema';
 import { chunk, loadVariantSources } from './variantSources';
 
@@ -50,81 +50,12 @@ export function hasUserData(): boolean {
   return owned != null;
 }
 
-function placeholders(count: number): string {
-  // Only '?' markers are built here; every value is bound, never concatenated.
-  return Array.from({ length: count }, () => '?').join(', ');
-}
-
-function parseStringArray(text: unknown): string[] {
-  if (typeof text !== 'string') return [];
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return Array.isArray(parsed)
-      ? parsed.filter((value): value is string => typeof value === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Raw SQL on purpose, not Drizzle's typed tables: the pre-update backup runs
- * while the database may still be one or more migrations behind this code,
- * so the export must copy whatever columns exist and let the backup upgrade
- * chain reshape them on restore.
- */
-function readRawExport(): RawExport {
-  const bindersRows = sqlite.getAllSync<RawRow>('SELECT * FROM binders');
-  const pagesRows = sqlite.getAllSync<RawRow>('SELECT * FROM pages');
-  const slotsRows = sqlite.getAllSync<RawRow>('SELECT * FROM slots');
-  const collectionRows = sqlite.getAllSync<RawRow>('SELECT * FROM collection');
-  const settingsRows = sqlite.getAllSync<RawRow>('SELECT key, value FROM app_settings');
-  // manual_variants exists from schema version 6, the oldest a backup supports.
-  const manualRows = sqlite.getAllSync<{ id: string; manual_variants: string }>(
-    "SELECT id, manual_variants FROM cards WHERE manual_variants != '[]'",
-  );
-  const manualVariants = manualRows
-    .map((row) => ({ card_id: row.id, manual_variants: parseStringArray(row.manual_variants) }))
-    .filter((row) => row.manual_variants.length > 0);
-
-  const referenced = new Set<string>();
-  for (const row of slotsRows) {
-    if (typeof row.card_id === 'string') referenced.add(row.card_id);
-  }
-  for (const row of collectionRows) {
-    if (typeof row.card_id === 'string') referenced.add(row.card_id);
-  }
-  for (const row of manualVariants) referenced.add(row.card_id);
-
-  const cardSets: RawExport['cardSets'] = [];
-  for (const ids of chunk([...referenced])) {
-    cardSets.push(
-      ...sqlite.getAllSync<RawExport['cardSets'][number]>(
-        `SELECT c.id AS card_id, c.set_id AS set_id, s.name AS set_name
-         FROM cards c JOIN sets s ON s.id = c.set_id
-         WHERE c.id IN (${placeholders(ids.length)})`,
-        ids,
-      ),
-    );
-  }
-
-  return {
-    binders: bindersRows,
-    pages: pagesRows,
-    slots: slotsRows,
-    collection: collectionRows,
-    manualVariants,
-    settings: settingsRows,
-    cardSets,
-  };
-}
-
 /** Writes a backup of the current user data; returns its file name. Does not prune. */
 export async function createBackup(reason: BackupReason): Promise<string> {
   const schemaVersion = readAppliedSchemaVersion();
   if (schemaVersion === null) throw new Error('No database schema to back up yet');
   const now = new Date();
-  const backup = buildBackup(readRawExport(), {
+  const backup = buildBackup(readRawExport(sqlite), {
     schemaVersion,
     reason,
     now,
@@ -250,14 +181,6 @@ function localSetNames(setIds: string[]): Map<string, string> {
   return names;
 }
 
-function restoredCardIds(restore: RestoreData): Set<string> {
-  const ids = new Set<string>();
-  for (const slot of restore.slots) if (slot.cardId != null) ids.add(slot.cardId);
-  for (const row of restore.collection) ids.add(row.cardId);
-  for (const row of restore.manualVariants) ids.add(row.cardId);
-  return ids;
-}
-
 export interface RestoreOutcome {
   missing: MissingCards;
   /** The automatic backup of the replaced data; null when there was nothing to back up. */
@@ -310,9 +233,9 @@ export async function restoreBackup(
       .where(sql`${cards.manualVariants} != '[]'`)
       .run();
 
-    // Parents before children. chunk()'s 100 rows x at most 8 columns stays
-    // under SQLite's conservative 999 bound-variable limit.
-    for (const batch of chunk(data.binders)) tx.insert(binders).values(batch).run();
+    // Parents before children. Every batch stays under SQLite's conservative 999
+    // bound-variable limit: binders have 10 columns (90 rows = 900), slots 8 (100 rows = 800).
+    for (const batch of chunk(data.binders, 90)) tx.insert(binders).values(batch).run();
     for (const batch of chunk(data.pages)) tx.insert(pages).values(batch).run();
     for (const batch of chunk(data.slots)) tx.insert(slots).values(batch).run();
     for (const batch of chunk(data.collection)) tx.insert(collection).values(batch).run();

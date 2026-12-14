@@ -7,7 +7,6 @@ import {
   TextInput,
   View,
 } from "react-native";
-/* test edit */
 import { BINDER_LAYOUTS } from "../../db/schema";
 import type { BinderLayout } from "../../db/schema";
 import { cleanBinderName } from '../../lib/binder/names';

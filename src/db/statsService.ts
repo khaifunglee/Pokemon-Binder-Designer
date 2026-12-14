@@ -3,7 +3,7 @@ import { asc, eq, inArray, max, sql } from 'drizzle-orm';
 import { computeCompletion, entryKey } from '../lib/binder/completion';
 import type { CompletionSummary, SetCompletionInput } from '../lib/binder/completion';
 import type { Db } from './client';
-import { cardPrices, cards, collection, pages, sets, slots } from './schema';
+import { binders, cardPrices, cards, collection, pages, sets, slots } from './schema';
 
 export interface CardMeta {
   name: string;
@@ -28,6 +28,20 @@ export interface BinderStats {
   pricesUsd: Map<string, number>;
   /** Newest price row among the binder's sets; null = no price data. */
   pricesFetchedAt: Date | null;
+  /** Template binders get their own stats in step 6; until then they report no sets. */
+  isTemplate: boolean;
+}
+
+function emptyStats(isTemplate: boolean): BinderStats {
+  return {
+    summary: { sets: [], total: 0, ownedCount: 0, costUsd: 0, unpricedCount: 0 },
+    setNames: new Map(),
+    cardMeta: new Map(),
+    entriesBySet: new Map(),
+    pricesUsd: new Map(),
+    pricesFetchedAt: null,
+    isTemplate,
+  };
 }
 
 /**
@@ -38,6 +52,11 @@ export async function computeBinderStats(
   db: Db,
   binderId: string,
 ): Promise<BinderStats> {
+  const [binder] = await db.select({ kind: binders.kind }).from(binders).where(eq(binders.id, binderId));
+  // No sets means StatsScreen's price refresh loop has nothing to fetch: an artist template
+  // touches ~100 sets, and whole-set completion is the wrong measure for it anyway.
+  if (binder?.kind === 'template') return emptyStats(true);
+
   const setIdRows = await db
     .selectDistinct({ setId: cards.setId })
     .from(slots)
@@ -46,16 +65,7 @@ export async function computeBinderStats(
     .where(eq(pages.binderId, binderId));
   const setIds = setIdRows.map((r) => r.setId);
 
-  if (setIds.length === 0) {
-    return {
-      summary: { sets: [], total: 0, ownedCount: 0, costUsd: 0, unpricedCount: 0 },
-      setNames: new Map(),
-      cardMeta: new Map(),
-      entriesBySet: new Map(),
-      pricesUsd: new Map(),
-      pricesFetchedAt: null,
-    };
-  }
+  if (setIds.length === 0) return emptyStats(false);
 
   const [setRows, cardRows, ownedRows, priceRows, [priceAge]] = await Promise.all([
     db
@@ -127,5 +137,6 @@ export async function computeBinderStats(
     entriesBySet,
     pricesUsd,
     pricesFetchedAt: priceAge?.newest ?? null,
+    isTemplate: false,
   };
 }

@@ -50,8 +50,16 @@ export function placeIntoSlot(
       const elsewhere = tx
         .select({ id: slots.id })
         .from(slots)
+        .innerJoin(pages, eq(slots.pageId, pages.id))
+        .innerJoin(binders, eq(pages.binderId, binders.id))
         .where(
-          and(eq(slots.cardId, card.id), eq(slots.variant, chosenVariant), ne(slots.id, slotId)),
+          and(
+            eq(slots.cardId, card.id),
+            eq(slots.variant, chosenVariant),
+            ne(slots.id, slotId),
+            // A template pocket is a view over the collection, not a physical copy.
+            eq(binders.kind, 'collection'),
+          ),
         )
         .limit(1)
         .all();

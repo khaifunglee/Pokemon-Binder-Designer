@@ -1,4 +1,17 @@
-import { VARIANT_BADGE_LABELS, binderBadges, orderOwnedVariants, pocketBadges } from '../badges';
+import {
+  VARIANT_BADGE_LABELS,
+  binderBadges,
+  orderOwnedVariants,
+  pocketBadges,
+  variantBadgeLabel,
+} from '../badges';
+
+describe('variantBadgeLabel', () => {
+  it('uses the short label for a known variant and the key for an unknown one', () => {
+    expect(variantBadgeLabel('reverseHolofoil')).toBe('RH');
+    expect(variantBadgeLabel('pokeballHolo')).toBe('pokeballHolo');
+  });
+});
 
 describe('pocketBadges', () => {
   const RH = 'reverseHolofoil';

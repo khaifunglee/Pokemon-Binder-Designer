@@ -42,6 +42,8 @@ function validBackup(): BackupFile {
           variant_stacking: 1,
           created_at: 1_700_000_000_000,
           updated_at: 1_700_000_100_000,
+          kind: 'collection',
+          template_scope: null,
         },
       ],
       pages: [
@@ -56,6 +58,8 @@ function validBackup(): BackupFile {
           card_id: 'sv01-001',
           variant: 'holofoil',
           condition: 'NM',
+          dex_number: null,
+          seen_card_id: null,
         },
         {
           id: 's2',
@@ -64,6 +68,8 @@ function validBackup(): BackupFile {
           card_id: null,
           variant: null,
           condition: null,
+          dex_number: null,
+          seen_card_id: null,
         },
       ],
       collection: [
@@ -109,6 +115,8 @@ describe('parseBackup', () => {
       cardId: null,
       variant: null,
       condition: null,
+      dexNumber: null,
+      seenCardId: null,
     });
     expect(result.restore.collection[0]).toEqual({
       cardId: 'sv01-001',
@@ -469,6 +477,83 @@ describe('parseBackup: v6 files', () => {
     backup.data.slots[0].variant = null;
     const result = ok(parse(backup));
     expect(result.restore.slots[0]).toMatchObject({ id: 's1', cardId: 'sv01-001', variant: null });
+  });
+});
+
+describe('template columns', () => {
+  const setScope = { type: 'set', setId: 'sv01', mode: 'complete' };
+
+  function withBinder(overrides: Record<string, unknown>) {
+    const backup = validBackup();
+    Object.assign(backup.data.binders[0], overrides);
+    return parse(backup);
+  }
+
+  function withEmptyPocket(overrides: Record<string, unknown>) {
+    const backup = validBackup();
+    Object.assign(backup.data.slots[1], overrides);
+    return parse(backup);
+  }
+
+  it('accepts a template binder with a valid scope and restores it as an object', () => {
+    const result = withBinder({ kind: 'template', template_scope: JSON.stringify(setScope) });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.binders[0]).toMatchObject({ kind: 'template', templateScope: setScope });
+  });
+
+  it('rejects an unknown kind', () => {
+    expectDamaged(withBinder({ kind: 'other' }));
+  });
+
+  it('rejects a template binder without a scope', () => {
+    expectDamaged(withBinder({ kind: 'template', template_scope: null }));
+  });
+
+  it('rejects a collection binder that carries a scope', () => {
+    expectDamaged(withBinder({ kind: 'collection', template_scope: JSON.stringify(setScope) }));
+  });
+
+  it.each([
+    ['not JSON', 'nope'],
+    ['not a string', setScope],
+    ['unknown type', JSON.stringify({ type: 'colour' })],
+    ['extra key', JSON.stringify({ ...setScope, extra: 1 })],
+  ])('rejects a scope that is %s', (_label, scope) => {
+    expectDamaged(withBinder({ kind: 'template', template_scope: scope }));
+  });
+
+  it.each([0, 1.5, 10000, '25', -1])('rejects dex_number %p', (dexNumber) => {
+    expectDamaged(withEmptyPocket({ dex_number: dexNumber }));
+  });
+
+  it('accepts a Pokedex pocket and restores dex_number', () => {
+    const result = withEmptyPocket({ dex_number: 25 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.slots[1]).toMatchObject({ cardId: null, dexNumber: 25, seenCardId: null });
+  });
+
+  it('rejects a seen_card_id that is not an id', () => {
+    expectDamaged(withEmptyPocket({ dex_number: 25, seen_card_id: '' }));
+    expectDamaged(withEmptyPocket({ dex_number: 25, seen_card_id: 7 }));
+  });
+
+  it('accepts seen_card_id on a Pokedex pocket with no chase card', () => {
+    const result = withEmptyPocket({ dex_number: 25, seen_card_id: 'sv01-002' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.slots[1]).toMatchObject({ dexNumber: 25, seenCardId: 'sv01-002' });
+  });
+
+  it('rejects seen_card_id on an empty pocket that has no dex_number', () => {
+    expectDamaged(withEmptyPocket({ seen_card_id: 'sv01-002' }));
+  });
+
+  it('accepts seen_card_id on a pocket that holds a card', () => {
+    const backup = validBackup();
+    backup.data.slots[0].seen_card_id = 'sv01-001';
+    expect(parse(backup).ok).toBe(true);
   });
 });
 

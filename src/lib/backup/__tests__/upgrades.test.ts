@@ -62,3 +62,42 @@ describe('UPGRADES[7]: drop copy counts', () => {
     expect(v7).toEqual(before);
   });
 });
+
+describe('UPGRADES[8]: template columns', () => {
+  const v8: BackupData = {
+    binders: [
+      {
+        id: 'b1',
+        name: 'Kanto',
+        layout: '3x3',
+        sort_strategy: 'custom',
+        visual_theme: null,
+        variant_stacking: 0,
+        created_at: 1,
+        updated_at: 2,
+      },
+    ],
+    pages: [{ id: 'p1', binder_id: 'b1', page_index: 0 }],
+    slots: [
+      { id: 's1', page_id: 'p1', slot_index: 0, card_id: 'c1', variant: 'normal', condition: 'NM' },
+      { id: 's2', page_id: 'p1', slot_index: 1, card_id: null, variant: null, condition: null },
+    ],
+    collection: [{ card_id: 'c1', variant: 'normal', has_spares: 1 }],
+    manualVariants: [],
+    settings: {},
+  };
+
+  it('adds exactly kind and template_scope to binders and dex_number and seen_card_id to slots', () => {
+    expect(UPGRADES[8](v8)).toEqual({
+      ...v8,
+      binders: [{ ...v8.binders[0], kind: 'collection', template_scope: null }],
+      slots: v8.slots.map((slot) => ({ ...slot, dex_number: null, seen_card_id: null })),
+    });
+  });
+
+  it('does not mutate its input', () => {
+    const before = structuredClone(v8);
+    UPGRADES[8](v8);
+    expect(v8).toEqual(before);
+  });
+});

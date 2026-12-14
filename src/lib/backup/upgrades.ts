@@ -17,6 +17,16 @@ export function dropCopyCounts(data: BackupData): BackupData {
   };
 }
 
+/** v8 -> v9: migration 0008 adds binder kind/scope and template pocket columns. */
+export function addTemplateColumns(data: BackupData): BackupData {
+  return {
+    ...data,
+    // Every binder that existed before templates is a collection binder.
+    binders: data.binders.map((binder) => ({ ...binder, kind: 'collection', template_scope: null })),
+    slots: data.slots.map((slot) => ({ ...slot, dex_number: null, seen_card_id: null })),
+  };
+}
+
 /**
  * Key = from-version; UPGRADES[v] turns version-v data into version v+1.
  * upgrades.test.ts fails when a migration is added without a matching entry here.
@@ -26,6 +36,8 @@ export const UPGRADES: Readonly<Record<number, Upgrade>> = {
   6: upgradeToSpares,
   // Migration 0007: drops slots.quantity and collection.quantity_owned (always 1 since 0006).
   7: dropCopyCounts,
+  // Migration 0008: binders gain kind + template_scope, slots gain dex_number + seen_card_id.
+  8: addTemplateColumns,
 };
 
 export function upgradeData(

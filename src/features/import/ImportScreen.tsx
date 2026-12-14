@@ -1,7 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { applyImport, readImportText, resolveImport } from '../../db/importService';
+import { applyImport, applyImportOwnedOnly, readImportText, resolveImport } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
 import {
@@ -43,6 +43,11 @@ function importErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function sparesText(sparesMarked: number): string {
+  if (sparesMarked === 0) return '';
+  return `\n\n${sparesMarked} ${sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${sparesMarked === 1 ? 'was' : 'were'} marked as spares.`;
+}
+
 type Phase =
   | { kind: 'idle' }
   | { kind: 'resolving' }
@@ -50,8 +55,14 @@ type Phase =
   | { kind: 'applying' };
 
 export function ImportScreen({ route, navigation }: Props) {
-  const { binderId } = route.params;
+  // Params are omitted entirely when opened from the Checklists tab.
+  const binderId = route.params?.binderId;
+  const ownedOnly = binderId === undefined;
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+
+  useLayoutEffect(() => {
+    if (ownedOnly) navigation.setOptions({ title: 'Import to collection' });
+  }, [ownedOnly, navigation]);
 
   const pickFile = async () => {
     const result = await DocumentPicker.getDocumentAsync({
@@ -83,6 +94,17 @@ export function ImportScreen({ route, navigation }: Props) {
     // applyImport blocks the JS thread, so wait one frame for the spinner to paint first.
     await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
+      if (binderId === undefined) {
+        const marked = applyImportOwnedOnly(db, resolution.matched);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(
+          'Import complete',
+          `Marked ${countText(marked.cardsMarked, 'card', 'cards')} owned.` +
+            sparesText(marked.sparesMarked),
+          [{ text: 'OK', onPress: () => navigation.goBack() }],
+        );
+        return;
+      }
       const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const placed = placedPagesText(result.firstPage, result.lastPage);
@@ -91,9 +113,7 @@ export function ImportScreen({ route, navigation }: Props) {
         `${countText(result.pocketsFilled, 'pocket', 'pockets')} filled` +
           (result.pagesAdded > 0 ? `, ${countText(result.pagesAdded, 'page', 'pages')} added` : '') +
           ', collection updated.' +
-          (result.sparesMarked > 0
-            ? `\n\n${result.sparesMarked} ${result.sparesMarked === 1 ? 'card print had' : 'card prints had'} duplicates and ${result.sparesMarked === 1 ? 'was' : 'were'} marked as spares.`
-            : '') +
+          sparesText(result.sparesMarked) +
           (placed ? `\n\n${placed}` : ''),
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
@@ -109,9 +129,10 @@ export function ImportScreen({ route, navigation }: Props) {
         <Text style={styles.title}>Import a collection CSV</Text>
         <Text style={styles.hint}>
           TCGplayer and pkmnbindr exports are detected automatically; Collectr is
-          best-effort (unverified). Cards go in together, in file order, in the first
-          gap big enough for them, or after your last card, and are added to your
-          collection.
+          best-effort (unverified).{' '}
+          {ownedOnly
+            ? 'Cards are marked as owned in your collection; no binder is changed.'
+            : 'Cards go in together, in file order, in the first gap big enough for them, or after your last card, and are added to your collection.'}
         </Text>
         <Pressable style={styles.primaryBtn} onPress={() => void pickFile()}>
           <Text style={styles.primaryBtnText}>Choose CSV file</Text>
@@ -125,7 +146,11 @@ export function ImportScreen({ route, navigation }: Props) {
       <View style={styles.center}>
         <ActivityIndicator />
         <Text style={styles.hint}>
-          {phase.kind === 'resolving' ? 'Matching cards…' : 'Filling binder…'}
+          {phase.kind === 'resolving'
+            ? 'Matching cards…'
+            : ownedOnly
+              ? 'Marking cards owned…'
+              : 'Filling binder…'}
         </Text>
       </View>
     );
@@ -134,6 +159,7 @@ export function ImportScreen({ route, navigation }: Props) {
   const { resolution, format, skipped } = phase;
   const skipText = skipBreakdownText(skipped);
   const variantWarnings = resolution.matched.filter((m) => m.variantWarning !== null);
+  const distinctPrints = new Set(resolution.matched.map((m) => `${m.cardId}::${m.variant}`)).size;
   const totalCards = resolution.matched.reduce((n, m) => n + m.row.quantity, 0);
 
   return (
@@ -193,7 +219,9 @@ export function ImportScreen({ route, navigation }: Props) {
           onPress={() => void apply(resolution)}
         >
           <Text style={styles.primaryBtnText}>
-            Import {countText(resolution.matched.length, 'row', 'rows')}
+            {ownedOnly
+              ? `Mark ${countText(distinctPrints, 'card', 'cards')} owned`
+              : `Import ${countText(resolution.matched.length, 'row', 'rows')}`}
           </Text>
         </Pressable>
       </View>

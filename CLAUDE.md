@@ -63,7 +63,8 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
   as badges, off = one pocket per owned variant), created_at, updated_at
 - `pages`: id, binder_id, page_index
 - `slots`: id, page_id, slot_index, card_id (nullable = empty pocket), variant,
-  condition (nullable). One card per pocket; no quantity.
+  condition (nullable), dex_number (nullable; Pokédex template pockets), seen_card_id
+  (nullable; the card the user last acknowledged, not ownership). One card per pocket; no quantity.
 - `cards` (from TCGdex): id, name, set_id, number, rarity, supertype, types[], dex_ids[]
   (column `national_pokedex_numbers`), illustrator (nullable), image_small_uri,
   image_large_uri, variants[] (merged), flag_variants[], price_variants[] (null = not
@@ -72,10 +73,11 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
   variants_checked_at
 - `collection`: card_id, variant, has_spares (a row = owned; source of truth for "what I own").
   Template binders and checklists are both views over it.
-- `kind` and `template_scope` are planned (roadmap step 5). `illustrator` and the variant
+- `kind` (default 'collection'), `template_scope`, `slots.dex_number` and `slots.seen_card_id`
+  landed in step 5 (migration 0008). `illustrator` and the variant
   columns landed in step 2 (migration 0005); the merged-slot columns were removed in step 1
   (migration 0004). Step 4a (migrations 0006–0007) replaced copy counts with `has_spares` and
-  dropped `slots.quantity`; there is no copy cap. Until each planned change lands, `src/db/schema.ts` is the truth.
+  dropped `slots.quantity`; there is no copy cap. Where a planned change hasn't landed, `src/db/schema.ts` is the truth.
 
 ## UX quality bars (measurable, non-negotiable)
 
@@ -107,6 +109,7 @@ plan → approval → tested commits:
    - set (complete / master) → Pokédex (generation or range) → artist
    - black-and-white missing pockets, auto-fill from `collection`, "put new card here" list
    - no drag & drop in templates
+   - Status: built on `feat/step5-template-binders` (2026-12-11), Simulator check passed, in review as PR #6
 6. Template stats / cost-to-complete, labelled as TCGplayer estimates with a date.
 7. Collection binders:
    - split colour into energy type + colour gradient (hue from card image, cached)

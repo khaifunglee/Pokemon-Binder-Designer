@@ -6,21 +6,38 @@ import type { BinderLayout } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
 import { useUiStore } from '../../state/uiStore';
 import { CardFace } from '../cards/CardFace';
-import type { PocketVM } from './useBinderSpread';
+import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
 
 export const CARD_ASPECT = 63 / 88; // physical card width/height
 
-interface Props {
+/** What the grid needs from a pocket; collection (PocketVM) and template pockets both fit. */
+export interface GridPocket {
+  /** `cardId` is the card whose face the pocket shows; null = empty pocket. */
+  slot: { id: string; cardId: string | null; variant: string | null };
+  imageSmallUri: string | null;
+  imageLargeUri: string | null;
+  cardName: string | null;
+  cardNumber: string | null;
+  badges: string[];
+  /** Template pockets only: the face shows owned state instead of what was placed. */
+  template?: {
+    filled: boolean;
+    outOfScope: boolean;
+    placeholderText: string | null;
+  };
+}
+
+interface Props<P extends GridPocket> {
   layout: BinderLayout;
-  pockets: PocketVM[];
+  pockets: P[];
   pocketWidth: number;
   gap?: number;
   /** Slot being dragged: pocket renders empty while its card floats. */
   hiddenSlotId?: string | null;
   /** Slot awaiting a tap-to-place move target. */
   highlightSlotId?: string | null;
-  onPocketPress?: (pocket: PocketVM) => void;
-  onPocketLongPress?: (pocket: PocketVM) => void;
+  onPocketPress?: (pocket: P) => void;
+  onPocketLongPress?: (pocket: P) => void;
 }
 
 /** Card slides down into the pocket like entering a sleeve. */
@@ -53,15 +70,71 @@ function sheenIn(values: EntryAnimationsValues) {
   };
 }
 
+function Badges({ badges }: { badges: string[] }) {
+  if (badges.length === 0) return null;
+  return (
+    <View style={styles.badgeColumn} pointerEvents="none">
+      {badges.map((badge) => (
+        <View key={badge} style={styles.badge}>
+          <Text style={styles.badgeText}>{badge}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Owned in colour, missing in greyscale; never the collection binder's ＋. */
+function TemplatePocketFace({
+  pocket,
+  template,
+}: {
+  pocket: GridPocket;
+  template: NonNullable<GridPocket['template']>;
+}) {
+  const imageUri = pocket.imageSmallUri ?? pocket.imageLargeUri;
+  let face = null;
+  if (template.placeholderText !== null) {
+    face = (
+      <CardFace name={template.placeholderText} number={null} imageUri={null} style={styles.cardImage} />
+    );
+  } else if (pocket.slot.cardId !== null) {
+    const Face = template.filled ? CardFace : GreyscaleCardFace;
+    face = (
+      <Face
+        name={pocket.cardName}
+        number={pocket.cardNumber}
+        imageUri={imageUri}
+        style={styles.cardImage}
+        contentFit="cover"
+        transition={100}
+      />
+    );
+  }
+  return (
+    <>
+      {face}
+      <Badges badges={pocket.badges} />
+      {template.outOfScope && (
+        <View style={styles.outOfScopeTag} pointerEvents="none">
+          <Text style={styles.outOfScopeText} numberOfLines={1}>
+            Not in this binder
+          </Text>
+        </View>
+      )}
+    </>
+  );
+}
+
 function PocketFace({
   pocket,
   hidden,
   justPlaced = false,
 }: {
-  pocket: PocketVM;
+  pocket: GridPocket;
   hidden: boolean;
   justPlaced?: boolean;
 }) {
+  if (pocket.template) return <TemplatePocketFace pocket={pocket} template={pocket.template} />;
   if (pocket.slot.cardId !== null && !hidden) {
     const face = (
       <>
@@ -73,15 +146,7 @@ function PocketFace({
           contentFit="cover"
           transition={100}
         />
-        {pocket.badges.length > 0 && (
-          <View style={styles.badgeColumn} pointerEvents="none">
-            {pocket.badges.map((badge) => (
-              <View key={badge} style={styles.badge}>
-                <Text style={styles.badgeText}>{badge}</Text>
-              </View>
-            ))}
-          </View>
-        )}
+        <Badges badges={pocket.badges} />
       </>
     );
     if (!justPlaced) return face;
@@ -103,7 +168,7 @@ function PocketFace({
   return <Text style={styles.plus}>＋</Text>;
 }
 
-export function PageGrid({
+export function PageGrid<P extends GridPocket>({
   layout,
   pockets,
   pocketWidth,
@@ -112,7 +177,7 @@ export function PageGrid({
   highlightSlotId = null,
   onPocketPress,
   onPocketLongPress,
-}: Props) {
+}: Props<P>) {
   const { rows, cols } = layoutSpec(layout);
   const pocketHeight = pocketWidth / CARD_ASPECT;
 
@@ -129,7 +194,9 @@ export function PageGrid({
             const index = r * cols + c;
             const pocket = pockets[index];
             if (!pocket) return <View key={c} style={{ width: pocketWidth }} />;
-            const filled = pocket.slot.cardId != null && pocket.slot.id !== hiddenSlotId;
+            const filled =
+              (pocket.slot.cardId != null || pocket.template?.placeholderText != null) &&
+              pocket.slot.id !== hiddenSlotId;
             return (
               <Pressable
                 key={pocket.slot.id}
@@ -195,4 +262,15 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   badgeText: { color: '#fff', fontSize: 9, fontWeight: '600' },
+  outOfScopeTag: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    bottom: 2,
+    backgroundColor: 'rgba(255,248,225,0.92)',
+    borderRadius: 4,
+    paddingHorizontal: 3,
+    paddingVertical: 1,
+  },
+  outOfScopeText: { color: '#8d6e63', fontSize: 8, fontWeight: '600', textAlign: 'center' },
 });

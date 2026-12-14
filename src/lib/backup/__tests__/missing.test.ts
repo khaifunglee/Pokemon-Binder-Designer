@@ -1,4 +1,4 @@
-import { missingCardsMessage, partitionForCatalogue } from "../missing";
+import { missingCardsMessage, partitionForCatalogue, restoredCardIds } from "../missing";
 import type { RestoreData } from "../validate";
 
 function restoreData(): RestoreData {
@@ -51,6 +51,7 @@ describe("partitionForCatalogue", () => {
       cardId: null,
       variant: null,
       condition: null,
+      seenCardId: null,
     });
   });
 
@@ -131,6 +132,55 @@ describe("missingCardsMessage", () => {
         setNames: ["A", "B", "C", "D", "E"],
       }),
     ).toBe(`5 cards from A, B, C and 2 more sets aren't${tail}`);
+  });
+});
+
+describe("partitionForCatalogue template pockets", () => {
+  it("nulls an unknown seen_card_id but keeps the pocket's card", () => {
+    const input = restoreData();
+    input.slots[0] = { ...input.slots[0], seenCardId: "gone-3" };
+    const { restore, missing } = partitionForCatalogue(input, known);
+    expect(restore.slots[0]).toMatchObject({ cardId: "known-1", seenCardId: null });
+    expect(missing.cardCount).toBe(3);
+  });
+
+  it("keeps a known seen_card_id", () => {
+    const input = restoreData();
+    input.slots[0] = { ...input.slots[0], seenCardId: "known-1" };
+    expect(partitionForCatalogue(input, known).restore.slots[0].seenCardId).toBe("known-1");
+  });
+
+  it("clears an unknown chase card but keeps dex_number and a known seen_card_id", () => {
+    const input = restoreData();
+    input.slots[1] = { ...input.slots[1], dexNumber: 25, seenCardId: "known-1" };
+    const { restore } = partitionForCatalogue(input, known);
+    expect(restore.slots[1]).toEqual({
+      id: "s2",
+      pageId: "p1",
+      slotIndex: 1,
+      cardId: null,
+      variant: null,
+      condition: null,
+      dexNumber: 25,
+      seenCardId: "known-1",
+    });
+  });
+
+  it("clears both when the chase card and the seen card are unknown", () => {
+    const input = restoreData();
+    input.slots[1] = { ...input.slots[1], dexNumber: 25, seenCardId: "gone-3" };
+    const { restore } = partitionForCatalogue(input, known);
+    expect(restore.slots[1]).toMatchObject({ cardId: null, dexNumber: 25, seenCardId: null });
+  });
+});
+
+describe("restoredCardIds", () => {
+  it("includes seen cards, so a known one is not reported missing", () => {
+    const input = restoreData();
+    input.slots[0] = { ...input.slots[0], seenCardId: "seen-only" };
+    expect([...restoredCardIds(input)].sort()).toEqual(
+      ["gone-1", "gone-2", "known-1", "seen-only"],
+    );
   });
 });
 

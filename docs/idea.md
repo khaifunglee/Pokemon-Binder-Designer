@@ -223,6 +223,24 @@ The per-set **checklist** screen and a set template binder are two views of the 
   - **Migration:** in a binder with stacking on, variant pockets of the same card merge into
     the first one. Freed pockets stay empty until the next re-sort (no surprise reshuffle).
 
+### Template binders (2026-12-11, roadmap step 5)
+- **D24. New cards go at the end; existing pockets never move.** When a set gains cards or a
+  Pokédex species gains a card, the new in-scope pockets are appended. The digital binder
+  must keep matching the physical one, so nothing shifts on its own.
+- **D25. Restore order on request.** A button re-sorts a template into canonical order and
+  produces a physical move list (same diff engine as collection binders). Never automatic.
+- **D26. Pokédex templates, option A.** Any card of the species fills the pocket. The shown
+  card is the chase card if owned, else the acknowledged card (`slots.seen_card_id`) if still
+  owned, else the earliest-printed owned card. So a newly owned card appears in the "put new
+  card here" list instead of replacing the acknowledged one. `slots.card_id` holds the chase
+  card (the one the user wants), only for Pokédex pockets.
+- **D27. Import to collection only.** A CSV import can add to `collection` without placing
+  cards in a binder (Checklists header and template long-press), because template binders
+  fill from `collection`.
+- **D28. Template pockets don't count as copies.** Spares logic ignores template pockets:
+  they show ownership, they don't hold a physical copy.
+- **D29. Duplicate is deprioritised** for template binders.
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -264,7 +282,8 @@ Each step gets its own plan → approval → tested commits.
    variant.
 5. **Template binders:** binder kind plus scope in the data model. Set (complete / master) →
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
-   and the "put new card here" list.
+   and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
+   (D24–D29); pending the Simulator check.*
 6. **Stats / prices for templates** (D19), labelled as estimates.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
@@ -349,6 +368,25 @@ Each step gets its own plan → approval → tested commits.
     Simulator with the corrected files in `.superpowers/sim-fixtures-2026-12-10/` (gitignored):
     Toedscool replaces the wrong "Pikachu", Charizard/Gym Heroes #2 should be in "Won't be
     imported", and the quantity-0 rows should read "with 0 copies".
+24. **Validator ties template columns to template binders** (added 2026-12-13, step 5 final
+    review L2/M2-2). `dex_number` and `seen_card_id` are checked per slot but not against the
+    binder's kind and scope. Inert today; build a page → binder kind/scope map in
+    `checkReferences`.
+25. **`assertCollectionBinder` in collection-only services** (added 2026-12-13, L3). Binder kind
+    is enforced only by UI routing; `applyImport`, `autoOrganize`, `computeMovePlan`,
+    `duplicateBinder`, `addPages`, mirror and stacking accept template ids.
+26. **Restore order applies the shown plan** (added 2026-12-13, L4/M9-2). Apply recomputes the
+    plan; pass a fingerprint of the shown plan and refuse if it changed.
+27. **Validate chase and toggle targets** (added 2026-12-13, L5/M9-3). `setChaseCard` and the
+    pocket toggle don't check that the card belongs to the pocket or its species.
+28. **Setup section grouping into a tested lib helper** (added 2026-12-13, M12-2). The set
+    sections on the template setup screen are built inline in the screen.
+29. **Shared pager component for the two binder screens** (added 2026-12-13, M13-7).
+    `BinderScreen` and `TemplateBinderView` each carry their own pager and page-turn code.
+30. **MoveList shows `UserFacingError` text** (added 2026-12-13, M9-1). It shows the generic
+    message where the service's readable reason (e.g. "Put away your new cards first.") fits.
+31. **Test that template restore apply refuses while cards are pending** (added 2026-12-13,
+    M9-4). Only the plan read is tested today.
 
 ### Deferred minors (low risk, from reviews)
 

@@ -18,6 +18,9 @@ import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
 import { StatsScreen } from './src/features/binders/StatsScreen';
+import { CreateTemplateScreen } from './src/features/template/CreateTemplateScreen';
+import { SpeciesCardsScreen } from './src/features/template/SpeciesCardsScreen';
+import { TemplateSetupScreen } from './src/features/template/TemplateSetupScreen';
 import { isUserFacingError } from './src/lib/userFacingError';
 import type { RootStackParamList } from './src/navigation/types';
 
@@ -104,6 +107,17 @@ export default function App() {
           <Stack.Screen name="BinderStats" component={StatsScreen} />
           <Stack.Screen name="MirrorCapture" component={MirrorCaptureScreen} />
           <Stack.Screen name="ResortMoves" component={MoveListScreen} />
+          <Stack.Screen
+            name="CreateTemplate"
+            component={CreateTemplateScreen}
+            options={{ title: 'New template binder' }}
+          />
+          <Stack.Screen
+            name="TemplateSetup"
+            component={TemplateSetupScreen}
+            options={{ title: 'Cards you already own' }}
+          />
+          <Stack.Screen name="SpeciesCards" component={SpeciesCardsScreen} />
         </Stack.Navigator>
       </NavigationContainer>
       <StatusBar style="auto" />

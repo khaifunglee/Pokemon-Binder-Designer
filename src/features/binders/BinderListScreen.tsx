@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { desc } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -12,12 +12,14 @@ import {
 } from '../../db/binders';
 import { db } from '../../db/client';
 import { binders } from '../../db/schema';
+import { getTemplateState } from '../../db/templateService';
 import type { BinderRow } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
 import { BinderFormModal } from './BinderFormModal';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
+import { showFailure } from '../template/showFailure';
 
 export function BinderListScreen() {
   const navigation = useNavigation();
@@ -26,6 +28,14 @@ export function BinderListScreen() {
   );
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<BinderRow | null>(null);
+
+  const chooseKind = useCallback(() => {
+    Alert.alert('New binder', 'What kind of binder?', [
+      { text: 'Template', onPress: () => navigation.navigate('CreateTemplate') },
+      { text: 'Collection', onPress: () => setCreating(true) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }, [navigation]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -42,15 +52,53 @@ export function BinderListScreen() {
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
           </Pressable>
-          <Pressable onPress={() => setCreating(true)} hitSlop={12}>
+          <Pressable onPress={chooseKind} hitSlop={12}>
             <Text style={styles.addButton}>＋</Text>
           </Pressable>
         </View>
       ),
     });
-  }, [navigation]);
+  }, [navigation, chooseKind]);
+
+  const confirmDelete = (binder: BinderRow) =>
+    Alert.alert('Delete binder?', `"${binder.name}" and its pages will be removed.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => void deleteBinder(db, binder.id),
+      },
+    ]);
+
+  // The put-in list must be dismissed before Restore order, and it lives on the binder screen.
+  const restoreTemplateOrder = async (binder: BinderRow) => {
+    try {
+      const state = await getTemplateState(db, binder.id);
+      if (state.pending.length > 0) {
+        navigation.navigate('Binder', { binderId: binder.id, restoreOrder: true });
+      } else {
+        navigation.navigate('ResortMoves', { binderId: binder.id, template: true });
+      }
+    } catch (e) {
+      showFailure('restore check failed', 'Could not restore order', e, 'Something went wrong. Please try again.');
+    }
+  };
+
+  const showTemplateActions = (binder: BinderRow) => {
+    Alert.alert(binder.name, undefined, [
+      { text: 'Rename', onPress: () => setRenaming(binder) },
+      { text: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
+      { text: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
+      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(binder) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
   const showActions = (binder: BinderRow) => {
+    if (binder.kind === 'template') {
+      showTemplateActions(binder);
+      return;
+    }
     Alert.alert(binder.name, undefined, [
       { text: 'Rename', onPress: () => setRenaming(binder) },
       {
@@ -77,19 +125,7 @@ export function BinderListScreen() {
         text: 'Duplicate',
         onPress: () => void duplicateBinder(db, binder.id),
       },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          Alert.alert('Delete binder?', `"${binder.name}" and its pages will be removed.`, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: () => void deleteBinder(db, binder.id),
-            },
-          ]),
-      },
+      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(binder) },
       { text: 'Cancel', style: 'cancel' },
     ]);
   };

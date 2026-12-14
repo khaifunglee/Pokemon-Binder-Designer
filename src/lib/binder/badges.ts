@@ -11,7 +11,7 @@ export const VARIANT_BADGE_LABELS: Readonly<Record<string, string>> = {
   unlimitedHolofoil: 'Unl Holo',
 };
 
-function labelFor(variant: string): string {
+export function variantBadgeLabel(variant: string): string {
   // Unknown or manual variant keys fall back to the key so nothing is hidden.
   return VARIANT_BADGE_LABELS[variant] ?? variant;
 }
@@ -50,14 +50,14 @@ export function pocketBadges(input: PocketBadgeInput): string[] {
       placedVariant !== null && !stacked.includes(placedVariant)
         ? [placedVariant, ...stacked]
         : stacked;
-    return inPocket.filter((variant) => variant !== baseVariant).map((variant) => `+${labelFor(variant)}`);
+    return inPocket.filter((variant) => variant !== baseVariant).map((variant) => `+${variantBadgeLabel(variant)}`);
   }
 
   const badges: string[] = [];
-  if (placedVariant !== null) badges.push(labelFor(placedVariant));
+  if (placedVariant !== null) badges.push(variantBadgeLabel(placedVariant));
   for (const variant of stacked) {
     if (variant === placedVariant) continue;
-    badges.push(`+${labelFor(variant)}`);
+    badges.push(`+${variantBadgeLabel(variant)}`);
   }
   return badges;
 }
