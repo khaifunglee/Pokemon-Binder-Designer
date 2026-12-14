@@ -8,6 +8,13 @@ always be enough for a fresh session to resume.
 
 ## Status (2026-12-14): step 5 (template binders) is merged as PR #6 (2026-12-14). Pre-step-6 cleanup on `chore/pre-step6-cleanup`; step 6 (template stats/prices) next. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
+## Pre-step-6 cleanup (2026-12-14), on `chore/pre-step6-cleanup`
+
+- Backlog #27: `flipPocketOwned` refuses a card or variant that isn't the pocket's (it reads the one slot), and `setChaseCard` refuses a card of another species. #31: a test that restore apply refuses while cards are pending. #30: MoveList alerts show `UserFacingError` text.
+- 4a minors: the binder form stays open until create or rename succeeds (Cancel is blocked while saving), and the stacking count-failure alert has its own text.
+- Raw-error-text deferred note (checklist, PNG export) checked: already fixed.
+- Code review: no Critical or Important; Minor 1, 3 and 5 fixed. Verification: tsc clean, 67 suites / 1456 tests, lint 0 errors, iOS export OK.
+
 ## Roadmap step 5: template binders (2026-12-11) — merged as PR #6 (2026-12-14)
 
 Spec: docs/superpowers/specs/2026-12-11-step5-template-binders-design.md. Decisions: docs/idea.md D24–D29.

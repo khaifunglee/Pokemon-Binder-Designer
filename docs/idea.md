@@ -377,16 +377,19 @@ Each step gets its own plan → approval → tested commits.
     `duplicateBinder`, `addPages`, mirror and stacking accept template ids.
 26. **Restore order applies the shown plan** (added 2026-12-13, L4/M9-2). Apply recomputes the
     plan; pass a fingerprint of the shown plan and refuse if it changed.
-27. **Validate chase and toggle targets** (added 2026-12-13, L5/M9-3). `setChaseCard` and the
-    pocket toggle don't check that the card belongs to the pocket or its species.
+27. ~~**Validate chase and toggle targets** (added 2026-12-13, L5/M9-3). `setChaseCard` and the
+    pocket toggle don't check that the card belongs to the pocket or its species.~~
+    Done 2026-12-14 on `chore/pre-step6-cleanup`.
 28. **Setup section grouping into a tested lib helper** (added 2026-12-13, M12-2). The set
     sections on the template setup screen are built inline in the screen.
 29. **Shared pager component for the two binder screens** (added 2026-12-13, M13-7).
     `BinderScreen` and `TemplateBinderView` each carry their own pager and page-turn code.
-30. **MoveList shows `UserFacingError` text** (added 2026-12-13, M9-1). It shows the generic
-    message where the service's readable reason (e.g. "Put away your new cards first.") fits.
-31. **Test that template restore apply refuses while cards are pending** (added 2026-12-13,
-    M9-4). Only the plan read is tested today.
+30. ~~**MoveList shows `UserFacingError` text** (added 2026-12-13, M9-1). It shows the generic
+    message where the service's readable reason (e.g. "Put away your new cards first.") fits.~~
+    Done 2026-12-14 on `chore/pre-step6-cleanup`.
+31. ~~**Test that template restore apply refuses while cards are pending** (added 2026-12-13,
+    M9-4). Only the plan read is tested today.~~
+    Done 2026-12-14 on `chore/pre-step6-cleanup`.
 
 ### Deferred minors (low risk, from reviews)
 
