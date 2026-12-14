@@ -74,9 +74,15 @@ const scopeCardColumns = {
 async function catalogueVersion(db: Db): Promise<string> {
   const [{ cardCount }] = await db.select({ cardCount: count() }).from(cards);
   const [{ latest }] = await db.select({ latest: max(sets.cardsIngestedAt) }).from(sets);
-  const [{ latestRelease }] = await db.select({ latestRelease: max(sets.releaseDate) }).from(sets);
+  // Every set's release date, not just the newest: artist pockets are ordered by print date, so
+  // a corrected date on any older set must invalidate the cached order. ~170 short rows.
+  const releaseRows = await db
+    .select({ id: sets.id, releaseDate: sets.releaseDate })
+    .from(sets)
+    .orderBy(asc(sets.id));
+  const releases = releaseRows.map((row) => `${row.id}=${row.releaseDate}`).join(',');
   const latestMs = latest instanceof Date ? latest.getTime() : (latest ?? 0);
-  return `${cardCount}:${latestMs}:${latestRelease ?? ''}`;
+  return `${cardCount}:${latestMs}:${releases}`;
 }
 
 function scopeIdOf(scope: TemplateScope): string {

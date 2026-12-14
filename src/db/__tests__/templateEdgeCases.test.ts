@@ -12,6 +12,7 @@ import {
   computeTemplateRestorePlan,
   createTemplateBinder,
   getTemplateState,
+  loadScopeCatalogue,
   syncTemplatePockets,
 } from '../templateService';
 import { loadCardsWithSets } from '../templateSetupService';
@@ -166,5 +167,32 @@ describe('loadCardsWithSets chunking', () => {
     const result = await loadCardsWithSets(t.db, []);
     expect(result.cards.size).toBe(0);
     expect(result.sets.size).toBe(0);
+  });
+});
+
+describe('artist natural-keys cache', () => {
+  it('reorders when the release date of a set other than the newest one changes', async () => {
+    seedCatalogue(
+      t.raw,
+      [
+        { id: 's1', releaseDate: '2026-01-01' },
+        { id: 's2', releaseDate: '2026-02-01' },
+        { id: 's3', releaseDate: '2026-06-01' },
+      ],
+      [
+        { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'X', variants: ['normal'] },
+        { id: 'b', setId: 's2', number: '1', name: 'B', illustrator: 'X', variants: ['normal'] },
+        { id: 'c', setId: 's3', number: '1', name: 'C', illustrator: 'Y', variants: ['normal'] },
+      ],
+    );
+    const scope = { type: 'artist', artist: 'X' } as const;
+    const ids = async () =>
+      (await loadScopeCatalogue(t.db, scope)).natural.map((k) => (k.kind === 'card' ? k.cardId : ''));
+    expect(await ids()).toEqual(['a', 'b']);
+
+    // s1 is neither the newest nor the latest ingested set.
+    t.raw.prepare("UPDATE sets SET release_date = '2026-03-01' WHERE id = 's1'").run();
+
+    expect(await ids()).toEqual(['b', 'a']);
   });
 });
