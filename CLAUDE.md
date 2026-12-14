@@ -109,7 +109,7 @@ plan → approval → tested commits:
    - set (complete / master) → Pokédex (generation or range) → artist
    - black-and-white missing pockets, auto-fill from `collection`, "put new card here" list
    - no drag & drop in templates
-   - Status: built on `feat/step5-template-binders` (2026-12-11), pending the Simulator check
+   - Status: built on `feat/step5-template-binders` (2026-12-11), Simulator check passed, in review as PR #6
 6. Template stats / cost-to-complete, labelled as TCGplayer estimates with a date.
 7. Collection binders:
    - split colour into energy type + colour gradient (hue from card image, cached)
