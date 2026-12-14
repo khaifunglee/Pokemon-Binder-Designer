@@ -14,6 +14,7 @@ always be enough for a fresh session to resume.
 - 4a minors: the binder form stays open until create or rename succeeds (Cancel is blocked while saving), and the stacking count-failure alert has its own text.
 - Raw-error-text deferred note (checklist, PNG export) checked: already fixed.
 - Code review: no Critical or Important; Minor 1, 3 and 5 fixed. Verification: tsc clean, 67 suites / 1456 tests, lint 0 errors, iOS export OK.
+- Simulator check (2026-12-14): all 6 pass (create, rename and cancel in the binder form; Restore order; pocket toggles in complete-set and artist templates, including a non-first variant; chase star set and cleared). The new failure alerts can't be triggered on the Simulator.
 
 ## Roadmap step 5: template binders (2026-12-11) — merged as PR #6 (2026-12-14)
 
