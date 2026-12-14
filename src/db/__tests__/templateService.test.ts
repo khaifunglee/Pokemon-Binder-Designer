@@ -467,6 +467,76 @@ describe('pocket actions', () => {
     expect((await getTemplateState(t.db, id)).pending).toEqual([]);
   });
 
+  it('flipPocketOwned refuses a card that is not the pocket card, and writes nothing', async () => {
+    const { pockets } = await setBinder();
+    await expect(flipPocketOwned(t.db, pockets[0].id, 's1-002', 'normal')).rejects.toThrow();
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('flipPocketOwned refuses a variant the pocket card does not have', async () => {
+    const { pockets } = await setBinder();
+    await expect(flipPocketOwned(t.db, pockets[0].id, 's1-001', 'reverse')).rejects.toThrow();
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('flipPocketOwned on a master pocket refuses any variant but the pocket one', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'A', variants: ['normal', 'reverse'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'M',
+      layout: '3x3',
+      scope: { type: 'set', setId: 's1', mode: 'master' },
+    });
+    const [normalPocket] = binderPockets(t.raw, id);
+    await expect(flipPocketOwned(t.db, normalPocket.id, 's1-001', 'reverse')).rejects.toThrow();
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('flipPocketOwned refuses a dex pocket (those go through the species screen)', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'D',
+      layout: '3x3',
+      scope: { type: 'pokedex', from: 1, to: 1 },
+    });
+    const [pocket] = binderPockets(t.raw, id);
+    await expect(flipPocketOwned(t.db, pocket.id, 's1-001', 'normal')).rejects.toThrow();
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('setChaseCard refuses a card of another species', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+      { id: 's1-002', setId: 's1', number: '002', name: 'Ivysaur', dexIds: [2], variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'D',
+      layout: '3x3',
+      scope: { type: 'pokedex', from: 1, to: 2 },
+    });
+    const [bulbasaur] = binderPockets(t.raw, id);
+    await expect(setChaseCard(t.db, bulbasaur.id, 's1-002')).rejects.toThrow();
+    expect((await getTemplateState(t.db, id)).pockets[0].chaseCardId).toBeNull();
+  });
+
+  it('setChaseCard accepts null to clear the chase card', async () => {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'Bulbasaur', dexIds: [1], variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'D',
+      layout: '3x3',
+      scope: { type: 'pokedex', from: 1, to: 1 },
+    });
+    const [pocket] = binderPockets(t.raw, id);
+    await setChaseCard(t.db, pocket.id, 's1-001');
+    await setChaseCard(t.db, pocket.id, null);
+    expect((await getTemplateState(t.db, id)).pockets[0].chaseCardId).toBeNull();
+  });
+
   it('setChaseCard rejects a set pocket', async () => {
     const { pockets } = await setBinder();
     await expect(setChaseCard(t.db, pockets[0].id, 's1-001')).rejects.toThrow();

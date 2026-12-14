@@ -448,6 +448,27 @@ async function speciesForSlot(db: Db, slotId: string): Promise<SpeciesIndex> {
 }
 
 /**
+ * The UI only sends a pocket's own card, but the service is the last line before a
+ * collection write, so it refuses anything else (backlog #27). Dex pockets never flip:
+ * their cards are ticked from the species screen.
+ */
+function assertPocketTarget(tx: Tx, slotId: string, cardId: string, variant: string): void {
+  const { binder, scope } = readTemplateBinder(tx, binderIdForSlot(tx, slotId));
+  const pocket = readPocketsSync(tx, binder, scope.type).find((p) => p.slotId === slotId);
+  if (!pocket || pocket.key.kind !== 'card' || pocket.key.cardId !== cardId) {
+    throw new Error('card does not belong to this pocket');
+  }
+  if (pocket.key.variant !== null) {
+    if (pocket.key.variant !== variant) throw new Error('variant does not belong to this pocket');
+    return;
+  }
+  const [card] = tx.select({ variants: cards.variants }).from(cards).where(eq(cards.id, cardId)).all();
+  // Same fallback as pocketTapAction: a card with no variant flags offers 'normal'.
+  const allowed = card && card.variants.length > 0 ? card.variants : ['normal'];
+  if (!allowed.includes(variant)) throw new Error('variant does not belong to this card');
+}
+
+/**
  * Flips owned for a pocket's card + variant, reading the current state inside the
  * transaction. The UI's owned snapshot can lag a fast second tap; the database can't.
  */
@@ -459,6 +480,7 @@ export async function flipPocketOwned(
 ): Promise<{ owned: boolean; undo: PocketToggleUndo }> {
   const species = await speciesForSlot(db, slotId);
   return db.transaction((tx) => {
+    assertPocketTarget(tx, slotId, cardId, variant);
     const previous = readOwnedState(tx, cardId, variant);
     const owned = previous === null;
     writeOwnedStateSync(tx, cardId, variant, owned ? { spares: false } : null);
@@ -501,6 +523,12 @@ export async function setChaseCard(db: Db, slotId: string, cardId: string | null
   const { binder, scope } = readTemplateBinder(db, binderIdForSlot(db, slotId));
   const pocket = readPocketsSync(db, binder, scope.type).find((p) => p.slotId === slotId);
   if (!pocket || pocket.key.kind !== 'dex') throw new Error('chase cards apply to Pokédex pockets only');
+  if (cardId !== null) {
+    const species = await speciesForScope(db, scope);
+    if (!species.cardIdsByDex.get(pocket.key.dex)?.includes(cardId)) {
+      throw new Error('chase card is not of this species');
+    }
+  }
   await db.update(slots).set({ cardId }).where(eq(slots.id, slotId));
 }
 
