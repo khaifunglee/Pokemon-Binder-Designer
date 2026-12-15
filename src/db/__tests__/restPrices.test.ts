@@ -113,10 +113,7 @@ describe('applyRestDetails prices', () => {
     expect(row.f).toBeLessThanOrEqual(Date.now());
   });
 
-  // Skipped: latent bug, not reachable today. applyRestDetails merges price rows of a card that
-  // appears twice in one batch (stale reverseHolofoil row survives) instead of replacing them with
-  // the later response. Every current caller passes unique ids, so it can't happen in the app yet.
-  it.skip('the same card twice in one batch ends with the later response only', async () => {
+  it('the same card twice in one batch ends with the later response only', async () => {
     await applyRestDetails(t.db, [
       detail({ tcgplayer: { normal: { marketPrice: 1 }, reverse: { marketPrice: 2 } } }),
       detail({ tcgplayer: { normal: { marketPrice: 3 } } }),

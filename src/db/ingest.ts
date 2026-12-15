@@ -94,14 +94,18 @@ export async function applyRestDetails(
   details: DexCardDetail[],
 ): Promise<void> {
   if (details.length === 0) return;
+  // The last response for a card wins, so replace-on-write holds when an id repeats in one batch.
+  const lastById = new Map<string, DexCardDetail>();
+  for (const detail of details) lastById.set(detail.id, detail);
+  const uniqueDetails = [...lastById.values()];
   const now = new Date();
   const unknownKeys = new Set<string>();
   db.transaction((tx) => {
     const stored = loadVariantSources(
       tx,
-      details.map((d) => d.id),
+      uniqueDetails.map((d) => d.id),
     );
-    const known = details.filter((d) => stored.has(d.id));
+    const known = uniqueDetails.filter((d) => stored.has(d.id));
     for (const detail of known) {
       const sources = stored.get(detail.id)!;
       const flags = deriveVariants(detail);
