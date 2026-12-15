@@ -14,6 +14,7 @@ import { db } from '../../db/client';
 import { loadOwnedList } from '../../db/statsService';
 import { ownedBySet, ownedNewestFirst } from '../../lib/binder/ownedList';
 import type { OwnedRow } from '../../lib/binder/ownedList';
+import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
 
@@ -24,6 +25,7 @@ type Order = 'by-set' | 'newest';
 export function OwnedListScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const [rows, setRows] = useState<OwnedRow[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [order, setOrder] = useState<Order>('by-set');
 
   useLayoutEffect(() => {
@@ -32,9 +34,14 @@ export function OwnedListScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    void loadOwnedList(db, binderId).then((loaded) => {
-      if (!cancelled) setRows(loaded);
-    });
+    void loadOwnedList(db, binderId)
+      .then((loaded) => {
+        if (!cancelled) setRows(loaded);
+      })
+      .catch((e: unknown) => {
+        console.warn('[owned] load failed', errorSummary(e));
+        if (!cancelled) setLoadFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -42,6 +49,14 @@ export function OwnedListScreen({ route, navigation }: Props) {
 
   const sections = useMemo(() => (rows ? ownedBySet(rows) : []), [rows]);
   const newestFirst = useMemo(() => (rows ? ownedNewestFirst(rows) : []), [rows]);
+
+  if (loadFailed) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.hint}>Could not load cards.</Text>
+      </View>
+    );
+  }
 
   if (!rows) {
     return (
