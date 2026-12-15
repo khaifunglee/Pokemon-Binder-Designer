@@ -1,6 +1,5 @@
 import { loadOwnedList } from '../statsService';
-import { createTemplateBinder } from '../templateService';
-import { fillSlot, openTestDb, seedBinder, seedCards, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
+import { fillSlot, openTestDb, seedBinder, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
 jest.mock('expo-crypto', () => {
   let n = 0;

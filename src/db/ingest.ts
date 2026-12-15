@@ -1,10 +1,8 @@
-import { eq, inArray, max, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
 import {
-  fetchCardDetails,
   fetchSetBriefs,
-  fetchSetDetail,
   fetchSetDetailsSettled,
   fetchSeriesSetIds,
 } from '../lib/tcgdex/api';
