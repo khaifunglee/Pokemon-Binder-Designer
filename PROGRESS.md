@@ -6,7 +6,22 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-14): step 5 (template binders) is merged as PR #6 (2026-12-14). Pre-step-6 cleanup on `chore/pre-step6-cleanup`; step 6 (template stats/prices) next. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D29 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-15): step 6 (template stats/prices) is implemented on `feat/step6-template-stats`; Simulator check and final review pending. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 6: template stats (2026-12-15), on `feat/step6-template-stats`
+
+Spec: docs/superpowers/specs/2026-12-14-step6-template-stats-design.md. Plan: docs/superpowers/plans/2026-12-15-step6-template-stats.md. Decisions: docs/idea.md D30–D33.
+
+- Every REST card write now stores and replaces prices (tolerates aliased price keys).
+- `src/db/priceService.ts` + `src/lib/prices/freshness.ts`: per-card price refresh, missing cards only, 24h TTL.
+- Exchange rates are validated (`parseRatesResponse`) and written atomically (`ratesService` is now sync).
+- `src/lib/template/stats.ts`: completion, missing list and cost-to-complete.
+- `src/db/templateStatsService.ts`: loads template stats from pockets and stored prices; `syncPocketsTolerant` in templateService.
+- `src/lib/binder/ownedList.ts` + `loadOwnedList` in `statsService`: the collection binder owned list.
+- `OwnedListScreen`; `StatsScreen` is now a kind dispatcher.
+- `TemplateStatsScreen` + `useTemplateStats`: on-demand prices, rates refreshed alongside.
+- Verification: tsc clean, 74 suites / 1500 tests, lint 0 errors / 2 pre-existing warnings, iOS export OK.
+- Simulator check: pending.
 
 ## Pre-step-6 cleanup (2026-12-14), on `chore/pre-step6-cleanup`
 
