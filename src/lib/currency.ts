@@ -43,6 +43,15 @@ export function formatCurrency(amount: number, currency: string): string {
 }
 
 /**
+ * A USD amount in the display currency. Without a cached rate (offline before the first
+ * rates fetch) it stays in USD rather than showing a wrong number in the wrong currency.
+ */
+export function displayCost(usd: number, currency: string, ratePerUsd: number | null): string {
+  if (ratePerUsd === null) return formatCurrency(usd, 'USD');
+  return formatCurrency(convertUsd(usd, ratePerUsd), currency);
+}
+
+/**
  * Validate an exchange-rate API body. Returns null unless `rates` is an object
  * whose keys are ISO-style codes and whose values are finite numbers > 0, so a
  * malformed response can never reach the rates cache.

@@ -178,13 +178,16 @@ export function TemplateBinderView({ route, navigation }: Props) {
       title: state?.binder.name ?? 'Binder',
       headerRight: () => (
         <View style={styles.headerRow}>
+          <Pressable onPress={() => navigation.navigate('BinderStats', { binderId })} hitSlop={12}>
+            <Text style={styles.headerText}>Stats</Text>
+          </Pressable>
           <Pressable onPress={() => void requestRestoreOrder()} hitSlop={12}>
             <Text style={styles.headerText}>Restore order</Text>
           </Pressable>
         </View>
       ),
     });
-  }, [navigation, state?.binder.name, requestRestoreOrder]);
+  }, [navigation, state?.binder.name, requestRestoreOrder, binderId]);
 
   const goToPage = useCallback(
     (index: number) => {

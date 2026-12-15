@@ -1,5 +1,6 @@
 import {
   convertUsd,
+  displayCost,
   formatCurrency,
   isSupportedCurrency,
   parseRatesResponse,
@@ -57,5 +58,15 @@ describe('parseRatesResponse', () => {
     ['non-object body', 'nope'],
   ])('rejects %s', (_label, body) => {
     expect(parseRatesResponse(body)).toBeNull();
+  });
+});
+
+describe('displayCost', () => {
+  it('falls back to USD when the rate is missing', () => {
+    expect(displayCost(10, 'EUR', null)).toBe(formatCurrency(10, 'USD'));
+  });
+
+  it('converts with a rate', () => {
+    expect(displayCost(10, 'EUR', 0.5)).toBe(formatCurrency(5, 'EUR'));
   });
 });
