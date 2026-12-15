@@ -26,4 +26,21 @@ describe('stalePriceIds', () => {
     ];
     expect(stalePriceIds(cards, now, TTL)).toEqual(['c', 'a']);
   });
+
+  it('treats a card checked exactly 24h ago as stale', () => {
+    expect(stalePriceIds([{ id: 'a', priceCheckedAt: hoursAgo(24) }], now, TTL)).toEqual(['a']);
+  });
+
+  it('treats a card checked 1ms under 24h ago as fresh', () => {
+    const justUnder = new Date(now.getTime() - TTL + 1);
+    expect(stalePriceIds([{ id: 'a', priceCheckedAt: justUnder }], now, TTL)).toEqual([]);
+  });
+
+  it('treats a card checked at this exact instant as fresh', () => {
+    expect(stalePriceIds([{ id: 'a', priceCheckedAt: now }], now, TTL)).toEqual([]);
+  });
+
+  it('returns an empty list for no cards', () => {
+    expect(stalePriceIds([], now, TTL)).toEqual([]);
+  });
 });

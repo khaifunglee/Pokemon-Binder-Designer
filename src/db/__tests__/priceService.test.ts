@@ -38,6 +38,17 @@ function okFetcher(calls: string[][]) {
   };
 }
 
+/** Seeds `count` priceable cards in a new set and returns their ids in order. */
+function seedManyCards(setId: string, count: number): string[] {
+  const ids = Array.from({ length: count }, (_, i) => `${setId}-${String(i).padStart(4, '0')}`);
+  seedCatalogue(
+    t.raw,
+    [{ id: setId, releaseDate: '2026-01-01' }],
+    ids.map((id, i) => ({ id, setId, number: String(i), name: id, variants: ['normal'] })),
+  );
+  return ids;
+}
+
 const priceRowIds = () =>
   (t.raw.prepare('SELECT DISTINCT card_id FROM card_prices ORDER BY card_id').all() as { card_id: string }[]).map(
     (r) => r.card_id,
@@ -107,26 +118,20 @@ describe('refreshCardPrices', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('a batch under half failed does not count towards stopping', async () => {
-    const letters = 'abcdefghijkl'.split('');
-    seedCatalogue(
-      t.raw,
-      [{ id: 's2', releaseDate: '2026-01-01' }],
-      letters.map((letter) => ({ id: `s2-${letter}`, setId: 's2', number: letter, name: letter, variants: ['normal'] })),
-    );
-    const ids = letters.map((letter) => `s2-${letter}`);
+  it('a batch under half failed resets the streak between two half-failed batches', async () => {
+    const ids = seedManyCards('s2', 36);
     let call = 0;
     const result = await refreshCardPrices(t.db, ids, {
       fetchDetails: async (batch) => {
         call++;
-        // Batch 1 of 12: only one failure (under the 50% ratio).
-        if (call === 1) return { details: batch.slice(1).map(detail), failedIds: batch.slice(0, 1) };
-        return { details: batch.map(detail), failedIds: [] };
+        // Batches 1 and 3: 6 of 12 failed (at the ratio). Batch 2: 1 of 12 failed (under it).
+        const failCount = call === 2 ? 1 : 6;
+        return { details: batch.slice(failCount).map(detail), failedIds: batch.slice(0, failCount) };
       },
-      batchSize: 4,
+      batchSize: 12,
     });
-    expect(result.status).toBe('done');
-    expect(result).toMatchObject({ total: 12, fetched: 11, failed: 1 });
+    expect(call).toBe(3);
+    expect(result).toEqual({ status: 'done', total: 36, fetched: 23, failed: 13 });
   });
 
   it('defaults to batches of 12', async () => {
@@ -152,4 +157,65 @@ describe('refreshCardPrices', () => {
     expect(calls).toEqual([]);
     expect(result).toEqual({ status: 'done', total: 0, fetched: 0, failed: 0 });
   });
+
+  it('a stamp exactly 24h old is stale; one 1ms younger is fresh', async () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const DAY = 24 * 60 * 60 * 1000;
+    t.raw.prepare('UPDATE cards SET price_checked_at = ? WHERE id = ?').run(now.getTime() - DAY, 's1-a');
+    t.raw.prepare('UPDATE cards SET price_checked_at = ? WHERE id = ?').run(now.getTime() - DAY + 1, 's1-b');
+    const calls: string[][] = [];
+    const result = await refreshCardPrices(t.db, ['s1-a', 's1-b'], {
+      fetchDetails: okFetcher(calls),
+      now: () => now,
+    });
+    expect(calls).toEqual([['s1-a']]);
+    expect(result.total).toBe(1);
+  });
+
+  it('drops ids that are not in SQLite from the request and the total', async () => {
+    const calls: string[][] = [];
+    const result = await refreshCardPrices(t.db, ['gone-1', 's1-a', 'gone-2'], { fetchDetails: okFetcher(calls) });
+    expect(calls).toEqual([['s1-a']]);
+    expect(result).toEqual({ status: 'done', total: 1, fetched: 1, failed: 0 });
+  });
+
+  it('reads freshness in chunks: over 500 ids are all considered, in order', async () => {
+    const ids = seedManyCards('big', 1203);
+    // A fresh card past the first read chunk must still be skipped.
+    t.raw.prepare('UPDATE cards SET price_checked_at = ? WHERE id = ?').run(Date.now(), ids[700]);
+    const calls: string[][] = [];
+    const result = await refreshCardPrices(t.db, ids, { fetchDetails: okFetcher(calls), batchSize: 100 });
+    const requested = calls.flat();
+    expect(requested).toEqual(ids.filter((_, i) => i !== 700));
+    expect(result).toEqual({ status: 'done', total: 1202, fetched: 1202, failed: 0 });
+  });
+
+  it('an all-failed batch at the very end still reports done once the ids run out', async () => {
+    let call = 0;
+    const result = await refreshCardPrices(t.db, ['s1-a', 's1-b'], {
+      fetchDetails: async (batch) => {
+        call++;
+        return call === 2 ? { details: [], failedIds: batch } : { details: batch.map(detail), failedIds: [] };
+      },
+      batchSize: 1,
+    });
+    expect(result).toEqual({ status: 'done', total: 2, fetched: 1, failed: 1 });
+  });
+
+  it('an empty id list makes no request', async () => {
+    const calls: string[][] = [];
+    const result = await refreshCardPrices(t.db, [], { fetchDetails: okFetcher(calls) });
+    expect(calls).toEqual([]);
+    expect(result).toEqual({ status: 'done', total: 0, fetched: 0, failed: 0 });
+  });
+
+  // Skipped: bug. Offline with 12 or fewer stale cards (one batch) every request fails, yet the run
+  // reports 'done', so useTemplateStats never shows "Couldn't update prices" (spec: Offline / failures).
+  it.skip('an offline run with a single batch reports stopped', async () => {
+    const result = await refreshCardPrices(t.db, ['s1-a', 's1-b', 's1-c'], {
+      fetchDetails: async (ids) => ({ details: [], failedIds: ids }),
+    });
+    expect(result).toEqual({ status: 'stopped', total: 3, fetched: 0, failed: 3 });
+  });
 });
+

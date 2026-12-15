@@ -44,4 +44,33 @@ describe('refreshRates', () => {
     const byCurrency = Object.fromEntries(rows.map((r) => [r.currency, r.ratePerUsd]));
     expect(byCurrency).toEqual({ USD: 1, EUR: 0.9, GBP: 0.8 });
   });
+
+  it('a real-shaped response with amount, base and date fields is accepted and overwrites old rates', async () => {
+    await t.db.insert(exchangeRates).values({ currency: 'EUR', ratePerUsd: 0.5, fetchedAt: new Date(0) });
+    mockFetchJson({ amount: 1.0, base: 'USD', date: '2026-12-15', rates: { EUR: 0.95 } });
+
+    expect(await refreshRates(t.db)).toBe(true);
+
+    const rows = await t.db.select().from(exchangeRates);
+    const eur = rows.find((r) => r.currency === 'EUR');
+    expect(eur?.ratePerUsd).toBe(0.95);
+    expect(eur?.fetchedAt.getTime()).toBeGreaterThan(0);
+  });
+
+  it('fresh cached rates make no request', async () => {
+    await t.db.insert(exchangeRates).values({ currency: 'EUR', ratePerUsd: 0.9, fetchedAt: new Date() });
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    expect(await refreshRates(t.db)).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a non-ok response throws and writes nothing', async () => {
+    global.fetch = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })) as unknown as typeof fetch;
+
+    await expect(refreshRates(t.db)).rejects.toThrow('rates fetch failed: 503');
+    expect(await t.db.select().from(exchangeRates)).toEqual([]);
+  });
 });
+

@@ -56,4 +56,43 @@ describe('loadOwnedList', () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('returns an empty list for a binder with only empty pockets', async () => {
+    seedBinder(t.raw, 'empty', 2, false);
+    expect(await loadOwnedList(t.db, 'empty')).toEqual([]);
+  });
+
+  it('lists only the asked binder, and an undated set keeps an empty release date', async () => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'nodate', releaseDate: '' }],
+      [{ id: 'nodate-1', setId: 'nodate', number: '1', name: 'Gamma', variants: ['normal'] }],
+    );
+    seedBinder(t.raw, 'b1', 1, false);
+    seedBinder(t.raw, 'b2', 1, false);
+    fillSlot(t.raw, 'b1-p0-s4', 'nodate-1', 'normal');
+    fillSlot(t.raw, 'b2-p0-s0', 'nodate-1', 'normal');
+
+    const rows = await loadOwnedList(t.db, 'b1');
+    expect(rows).toEqual([
+      {
+        slotId: 'b1-p0-s4',
+        cardId: 'nodate-1',
+        variant: 'normal',
+        name: 'Gamma',
+        number: '1',
+        setId: 'nodate',
+        setName: 'nodate',
+        releaseDate: '',
+      },
+    ]);
+  });
+
+  it('lists the same card twice when it fills two pockets', async () => {
+    seedOwnedBinder();
+    fillSlot(t.raw, 'b1-p0-s2', 'sv1-1', 'normal');
+    const rows = await loadOwnedList(t.db, 'b1');
+    expect(rows.filter((r) => r.cardId === 'sv1-1' && r.variant === 'normal')).toHaveLength(2);
+  });
 });
+
