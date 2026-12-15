@@ -1,10 +1,8 @@
-import { eq, max, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
 import {
-  fetchCardDetails,
   fetchSetBriefs,
-  fetchSetDetail,
   fetchSetDetailsSettled,
   fetchSeriesSetIds,
 } from '../lib/tcgdex/api';
@@ -84,24 +82,30 @@ export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> 
 
 /**
  * Write what REST card details say about variants (TCGplayer price keys)
- * and, for the stats path only, their prices. Never touches card
+ * and their prices. Every REST write stores prices, because
+ * `price_checked_at` is the "prices are fresh" marker and must never be
+ * set without them. A card's price rows are replaced wholesale, so a
+ * variant TCGplayer no longer lists loses its row. Never touches card
  * metadata or the set's sync marker, so it can't regress GraphQL data.
  * Cards not in SQLite are skipped.
  */
 export async function applyRestDetails(
   db: Db,
   details: DexCardDetail[],
-  opts: { storePrices: boolean },
 ): Promise<void> {
   if (details.length === 0) return;
+  // The last response for a card wins, so replace-on-write holds when an id repeats in one batch.
+  const lastById = new Map<string, DexCardDetail>();
+  for (const detail of details) lastById.set(detail.id, detail);
+  const uniqueDetails = [...lastById.values()];
   const now = new Date();
   const unknownKeys = new Set<string>();
   db.transaction((tx) => {
     const stored = loadVariantSources(
       tx,
-      details.map((d) => d.id),
+      uniqueDetails.map((d) => d.id),
     );
-    const known = details.filter((d) => stored.has(d.id));
+    const known = uniqueDetails.filter((d) => stored.has(d.id));
     for (const detail of known) {
       const sources = stored.get(detail.id)!;
       const flags = deriveVariants(detail);
@@ -121,21 +125,20 @@ export async function applyRestDetails(
         .where(eq(cards.id, detail.id))
         .run();
     }
-    if (!opts.storePrices) return;
-    const priceRows = known.flatMap((c) =>
-      extractPrices(c).map((p) => ({ cardId: c.id, ...p, fetchedAt: now })),
-    );
-    for (const batch of chunk(priceRows)) {
-      tx.insert(cardPrices)
-        .values(batch)
-        .onConflictDoUpdate({
-          target: [cardPrices.cardId, cardPrices.variant],
-          set: {
-            marketUsd: sql`excluded.market_usd`,
-            fetchedAt: sql`excluded.fetched_at`,
-          },
-        })
-        .run();
+    const knownIds = known.map((c) => c.id);
+    for (const ids of chunk(knownIds)) {
+      tx.delete(cardPrices).where(inArray(cardPrices.cardId, ids)).run();
+    }
+    // Several TCGdex keys alias one variant (holo/holofoil, ...). Keep the last
+    // entry per (card, variant), as the old upsert did, so the PK can't collide.
+    const priceRowsByKey = new Map<string, { cardId: string; variant: string; marketUsd: number; fetchedAt: Date }>();
+    for (const c of known) {
+      for (const p of extractPrices(c)) {
+        priceRowsByKey.set(`${c.id}\u0000${p.variant}`, { cardId: c.id, ...p, fetchedAt: now });
+      }
+    }
+    for (const batch of chunk([...priceRowsByKey.values()])) {
+      tx.insert(cardPrices).values(batch).run();
     }
   });
   if (unknownKeys.size > 0) {
@@ -143,37 +146,4 @@ export async function applyRestDetails(
   }
 }
 
-/** REST details for every card TCGdex lists in a set. */
-export async function fetchSetCardDetails(
-  setId: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<DexCardDetail[]> {
-  const detail = await fetchSetDetail(setId);
-  return fetchCardDetails(
-    detail.cards.map((c) => c.id),
-    onProgress,
-  );
-}
-
 export const PRICE_TTL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Re-fetch a set's prices (REST, per card) when they're older than the
- * TTL. Template stats only (D19). Returns true when refreshed.
- */
-export async function refreshSetPrices(
-  db: Db,
-  setId: string,
-  ttlMs: number = PRICE_TTL_MS,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ newest: max(cardPrices.fetchedAt) })
-    .from(cardPrices)
-    .innerJoin(cards, eq(cardPrices.cardId, cards.id))
-    .where(eq(cards.setId, setId));
-  if (row?.newest != null && Date.now() - row.newest.getTime() < ttlMs) {
-    return false;
-  }
-  await applyRestDetails(db, await fetchSetCardDetails(setId), { storePrices: true });
-  return true;
-}

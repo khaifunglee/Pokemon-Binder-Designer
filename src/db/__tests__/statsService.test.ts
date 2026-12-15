@@ -1,6 +1,5 @@
-import { computeBinderStats } from '../statsService';
-import { createTemplateBinder } from '../templateService';
-import { fillSlot, openTestDb, seedBinder, seedCards, type TestDb } from './helpers/nodeSqliteDb';
+import { loadOwnedList } from '../statsService';
+import { fillSlot, openTestDb, seedBinder, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
 jest.mock('expo-crypto', () => {
   let n = 0;
@@ -13,33 +12,87 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-describe('computeBinderStats', () => {
-  it('reports a template binder without any sets, so no prices get refreshed for it', async () => {
-    seedCards(t.raw, [
-      { id: 'c1', variants: ['normal'] },
-      { id: 'c2', variants: ['normal'] },
-    ]);
-    const id = await createTemplateBinder(t.db, {
-      name: 'T',
-      layout: '3x3',
-      scope: { type: 'set', setId: 'set1', mode: 'complete' },
+describe('loadOwnedList', () => {
+  function seedOwnedBinder(): void {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'sv1', releaseDate: '2023-03-31' }],
+      [
+        { id: 'sv1-1', setId: 'sv1', number: '1', name: 'Alpha', variants: ['normal', 'reverse'] },
+        { id: 'sv1-2', setId: 'sv1', number: '2', name: 'Beta', variants: ['normal'] },
+      ],
+    );
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, 'b1-p0-s0', 'sv1-1', 'normal');
+    fillSlot(t.raw, 'b1-p0-s1', 'sv1-1', 'reverse');
+  }
+
+  it('returns one row per filled pocket', async () => {
+    seedOwnedBinder();
+
+    const rows = await loadOwnedList(t.db, 'b1');
+
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.slotId).sort()).toEqual(['b1-p0-s0', 'b1-p0-s1']);
+    expect(rows[0]).toMatchObject({
+      cardId: 'sv1-1',
+      name: 'Alpha',
+      number: '1',
+      setId: 'sv1',
+      setName: 'sv1',
+      releaseDate: '2023-03-31',
     });
-
-    const stats = await computeBinderStats(t.db, id);
-
-    expect(stats.isTemplate).toBe(true);
-    expect(stats.summary.sets).toEqual([]);
-    expect(stats.summary.total).toBe(0);
   });
 
-  it('still computes completion for a collection binder', async () => {
-    seedCards(t.raw, [{ id: 'c1', variants: ['normal'] }]);
+  it('makes no network request', async () => {
+    seedOwnedBinder();
+    const originalFetch = global.fetch;
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      await loadOwnedList(t.db, 'b1');
+    } finally {
+      global.fetch = originalFetch;
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns an empty list for a binder with only empty pockets', async () => {
+    seedBinder(t.raw, 'empty', 2, false);
+    expect(await loadOwnedList(t.db, 'empty')).toEqual([]);
+  });
+
+  it('lists only the asked binder, and an undated set keeps an empty release date', async () => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'nodate', releaseDate: '' }],
+      [{ id: 'nodate-1', setId: 'nodate', number: '1', name: 'Gamma', variants: ['normal'] }],
+    );
     seedBinder(t.raw, 'b1', 1, false);
-    fillSlot(t.raw, 'b1-p0-s0', 'c1', 'normal');
+    seedBinder(t.raw, 'b2', 1, false);
+    fillSlot(t.raw, 'b1-p0-s4', 'nodate-1', 'normal');
+    fillSlot(t.raw, 'b2-p0-s0', 'nodate-1', 'normal');
 
-    const stats = await computeBinderStats(t.db, 'b1');
+    const rows = await loadOwnedList(t.db, 'b1');
+    expect(rows).toEqual([
+      {
+        slotId: 'b1-p0-s4',
+        cardId: 'nodate-1',
+        variant: 'normal',
+        name: 'Gamma',
+        number: '1',
+        setId: 'nodate',
+        setName: 'nodate',
+        releaseDate: '',
+      },
+    ]);
+  });
 
-    expect(stats.isTemplate).toBe(false);
-    expect(stats.summary.sets.map((set) => set.setId)).toEqual(['set1']);
+  it('lists the same card twice when it fills two pockets', async () => {
+    seedOwnedBinder();
+    fillSlot(t.raw, 'b1-p0-s2', 'sv1-1', 'normal');
+    const rows = await loadOwnedList(t.db, 'b1');
+    expect(rows.filter((r) => r.cardId === 'sv1-1' && r.variant === 'normal')).toHaveLength(2);
   });
 });
+

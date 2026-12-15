@@ -228,7 +228,7 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
   });
-  await applyRestDetails(db, details, { storePrices: false });
+  await applyRestDetails(db, details);
   if (failedIds.length === 0) {
     await db.update(sets).set({ variantsCheckedAt: new Date() }).where(eq(sets.id, setId));
   } else {
@@ -412,7 +412,7 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   if (unpriced.length > 0) logCatalogue(`re-checking prices for ${unpriced.length} unpriced cards`);
   for (const ids of chunk(unpriced, UNPRICED_BATCH)) {
     const { details, failedIds } = await fetchCardDetailsSettled(ids);
-    await applyRestDetails(db, details, { storePrices: false });
+    await applyRestDetails(db, details);
     if (failedIds.length > 0) clean = false;
   }
 

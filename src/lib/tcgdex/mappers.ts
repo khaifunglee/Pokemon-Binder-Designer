@@ -127,6 +127,11 @@ export interface ExtractedPrice {
   marketUsd: number;
 }
 
+/** Runtime guard: the API is untrusted, so reject strings, NaN, zero and absurd values. */
+function isPlausiblePrice(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 1_000_000;
+}
+
 /** Per-variant USD prices; market → mid → low fallback per entry. */
 export function extractPrices(card: Pick<DexCardDetail, 'pricing'>): ExtractedPrice[] {
   const block = card.pricing?.tcgplayer;
@@ -135,8 +140,8 @@ export function extractPrices(card: Pick<DexCardDetail, 'pricing'>): ExtractedPr
   for (const [key, entry] of Object.entries(block)) {
     const variant = priceKeyVariant(key);
     if (!variant || entry == null || typeof entry !== 'object') continue;
-    const value = entry.marketPrice ?? entry.midPrice ?? entry.lowPrice;
-    if (value != null && value > 0) out.push({ variant, marketUsd: value });
+    const value = [entry.marketPrice, entry.midPrice, entry.lowPrice].find(isPlausiblePrice);
+    if (value !== undefined) out.push({ variant, marketUsd: value });
   }
   // Canonical display order.
   return out.sort(

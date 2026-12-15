@@ -17,7 +17,7 @@ export type RootStackParamList = {
   Checklist: { setId: string };
   /** CSV import targeting a binder; without a binderId it only marks cards owned. */
   Import: { binderId?: string } | undefined;
-  /** Completion %, missing list, cost-to-complete. */
+  /** Template binders: completion, missing list, cost-to-complete. Collection binders: owned card list. */
   BinderStats: { binderId: string };
   /** Template binder creation: kind of scope, scope picker, name and layout. */
   CreateTemplate: undefined;

@@ -241,6 +241,14 @@ The per-set **checklist** screen and a set template binder are two views of the 
   they show ownership, they don't hold a physical copy.
 - **D29. Duplicate is deprioritised** for template binders.
 
+### Template stats (2026-12-14, roadmap step 6)
+- **D30. Per-card prices for missing cards only,** 24h TTL, no cap on the number fetched
+  (user's option A).
+- **D31. Pokédex pockets are priced by the chase card only** (user's option B).
+- **D32. Collection binders show an owned list** (By set / Newest first), with no prices.
+- **D33. Every REST card write stores and replaces prices,** so `price_checked_at` means
+  prices were stored.
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -284,7 +292,8 @@ Each step gets its own plan → approval → tested commits.
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
    (D24–D29); merged as PR #6 (2026-12-14).*
-6. **Stats / prices for templates** (D19), labelled as estimates.
+6. **Stats / prices for templates** (D19), labelled as estimates. *Implemented 2026-12-15 on
+   `feat/step6-template-stats` (D30–D33); reviewed and Simulator check passed (2026-12-15).*
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
 8. **Device test pass** (D1): mirror capture and physical re-sort on my two real
@@ -398,8 +407,8 @@ master-set; `planFromSequence` can't run out of room because callers always add 
 first, so no guard):
 - Older services use `db.transaction(async …)`, which drizzle's expo-sqlite driver commits
   before the awaited queries run, so their multi-step writes aren't atomic: `binders`,
-  `organize`, `slots`, `collectionService`, `importService`, `stackingService`,
-  `ratesService`. Found in the step 2 review; step 2's own write paths are fixed.
+  `organize`, `slots`, `collectionService`, `importService`, `stackingService`
+  (`ratesService` writes rates in one atomic transaction, fixed in step 6). Found in the step 2 review; step 2's own write paths are fixed.
 
 From roadmap step 2 (2026-11-23):
 - "Price keys beat bare-normal flags" applies to any card, not only placeholder-flag sets.

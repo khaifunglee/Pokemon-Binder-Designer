@@ -45,6 +45,7 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
   hand. `cards.variants` is always `mergeVariants(...)` of those; never infer variants.
 - Prices are fetched only when a template binder's stats are opened, for that binder's
   cards, with a 24h TTL. Checklists and collection binders make no price requests.
+  Every REST card write stores prices, and `price_checked_at` means prices were stored.
 - Heavy work (re-sorting, diffing, import parsing, colour extraction) runs off the UI thread.
   Animations run as fixed-cost proxies (~20 sprites, or the visible page's cards at most),
   never per-card for large binders.
@@ -111,6 +112,7 @@ plan → approval → tested commits:
    - no drag & drop in templates
    - Status: merged as PR #6 (2026-12-14)
 6. Template stats / cost-to-complete, labelled as TCGplayer estimates with a date.
+   - Status: implemented on `feat/step6-template-stats` (2026-12-15), reviewed, Simulator check passed, PR open
 7. Collection binders:
    - split colour into energy type + colour gradient (hue from card image, cached)
    - preview → Apply with the per-page card-move animation
