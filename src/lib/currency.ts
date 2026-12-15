@@ -41,3 +41,23 @@ export function formatCurrency(amount: number, currency: string): string {
     return `${currency} ${amount.toFixed(2)}`;
   }
 }
+
+/**
+ * Validate an exchange-rate API body. Returns null unless `rates` is an object
+ * whose keys are ISO-style codes and whose values are finite numbers > 0, so a
+ * malformed response can never reach the rates cache.
+ */
+export function parseRatesResponse(
+  body: unknown,
+): { currency: string; ratePerUsd: number }[] | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const rates = (body as { rates?: unknown }).rates;
+  if (typeof rates !== 'object' || rates === null || Array.isArray(rates)) return null;
+  const parsed: { currency: string; ratePerUsd: number }[] = [];
+  for (const [currency, value] of Object.entries(rates)) {
+    if (!/^[A-Z]{3}$/.test(currency)) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
+    parsed.push({ currency, ratePerUsd: value });
+  }
+  return parsed;
+}

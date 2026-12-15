@@ -1,6 +1,6 @@
 import { eq, max, sql } from 'drizzle-orm';
 
-import { SUPPORTED_CURRENCIES } from '../lib/currency';
+import { parseRatesResponse, SUPPORTED_CURRENCIES } from '../lib/currency';
 import type { Db } from './client';
 import { appSettings, exchangeRates } from './schema';
 
@@ -29,20 +29,19 @@ export async function refreshRates(
   }
   const res = await fetch(RATES_URL);
   if (!res.ok) throw new Error(`rates fetch failed: ${res.status}`);
-  const body = (await res.json()) as { rates: Record<string, number> };
+  // Message only: the response text must never reach alerts or logs.
+  const parsed = parseRatesResponse(await res.json());
+  if (parsed === null) throw new Error('rates response invalid');
 
   const now = new Date();
   const rows = [
     { currency: 'USD', ratePerUsd: 1, fetchedAt: now },
-    ...Object.entries(body.rates).map(([currency, ratePerUsd]) => ({
-      currency,
-      ratePerUsd,
-      fetchedAt: now,
-    })),
+    ...parsed.map((r) => ({ ...r, fetchedAt: now })),
   ];
-  await db.transaction(async (tx) => {
+  // Sync callback + .run(): an async transaction isn't atomic on this driver.
+  db.transaction((tx) => {
     for (const r of rows) {
-      await tx
+      tx
         .insert(exchangeRates)
         .values(r)
         .onConflictDoUpdate({
@@ -51,7 +50,8 @@ export async function refreshRates(
             ratePerUsd: sql`excluded.rate_per_usd`,
             fetchedAt: sql`excluded.fetched_at`,
           },
-        });
+        })
+        .run();
     }
   });
   return true;

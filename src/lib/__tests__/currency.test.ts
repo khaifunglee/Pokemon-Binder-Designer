@@ -1,4 +1,10 @@
-import { convertUsd, formatCurrency, isSupportedCurrency, SUPPORTED_CURRENCIES } from '../currency';
+import {
+  convertUsd,
+  formatCurrency,
+  isSupportedCurrency,
+  parseRatesResponse,
+  SUPPORTED_CURRENCIES,
+} from '../currency';
 
 describe('convertUsd', () => {
   it('multiplies by the rate', () => {
@@ -29,5 +35,27 @@ describe('SUPPORTED_CURRENCIES', () => {
     expect(isSupportedCurrency('eur')).toBe(false);
     expect(isSupportedCurrency('BRL')).toBe(false);
     expect(isSupportedCurrency(5)).toBe(false);
+  });
+});
+
+describe('parseRatesResponse', () => {
+  it('accepts a valid rates object', () => {
+    expect(parseRatesResponse({ rates: { EUR: 0.9 } })).toEqual([
+      { currency: 'EUR', ratePerUsd: 0.9 },
+    ]);
+  });
+
+  it.each([
+    ['negative rate', { rates: { EUR: -1 } }],
+    ['zero rate', { rates: { EUR: 0 } }],
+    ['NaN rate', { rates: { EUR: NaN } }],
+    ['string rate', { rates: { EUR: '0.9' } }],
+    ['lowercase key', { rates: { eur: 0.9 } }],
+    ['missing rates', {}],
+    ['array rates', { rates: [0.9] }],
+    ['null body', null],
+    ['non-object body', 'nope'],
+  ])('rejects %s', (_label, body) => {
+    expect(parseRatesResponse(body)).toBeNull();
   });
 });
