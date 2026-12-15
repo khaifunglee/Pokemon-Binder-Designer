@@ -6,7 +6,7 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-15): step 6 (template stats/prices) is implemented on `feat/step6-template-stats`; Simulator check and final review pending. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-15): step 6 (template stats/prices) is implemented on `feat/step6-template-stats`, reviewed, and passed the Simulator check (2026-12-15); PR next. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
 ## Roadmap step 6: template stats (2026-12-15), on `feat/step6-template-stats`
 
@@ -20,8 +20,10 @@ Spec: docs/superpowers/specs/2026-12-14-step6-template-stats-design.md. Plan: do
 - `src/lib/binder/ownedList.ts` + `loadOwnedList` in `statsService`: the collection binder owned list.
 - `OwnedListScreen`; `StatsScreen` is now a kind dispatcher.
 - `TemplateStatsScreen` + `useTemplateStats`: on-demand prices, rates refreshed alongside.
-- Verification: tsc clean, 74 suites / 1500 tests, lint 0 errors / 2 pre-existing warnings, iOS export OK.
-- Simulator check: pending.
+- Final review (2026-12-15): code review (8 Minor) and security review (4 Low) found nothing blocking; fixed R1–R9: owned list load-failure text, price values validated (number, finite, 0 < v < 1,000,000), the run stops when half a batch fails, batches of 12, coalesced stats reloads, saved currency loaded with the first data, dead `fetchCardDetails` removed, doc fixes. Left by design: a response with no prices clears them for 24h.
+- Edge-case pass (`test-writer`, 60 tests) found 2 bugs, fixed with tests: an offline single-batch run reported "done" (now "stopped" when the last batch fails); a card repeated in one write merged rows (last response now wins). Completion % now rounds down, so only a complete binder shows 100%.
+- Verification: tsc clean, 74 suites / 1570 tests, lint 0 errors / 2 pre-existing warnings, iOS export OK.
+- Simulator check (2026-12-15): all 10 pass: set, master and Pokédex stats; a 3–5 card price spot-check within ±$5 of tcgplayer.com; smooth scrolling and resume on the AKIRA EGAWA artist binder; offline failure line; currency switch without a USD flash; owned list in both orders and empty; no prices on Checklists; Restore order unchanged.
 
 ## Pre-step-6 cleanup (2026-12-14), on `chore/pre-step6-cleanup`
 

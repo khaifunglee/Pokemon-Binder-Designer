@@ -112,7 +112,7 @@ plan → approval → tested commits:
    - no drag & drop in templates
    - Status: merged as PR #6 (2026-12-14)
 6. Template stats / cost-to-complete, labelled as TCGplayer estimates with a date.
-   - Status: implemented on `feat/step6-template-stats` (2026-12-15); Simulator check and final review pending
+   - Status: implemented on `feat/step6-template-stats` (2026-12-15), reviewed, Simulator check passed, PR open
 7. Collection binders:
    - split colour into energy type + colour gradient (hue from card image, cached)
    - preview → Apply with the per-page card-move animation
