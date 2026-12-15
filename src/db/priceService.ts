@@ -63,6 +63,7 @@ export async function refreshCardPrices(
 
   const result: PriceRefreshResult = { status: 'done', total: staleIds.length, fetched: 0, failed: 0 };
   const failureStreak = createFailureStreak(2);
+  let lastBatchFailed = false;
   for (const batch of chunk(staleIds, batchSize)) {
     if (opts.isCancelled?.()) {
       result.status = 'cancelled';
@@ -74,12 +75,16 @@ export async function refreshCardPrices(
     result.failed += failedIds.length;
     opts.onBatchWritten?.();
     opts.onProgress?.(result.fetched + result.failed, result.total);
-    if (failedIds.length / batch.length >= FAILED_BATCH_RATIO) failureStreak.fail();
+    lastBatchFailed = failedIds.length / batch.length >= FAILED_BATCH_RATIO;
+    if (lastBatchFailed) failureStreak.fail();
     else failureStreak.succeed();
     if (failureStreak.tripped()) {
       result.status = 'stopped';
       return result;
     }
   }
+  // A failed final batch means the connection is down even if the streak never tripped
+  // (an offline single-batch run), so the caller must show the failure line.
+  if (lastBatchFailed) result.status = 'stopped';
   return result;
 }

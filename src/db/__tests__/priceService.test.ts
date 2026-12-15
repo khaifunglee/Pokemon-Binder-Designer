@@ -119,19 +119,20 @@ describe('refreshCardPrices', () => {
   });
 
   it('a batch under half failed resets the streak between two half-failed batches', async () => {
-    const ids = seedManyCards('s2', 36);
+    const ids = seedManyCards('s2', 48);
     let call = 0;
     const result = await refreshCardPrices(t.db, ids, {
       fetchDetails: async (batch) => {
         call++;
         // Batches 1 and 3: 6 of 12 failed (at the ratio). Batch 2: 1 of 12 failed (under it).
-        const failCount = call === 2 ? 1 : 6;
+        // Batch 4 is clean so the run ends 'done' (a failed final batch would report 'stopped').
+        const failCount = call === 4 ? 0 : call === 2 ? 1 : 6;
         return { details: batch.slice(failCount).map(detail), failedIds: batch.slice(0, failCount) };
       },
       batchSize: 12,
     });
-    expect(call).toBe(3);
-    expect(result).toEqual({ status: 'done', total: 36, fetched: 23, failed: 13 });
+    expect(call).toBe(4);
+    expect(result).toEqual({ status: 'done', total: 48, fetched: 35, failed: 13 });
   });
 
   it('defaults to batches of 12', async () => {
@@ -190,7 +191,7 @@ describe('refreshCardPrices', () => {
     expect(result).toEqual({ status: 'done', total: 1202, fetched: 1202, failed: 0 });
   });
 
-  it('an all-failed batch at the very end still reports done once the ids run out', async () => {
+  it('an all-failed final batch reports stopped even though the streak did not trip', async () => {
     let call = 0;
     const result = await refreshCardPrices(t.db, ['s1-a', 's1-b'], {
       fetchDetails: async (batch) => {
@@ -199,7 +200,7 @@ describe('refreshCardPrices', () => {
       },
       batchSize: 1,
     });
-    expect(result).toEqual({ status: 'done', total: 2, fetched: 1, failed: 1 });
+    expect(result).toEqual({ status: 'stopped', total: 2, fetched: 1, failed: 1 });
   });
 
   it('an empty id list makes no request', async () => {
@@ -209,13 +210,46 @@ describe('refreshCardPrices', () => {
     expect(result).toEqual({ status: 'done', total: 0, fetched: 0, failed: 0 });
   });
 
-  // Skipped: bug. Offline with 12 or fewer stale cards (one batch) every request fails, yet the run
-  // reports 'done', so useTemplateStats never shows "Couldn't update prices" (spec: Offline / failures).
-  it.skip('an offline run with a single batch reports stopped', async () => {
+  it('an offline run with a single batch reports stopped', async () => {
     const result = await refreshCardPrices(t.db, ['s1-a', 's1-b', 's1-c'], {
       fetchDetails: async (ids) => ({ details: [], failedIds: ids }),
     });
     expect(result).toEqual({ status: 'stopped', total: 3, fetched: 0, failed: 3 });
   });
-});
 
+  describe('last-batch failure', () => {
+    // Own set so the batches are real-sized; the failed ids are whatever the test picks.
+    const bigIds = Array.from({ length: 24 }, (_, i) => `s2-${i}`);
+    beforeEach(() => {
+      seedCatalogue(
+        t.raw,
+        [{ id: 's2', releaseDate: '2026-01-01' }],
+        bigIds.map((id, i) => ({ id, setId: 's2', number: String(i), name: id, variants: ['normal'] })),
+      );
+    });
+
+    it('earlier batches ok and the last batch half failed reports stopped', async () => {
+      const failing = new Set(['s2-12', 's2-13', 's2-14', 's2-15', 's2-16', 's2-17']);
+      const result = await refreshCardPrices(t.db, bigIds, {
+        fetchDetails: async (ids) => ({
+          details: ids.filter((id) => !failing.has(id)).map(detail),
+          failedIds: ids.filter((id) => failing.has(id)),
+        }),
+      });
+      expect(result.status).toBe('stopped');
+      expect(result.fetched).toBe(18);
+      expect(result.failed).toBe(6);
+    });
+
+    it('a last batch with 1 of 12 failed still reports done', async () => {
+      const result = await refreshCardPrices(t.db, bigIds, {
+        fetchDetails: async (ids) => ({
+          details: ids.filter((id) => id !== 's2-23').map(detail),
+          failedIds: ids.filter((id) => id === 's2-23'),
+        }),
+      });
+      expect(result.status).toBe('done');
+      expect(result.failed).toBe(1);
+    });
+  });
+});
