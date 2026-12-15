@@ -144,37 +144,4 @@ export async function applyRestDetails(
   }
 }
 
-/** REST details for every card TCGdex lists in a set. */
-export async function fetchSetCardDetails(
-  setId: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<DexCardDetail[]> {
-  const detail = await fetchSetDetail(setId);
-  return fetchCardDetails(
-    detail.cards.map((c) => c.id),
-    onProgress,
-  );
-}
-
 export const PRICE_TTL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Re-fetch a set's prices (REST, per card) when they're older than the
- * TTL. Template stats only (D19). Returns true when refreshed.
- */
-export async function refreshSetPrices(
-  db: Db,
-  setId: string,
-  ttlMs: number = PRICE_TTL_MS,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ newest: max(cardPrices.fetchedAt) })
-    .from(cardPrices)
-    .innerJoin(cards, eq(cardPrices.cardId, cards.id))
-    .where(eq(cards.setId, setId));
-  if (row?.newest != null && Date.now() - row.newest.getTime() < ttlMs) {
-    return false;
-  }
-  await applyRestDetails(db, await fetchSetCardDetails(setId));
-  return true;
-}

@@ -10,7 +10,7 @@ export const RATES_TTL_MS = 24 * 60 * 60 * 1000;
 
 const CURRENCY_KEY = 'displayCurrency';
 
-// Re-exported so existing imports (StatsScreen) keep working; the list lives in src/lib.
+// Re-exported so existing imports keep working; the list lives in src/lib.
 export { SUPPORTED_CURRENCIES };
 
 /**
