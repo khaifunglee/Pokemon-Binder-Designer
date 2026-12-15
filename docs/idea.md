@@ -408,7 +408,7 @@ first, so no guard):
 - Older services use `db.transaction(async …)`, which drizzle's expo-sqlite driver commits
   before the awaited queries run, so their multi-step writes aren't atomic: `binders`,
   `organize`, `slots`, `collectionService`, `importService`, `stackingService`
-  (`ratesService` is now sync, fixed in step 6). Found in the step 2 review; step 2's own write paths are fixed.
+  (`ratesService` writes rates in one atomic transaction, fixed in step 6). Found in the step 2 review; step 2's own write paths are fixed.
 
 From roadmap step 2 (2026-11-23):
 - "Price keys beat bare-normal flags" applies to any card, not only placeholder-flag sets.

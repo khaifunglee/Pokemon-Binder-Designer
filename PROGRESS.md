@@ -14,7 +14,7 @@ Spec: docs/superpowers/specs/2026-12-14-step6-template-stats-design.md. Plan: do
 
 - Every REST card write now stores and replaces prices (tolerates aliased price keys).
 - `src/db/priceService.ts` + `src/lib/prices/freshness.ts`: per-card price refresh, missing cards only, 24h TTL.
-- Exchange rates are validated (`parseRatesResponse`) and written atomically (`ratesService` is now sync).
+- Exchange rates are validated (`parseRatesResponse`) and written atomically (`ratesService` writes rates in one atomic transaction).
 - `src/lib/template/stats.ts`: completion, missing list and cost-to-complete.
 - `src/db/templateStatsService.ts`: loads template stats from pockets and stored prices; `syncPocketsTolerant` in templateService.
 - `src/lib/binder/ownedList.ts` + `loadOwnedList` in `statsService`: the collection binder owned list.

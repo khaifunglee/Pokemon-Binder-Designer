@@ -197,8 +197,9 @@ Output: completion counts, the missing list, cost, and coverage.
 - Pure stats logic: each pocket kind, null-variant cheapest choice, Pokédex with/without chase,
   out-of-scope and `none` pockets excluded, coverage counts, oldest-date rule, complete binder,
   no prices at all.
-- Freshness rule: priced-fresh, priced-stale, no-TCGplayer-data fresh, top-up-stamped-but-unpriced
-  (must fetch).
+- Freshness rule: priced-fresh, priced-stale, no-TCGplayer-data fresh, and a stamp within 24h is
+  fresh whichever path set it (cards stamped by the pre-step-6 background check without prices show
+  "No TCGplayer price" until the stamp ages out, at most 24h).
 - Fetch service with a mocked fetch layer: only missing ids requested, dedupe, batch writes
   survive an abort, failure streak stops the run, stale variant rows deleted.
 - Rates validation: bad values rejected, nothing written.

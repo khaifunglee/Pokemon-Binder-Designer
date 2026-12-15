@@ -74,7 +74,7 @@ src/
                         syncPocketsTolerant keeps pocket sync going past a bad pocket
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
-    binder/             layout, provision, dnd, stacking, sort, organize (packed sorts),
+    binder/             layout, provision, dnd, stacking, sort, organize (packed sorts), ownedList (By set / Newest first),
                         completion, diff (move engine), moveText (phrasing),
                         badges (pocket variant badges + labels)
     import/             csv (RFC 4180 parser), formats (header detection + one adapter per
@@ -102,7 +102,6 @@ src/
     binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
                         ShuffleOverlay), StatsScreen (dispatches by binder kind), OwnedListScreen
                         (collection binders), mirror capture, move list
-    template/           template screens, TemplateStatsScreen + useTemplateStats
     cards/              card picker (sets → cards), CardFace (image or name/number placeholder),
                         image cache helpers, placement
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
@@ -110,7 +109,7 @@ src/
     import/             CSV import flow (also "import to collection only")
     template/           create wizard + set/Pokédex/artist scope pickers, setup, species
                         cards, TemplateBinderView (greyscale missing pockets), PendingSheet,
-                        UndoToast, useTemplateSpread
+                        UndoToast, useTemplateSpread, TemplateStatsScreen + useTemplateStats
     backup/             Backups screen: back up, restore (list or file), export, delete
     settings/           Settings screen (gear in the binder list header): two switches + Backups row
   navigation/types.ts   RootStackParamList (typed route params)
@@ -190,7 +189,7 @@ syncSetCards(setId): GraphQL cards(filters: { id: "<setId>-" }) → keep set.id 
     variants = mergeVariants(flags, stored price_variants, manual, in-use), set
     placeholder_flags + cards_ingested_at. Never touches price/manual columns.
 topUpSet(setId) (placeholder-flag sets): REST per-card details → priceVariants()
-  → applyRestDetails(storePrices: false) → variants_checked_at.
+  → applyRestDetails → variants_checked_at.
 Checklist ↻ → resyncSet (GraphQL + top-up when flagged). Long-press row → manual variant.
 Images: URIs stored in SQLite, loaded lazily and disk-cached by expo-image; CardFace
 shows name + number when there's no image or it fails to load.
