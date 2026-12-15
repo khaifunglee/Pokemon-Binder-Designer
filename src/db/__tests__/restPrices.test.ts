@@ -59,6 +59,13 @@ describe('applyRestDetails prices', () => {
     expect(checkedAt()).not.toBeNull();
   });
 
+  it('tolerates aliased price keys: holo and holofoil store one holofoil row, last wins', async () => {
+    await applyRestDetails(t.db, [
+      detail({ tcgplayer: { holo: { marketPrice: 1.0 }, holofoil: { marketPrice: 2.0 } } }),
+    ]);
+    expect(priceRows()).toEqual([{ card_id: 's1-001', variant: 'holofoil', market_usd: 2.0 }]);
+  });
+
   it('skips cards not in SQLite', async () => {
     await expect(
       applyRestDetails(t.db, [detail({ tcgplayer: { normal: { marketPrice: 1 } } }, 'zz-999')]),

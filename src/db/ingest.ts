@@ -123,13 +123,19 @@ export async function applyRestDetails(
         .where(eq(cards.id, detail.id))
         .run();
     }
-    for (const ids of chunk(known.map((c) => c.id))) {
+    const knownIds = known.map((c) => c.id);
+    for (const ids of chunk(knownIds)) {
       tx.delete(cardPrices).where(inArray(cardPrices.cardId, ids)).run();
     }
-    const priceRows = known.flatMap((c) =>
-      extractPrices(c).map((p) => ({ cardId: c.id, ...p, fetchedAt: now })),
-    );
-    for (const batch of chunk(priceRows)) {
+    // Several TCGdex keys alias one variant (holo/holofoil, ...). Keep the last
+    // entry per (card, variant), as the old upsert did, so the PK can't collide.
+    const priceRowsByKey = new Map<string, { cardId: string; variant: string; marketUsd: number; fetchedAt: Date }>();
+    for (const c of known) {
+      for (const p of extractPrices(c)) {
+        priceRowsByKey.set(`${c.id}\u0000${p.variant}`, { cardId: c.id, ...p, fetchedAt: now });
+      }
+    }
+    for (const batch of chunk([...priceRowsByKey.values()])) {
       tx.insert(cardPrices).values(batch).run();
     }
   });
