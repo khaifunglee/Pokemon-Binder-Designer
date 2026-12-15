@@ -156,6 +156,22 @@ describe('extractPrices', () => {
   });
 });
 
+describe('extractPrices validation', () => {
+  // Cast: the API can return junk at runtime that the static type forbids.
+  const withEntry = (entry: unknown) =>
+    extractPrices({ pricing: { tcgplayer: { normal: entry } } } as unknown as Pick<DexCardDetail, 'pricing'>);
+
+  it('rejects string, boolean and absurdly large values', () => {
+    expect(withEntry({ marketPrice: '12' })).toEqual([]);
+    expect(withEntry({ marketPrice: true })).toEqual([]);
+    expect(withEntry({ marketPrice: 1e308 })).toEqual([]);
+  });
+
+  it('falls through an invalid market price to a valid mid price', () => {
+    expect(withEntry({ marketPrice: '12', midPrice: 3.5 })).toEqual([{ variant: 'normal', marketUsd: 3.5 }]);
+  });
+});
+
 describe('cardImageUris', () => {
   it('appends quality suffixes', () => {
     expect(cardImageUris('https://a/b/003')).toEqual({
