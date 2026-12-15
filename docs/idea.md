@@ -292,8 +292,8 @@ Each step gets its own plan → approval → tested commits.
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
    (D24–D29); merged as PR #6 (2026-12-14).*
-6. **Stats / prices for templates** (D19), labelled as estimates. *Implemented 2026-12-15 on
-   `feat/step6-template-stats` (D30–D33); reviewed and Simulator check passed (2026-12-15).*
+6. **Stats / prices for templates** (D19), labelled as estimates. *Built 2026-12-15 on
+   `feat/step6-template-stats` (D30–D33); merged as PR #7 (2026-12-15).*
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
 8. **Device test pass** (D1): mirror capture and physical re-sort on my two real

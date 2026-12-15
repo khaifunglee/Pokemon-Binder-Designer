@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-15): step 6 (template stats/prices) is implemented on `feat/step6-template-stats`, reviewed, and passed the Simulator check (2026-12-15); PR next. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-15): step 6 (template stats/prices) is merged as PR #7 (2026-12-15); step 7 (collection binders) is next, on `feat/step7-collection-binders`. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 6: template stats (2026-12-15), on `feat/step6-template-stats`
+## Roadmap step 6: template stats (2026-12-15) — merged as PR #7 (2026-12-15)
 
 Spec: docs/superpowers/specs/2026-12-14-step6-template-stats-design.md. Plan: docs/superpowers/plans/2026-12-15-step6-template-stats.md. Decisions: docs/idea.md D30–D33.
 
