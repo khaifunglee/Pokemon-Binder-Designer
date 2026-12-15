@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { db } from '../../db/client';
-import { refreshCardPrices } from '../../db/priceService';
+import { refreshCardPrices, type PriceRefreshResult } from '../../db/priceService';
 import {
   getDisplayCurrency,
   getRate,
@@ -37,6 +37,16 @@ export interface TemplateStatsView {
 
 const RELOAD_INTERVAL_MS = 2000;
 
+async function readSavedCurrency(): Promise<{ currency: string; rate: number | null } | null> {
+  try {
+    const currency = await getDisplayCurrency(db);
+    return { currency, rate: await getRate(db, currency) };
+  } catch (e) {
+    console.warn('[template] currency load failed', errorSummary(e));
+    return null;
+  }
+}
+
 /**
  * Template stats from SQLite at once, then a live price refresh for the missing pockets
  * while the screen is open (D19: the only place prices are requested).
@@ -51,13 +61,10 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
   const [rate, setRate] = useState<number | null>(1);
 
   const loadCurrency = useCallback(async () => {
-    try {
-      const displayCurrency = await getDisplayCurrency(db);
-      const nextRate = await getRate(db, displayCurrency);
-      setCurrency(displayCurrency);
-      setRate(nextRate);
-    } catch (e) {
-      console.warn('[template] currency load failed', errorSummary(e));
+    const saved = await readSavedCurrency();
+    if (saved) {
+      setCurrency(saved.currency);
+      setRate(saved.rate);
     }
   }, []);
 
@@ -68,8 +75,13 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
     const enqueue = createSerialQueue();
     const shouldReload = createThrottle(RELOAD_INTERVAL_MS);
 
-    const reload = () =>
-      enqueue(async () => {
+    // At most one reload waits in the queue: it reads the latest state when it runs, so a
+    // second queued one would repeat the same work.
+    let queuedReload: Promise<void> | null = null;
+    const reload = (): Promise<void> => {
+      if (queuedReload) return queuedReload;
+      queuedReload = enqueue(async () => {
+        queuedReload = null;
         if (cancelled) return;
         try {
           const next = await loadTemplateStats(db, binderId);
@@ -78,6 +90,8 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
           console.warn('[template] stats reload failed', errorSummary(e));
         }
       });
+      return queuedReload;
+    };
 
     void (async () => {
       let initial: TemplateStatsData;
@@ -89,8 +103,15 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
         return;
       }
       if (cancelled) return;
+      // Currency goes into state together with the data so no first render shows USD for a
+      // user who picked another currency.
+      const saved = await readSavedCurrency();
+      if (cancelled) return;
+      if (saved) {
+        setCurrency(saved.currency);
+        setRate(saved.rate);
+      }
       setData(initial);
-      await loadCurrency();
 
       // Rates only affect display, so the price run doesn't wait for them; a failure keeps the
       // cached ones.
@@ -102,8 +123,9 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
 
       if (cancelled || initial.priceTargets.length === 0) return;
       setUpdatingPrices(true);
+      let refreshed: PriceRefreshResult | null = null;
       try {
-        const result = await refreshCardPrices(db, initial.priceTargets, {
+        refreshed = await refreshCardPrices(db, initial.priceTargets, {
           isCancelled,
           onProgress: (done, total) => {
             if (!cancelled) setProgress({ done, total });
@@ -112,15 +134,18 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
             if (shouldReload()) void reload();
           },
         });
-        if (result.status === 'stopped' && !cancelled) setFailed(true);
+        if (refreshed.status === 'stopped' && !cancelled) setFailed(true);
       } catch (e) {
         console.warn('[template] price refresh failed', errorSummary(e));
         if (!cancelled) setFailed(true);
       }
       if (cancelled) return;
-      // The throttle may have skipped the last batch's reload.
-      shouldReload(true);
-      await reload();
+      // The throttle may have skipped the last batch's reload. With nothing fetched
+      // (total 0) the initial load is already current.
+      if (refreshed?.total !== 0) {
+        shouldReload(true);
+        await reload();
+      }
       if (!cancelled) {
         setUpdatingPrices(false);
         setProgress(null);
