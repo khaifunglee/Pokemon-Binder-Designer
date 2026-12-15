@@ -9,7 +9,9 @@ import { applyRestDetails, PRICE_TTL_MS } from './ingest';
 import { cards } from './schema';
 import { chunk } from './variantSources';
 
-const DEFAULT_BATCH_SIZE = 30;
+const DEFAULT_BATCH_SIZE = 12;
+/** A batch with at least this share of failed ids counts as failed (partial outages still trip the stop). */
+const FAILED_BATCH_RATIO = 0.5;
 /** Stays under SQLite's bound-parameter limit. */
 const READ_CHUNK_SIZE = 500;
 
@@ -72,7 +74,7 @@ export async function refreshCardPrices(
     result.failed += failedIds.length;
     opts.onBatchWritten?.();
     opts.onProgress?.(result.fetched + result.failed, result.total);
-    if (failedIds.length >= batch.length) failureStreak.fail();
+    if (failedIds.length / batch.length >= FAILED_BATCH_RATIO) failureStreak.fail();
     else failureStreak.succeed();
     if (failureStreak.tripped()) {
       result.status = 'stopped';
