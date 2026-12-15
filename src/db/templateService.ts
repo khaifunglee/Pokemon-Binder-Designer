@@ -538,18 +538,29 @@ export async function setChaseCard(db: Db, slotId: string, cardId: string | null
   await db.update(slots).set({ cardId }).where(eq(slots.id, slotId));
 }
 
-async function readRestorePlan(db: Db, binderId: string) {
-  const catalogue = await loadBinderCatalogue(db, binderId);
-  // The binder list's menu opens Restore order without opening the binder, so sync here too:
-  // both entry points then plan over the same pockets.
-  // A binder that can't grow still has pockets worth ordering, so a refused sync isn't fatal
-  // (useTemplateSpread's reload treats it the same way). Anything else propagates.
+/**
+ * Brings a binder's pockets up to date with the catalogue. A binder that can't grow still has
+ * pockets worth reading, so a refused sync isn't fatal (useTemplateSpread's reload treats it the
+ * same way). Anything else propagates.
+ */
+export async function syncPocketsTolerant(
+  db: Db,
+  binderId: string,
+  catalogue: ScopeCatalogue,
+): Promise<void> {
   try {
     await syncTemplatePockets(db, binderId, catalogue);
   } catch (e) {
     if (!(e instanceof UserFacingError) || e.message !== TOO_BIG_MESSAGE) throw e;
-    console.warn('Restore order planned without new pockets', errorSummary(e));
+    console.warn('Pockets read without new pockets', errorSummary(e));
   }
+}
+
+async function readRestorePlan(db: Db, binderId: string) {
+  const catalogue = await loadBinderCatalogue(db, binderId);
+  // The binder list's menu opens Restore order without opening the binder, so sync here too:
+  // both entry points then plan over the same pockets.
+  await syncPocketsTolerant(db, binderId, catalogue);
   const state = await getTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
   return { state, plan: restoreOrderPlan(state.pockets, catalogue.natural) };
