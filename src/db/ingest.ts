@@ -1,4 +1,4 @@
-import { eq, max, sql } from 'drizzle-orm';
+import { eq, inArray, max, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
 import {
@@ -84,14 +84,16 @@ export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> 
 
 /**
  * Write what REST card details say about variants (TCGplayer price keys)
- * and, for the stats path only, their prices. Never touches card
+ * and their prices. Every REST write stores prices, because
+ * `price_checked_at` is the "prices are fresh" marker and must never be
+ * set without them. A card's price rows are replaced wholesale, so a
+ * variant TCGplayer no longer lists loses its row. Never touches card
  * metadata or the set's sync marker, so it can't regress GraphQL data.
  * Cards not in SQLite are skipped.
  */
 export async function applyRestDetails(
   db: Db,
   details: DexCardDetail[],
-  opts: { storePrices: boolean },
 ): Promise<void> {
   if (details.length === 0) return;
   const now = new Date();
@@ -121,21 +123,14 @@ export async function applyRestDetails(
         .where(eq(cards.id, detail.id))
         .run();
     }
-    if (!opts.storePrices) return;
+    for (const ids of chunk(known.map((c) => c.id))) {
+      tx.delete(cardPrices).where(inArray(cardPrices.cardId, ids)).run();
+    }
     const priceRows = known.flatMap((c) =>
       extractPrices(c).map((p) => ({ cardId: c.id, ...p, fetchedAt: now })),
     );
     for (const batch of chunk(priceRows)) {
-      tx.insert(cardPrices)
-        .values(batch)
-        .onConflictDoUpdate({
-          target: [cardPrices.cardId, cardPrices.variant],
-          set: {
-            marketUsd: sql`excluded.market_usd`,
-            fetchedAt: sql`excluded.fetched_at`,
-          },
-        })
-        .run();
+      tx.insert(cardPrices).values(batch).run();
     }
   });
   if (unknownKeys.size > 0) {
@@ -174,6 +169,6 @@ export async function refreshSetPrices(
   if (row?.newest != null && Date.now() - row.newest.getTime() < ttlMs) {
     return false;
   }
-  await applyRestDetails(db, await fetchSetCardDetails(setId), { storePrices: true });
+  await applyRestDetails(db, await fetchSetCardDetails(setId));
   return true;
 }
