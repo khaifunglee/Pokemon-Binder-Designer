@@ -76,13 +76,6 @@ export async function pooledFetch<T, R>(
   return results;
 }
 
-export function fetchCardDetails(
-  cardIds: string[],
-  onProgress?: (done: number, total: number) => void,
-): Promise<DexCardDetail[]> {
-  return pooledFetch(cardIds, fetchCardDetail, onProgress);
-}
-
 /**
  * Like pooledFetch, but one failure doesn't stop the rest: onboarding
  * keeps every set that downloads and retries only the ones that didn't.
