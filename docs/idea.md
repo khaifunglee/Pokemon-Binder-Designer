@@ -399,6 +399,16 @@ Each step gets its own plan → approval → tested commits.
 31. ~~**Test that template restore apply refuses while cards are pending** (added 2026-12-13,
     M9-4). Only the plan read is tested today.~~
     Done 2026-12-14 on `chore/pre-step6-cleanup`.
+32. **Longer price cache for big template binders** (added 2026-12-15, step 6). The first stats
+    open of a ~1,700-card artist binder downloads for about 1–2 minutes (D30). If the step 8 device
+    pass finds it too slow, keep prices 7 days for binders with more than ~300 missing cards.
+33. **Tests for the template stats hook** (added 2026-12-15, step 6 reviews). `useTemplateStats`
+    (cancel, coalesced reloads, the final reload, the failure line) has no unit tests; the
+    Simulator check covers it today.
+34. **Step 6 low-risk leftovers** (added 2026-12-15, reviews): an exchange-rate response with no
+    rates passes validation and marks the cache fresh for a day; leaving and reopening stats
+    mid-download can fetch one batch (≤ 12 cards) twice; a template with nothing in scope reads
+    "0 / 0 pockets"; the Stats route shows a blank view for a missing binder.
 
 ### Deferred minors (low risk, from reviews)
 
