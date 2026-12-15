@@ -92,12 +92,13 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
       setData(initial);
       await loadCurrency();
 
-      // Rates only matter for display; a failure keeps the cached ones.
-      try {
-        if (await refreshRates(db)) await loadCurrency();
-      } catch (e) {
-        console.warn('[template] rates refresh failed', errorSummary(e));
-      }
+      // Rates only affect display, so the price run doesn't wait for them; a failure keeps the
+      // cached ones.
+      void refreshRates(db)
+        .then(async (changed) => {
+          if (changed && !cancelled) await loadCurrency();
+        })
+        .catch((e: unknown) => console.warn('[template] rates refresh failed', errorSummary(e)));
 
       if (cancelled || initial.priceTargets.length === 0) return;
       setUpdatingPrices(true);
