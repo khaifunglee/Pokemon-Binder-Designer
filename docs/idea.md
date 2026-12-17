@@ -315,6 +315,8 @@ Each step gets its own plan → approval → tested commits.
    recognition, not full image recognition. Needs the EAS dev build (D11). Phase 3 in CLAUDE.md.
 2. **"Master set by Pokémon" template scope**, e.g. all Pikachu cards. Built on TCGdex `dexId`,
    which already lists every Pokémon on multi-Pokémon cards such as TAG TEAMs.
+   *2026-12-17: re-raised as a step 5 follow-up, to revisit after step 7. It's for master
+   setters of one Pokémon, and a filter on `dex_ids` should cover it.*
 3. **Want list for collection binders, with prices.** Cards I'm hunting, shown as a priced
    list and as black-and-white placeholders where they'd sort into the binder. Reuses the
    template greyscale pockets and the price fetch.
