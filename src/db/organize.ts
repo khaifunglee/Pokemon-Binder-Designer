@@ -27,7 +27,7 @@ function isGroupedStrategy(strategy: OrganizeStrategy): strategy is GroupedStrat
 
 // colour_override and art_group are plain text columns; an unknown key would match no
 // group in buildSequence and the card would silently fall out of the sequence.
-function asColourGroupKey(value: string | null): ColourGroupKey | null {
+export function asColourGroupKey(value: string | null): ColourGroupKey | null {
   return COLOUR_GROUP_KEYS.find((key) => key === value) ?? null;
 }
 

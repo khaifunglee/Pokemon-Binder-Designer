@@ -8,6 +8,7 @@ import { repairMessage } from '../lib/backup/repair';
 import { shouldBackUpBeforeMigrate } from '../lib/backup/startup';
 import { errorSummary } from '../lib/errorSummary';
 import { createBackup, hasUserData, pruneBackups, readAppliedSchemaVersion } from './backupService';
+import { requestColourWork } from '../features/colour/colourQueue';
 import { isOnboarded, runStartupSync, runVariantTopUp } from './catalogueSync';
 import { db } from './client';
 import { repairStoredData } from './repairService';
@@ -113,7 +114,9 @@ export function useDbReady(): {
     void isOnboarded(db).then((done) => {
       if (cancelled) return;
       setOnboarded(done);
-      if (done) void runStartupSync(db);
+      if (done) {
+        void runStartupSync(db).finally(() => requestColourWork(db));
+      }
     });
     return () => {
       cancelled = true;
@@ -124,6 +127,7 @@ export function useDbReady(): {
     setOnboarded(true);
     // Onboarding just synced every set; only the variant top-up remains.
     void runVariantTopUp(db);
+    requestColourWork(db);
   }, []);
 
   const retryBackup = useCallback(() => {

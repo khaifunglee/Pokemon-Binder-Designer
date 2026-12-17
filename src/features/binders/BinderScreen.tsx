@@ -45,6 +45,7 @@ import { TemplateBinderView } from '../template/TemplateBinderView';
 import { DragOverlay } from './DragOverlay';
 import { exportPageAsPng } from './exportPage';
 import { PageGrid } from './PageGrid';
+import { ColourStatusLine } from '../colour/ColourStatusLine';
 import { PageTurnOverlay } from './PageTurnOverlay';
 import { GRID_GAP, PAGE_PADDING, pocketSize } from './spreadLayout';
 import { ShuffleOverlay } from './ShuffleOverlay';
@@ -585,6 +586,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         )}
       </View>
 
+      <ColourStatusLine />
       <View style={styles.footer}>
         <View style={styles.pageNav}>
           <Pressable
