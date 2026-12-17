@@ -81,7 +81,7 @@ export async function prepareOrganize(
     .map((s) => ({ slotId: s.slotId, ...s.sortable! }));
 
   const { slotsPerPage } = layoutSpec(binder.layout);
-  const sequence = buildSequence(entries, strategy, { slotsPerPage });
+  const { sequence } = buildSequence(entries, strategy, { slotsPerPage });
   const pagesToAdd = Math.max(
     0,
     Math.ceil((sequence.length - organizeSlots.length) / slotsPerPage),

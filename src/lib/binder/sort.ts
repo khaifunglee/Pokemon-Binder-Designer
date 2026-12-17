@@ -1,4 +1,5 @@
 import type { SortStrategy } from '../../db/schema';
+import type { ResolvedGroup } from '../colour/resolve';
 import { rarityBucket, rarityRank } from './rarity';
 
 /**
@@ -19,6 +20,11 @@ export interface SortableEntry {
   nationalPokedexNumbers: number[];
   rarity: string | null;
   supertype: string;
+  /**
+   * Resolved colour reading; the DB layer fills it, and only the
+   * 'colour-gradient' sort needs it. Missing = not read yet ('pending').
+   */
+  colour?: { group: ResolvedGroup; hue: number | null; lightness: number | null };
 }
 
 /** Canonical TCG energy-type order for the colour strategy. */
@@ -79,6 +85,14 @@ export function typeRank(e: SortableEntry): number {
   return idx === -1 ? TYPE_ORDER.length : idx;
 }
 
+/** The ENERGY_GROUP_KEYS key for an entry, or 'other' (Pokémon with no known type). */
+export function energyGroupKey(e: SortableEntry): string {
+  if (e.supertype === 'Trainer') return 'trainer';
+  if (e.supertype !== 'Pokémon') return 'energy';
+  const type = e.types[0];
+  return TYPE_ORDER.some((known) => known === type) ? type.toLowerCase() : 'other';
+}
+
 function compareEnergyType(a: SortableEntry, b: SortableEntry): number {
   const ra = typeRank(a);
   const rb = typeRank(b);
@@ -113,6 +127,27 @@ function compareRarity(a: SortableEntry, b: SortableEntry): number {
 }
 
 /**
+ * Inside one colour group: measured cards by shifted hue (red wraps, so +20
+ * keeps pinkish reds beside reds), light to dark; achromatic cards (no hue)
+ * after hued ones; unmeasured cards last. Ties fall back to master-set order.
+ */
+function compareColourGradient(a: SortableEntry, b: SortableEntry): number {
+  const ca = a.colour ?? { group: 'pending', hue: null, lightness: null };
+  const cb = b.colour ?? { group: 'pending', hue: null, lightness: null };
+  const tier = (c: typeof ca) => (c.hue !== null ? 0 : c.lightness !== null ? 1 : 2);
+  if (tier(ca) !== tier(cb)) return tier(ca) - tier(cb);
+  if (ca.hue !== null && cb.hue !== null) {
+    const ha = (ca.hue + 20) % 360;
+    const hb = (cb.hue + 20) % 360;
+    if (ha !== hb) return ha - hb;
+  }
+  if (ca.lightness !== null && cb.lightness !== null && ca.lightness !== cb.lightness) {
+    return cb.lightness - ca.lightness;
+  }
+  return compareMasterSet(a, b);
+}
+
+/**
  * The new order of entries for a strategy; 'custom' returns the input
  * order untouched (custom means "wherever the user put things").
  */
@@ -126,8 +161,8 @@ export function sortEntries(
       return copy;
     case 'master-set':
       return copy.sort(compareMasterSet);
-    // TODO(step7 task 5): colour-gradient gets its own comparator; until then it sorts as energy type.
     case 'colour-gradient':
+      return copy.sort(compareColourGradient);
     case 'energy-type':
       return copy.sort(compareEnergyType);
     case 'pokedex':

@@ -1,10 +1,6 @@
 import type { SortStrategy } from '../../db/schema';
-import {
-  compareMasterSet,
-  rarityBucket,
-  sortEntries,
-  typeRank,
-} from './sort';
+import { normaliseGroupOrder, RARITY_GROUP_KEYS, tailKeys } from './groupKeys';
+import { compareMasterSet, energyGroupKey, rarityBucket, sortEntries } from './sort';
 import type { SortableEntry } from './sort';
 
 /**
@@ -52,26 +48,46 @@ function trimTrailingNulls(seq: (SortableEntry | null)[]): (SortableEntry | null
   return seq.slice(0, end);
 }
 
-/** Groups (rank-ordered) each starting on a fresh page. */
+export interface GroupSpan {
+  key: string;
+  /** Sequence index of the group's first card. */
+  start: number;
+  /** Sequence index after the group's last card (end exclusive). */
+  end: number;
+}
+
+export interface SequenceResult {
+  sequence: (SortableEntry | null)[];
+  /** Spans of the filled positions per group; empty for ungrouped sorts. */
+  groups: GroupSpan[];
+}
+
+/** Groups in `orderedKeys` order, each starting on a fresh page; empty groups add nothing. */
 function groupedSequence(
   entries: SortableEntry[],
-  rankOf: (e: SortableEntry) => number,
+  keyOf: (e: SortableEntry) => string,
+  orderedKeys: readonly string[],
   strategy: SortStrategy,
   slotsPerPage: number,
-): (SortableEntry | null)[] {
-  const byRank = new Map<number, SortableEntry[]>();
+): SequenceResult {
+  const byKey = new Map<string, SortableEntry[]>();
   for (const e of entries) {
-    const rank = rankOf(e);
-    const list = byRank.get(rank) ?? [];
+    const key = keyOf(e);
+    const list = byKey.get(key) ?? [];
     list.push(e);
-    byRank.set(rank, list);
+    byKey.set(key, list);
   }
-  const seq: (SortableEntry | null)[] = [];
-  for (const rank of [...byRank.keys()].sort((a, b) => a - b)) {
-    padToPageBreak(seq, slotsPerPage);
-    seq.push(...sortEntries(byRank.get(rank)!, strategy));
+  const sequence: (SortableEntry | null)[] = [];
+  const groups: GroupSpan[] = [];
+  for (const key of orderedKeys) {
+    const members = byKey.get(key);
+    if (!members || members.length === 0) continue;
+    padToPageBreak(sequence, slotsPerPage);
+    const start = sequence.length;
+    sequence.push(...sortEntries(members, strategy));
+    groups.push({ key, start, end: sequence.length });
   }
-  return seq;
+  return { sequence, groups };
 }
 
 /**
@@ -79,27 +95,29 @@ function groupedSequence(
  * - master-set: owned cards in release / set / collector order; each set
  *   starts on a fresh page.
  * - pokedex: dex order, non-Pokémon after, no page breaks.
- * - energy-type / rarity: categories sorted internally, each category starting
- *   on a fresh page (energy-type = card type; rarity = coarse buckets).
+ * - energy-type / colour-gradient / rarity: groups in the saved group order
+ *   (then the fixed tail groups), each group starting on a fresh page.
  */
 export function buildSequence(
   entries: SortableEntry[],
   strategy: Exclude<SortStrategy, 'custom'>,
-  ctx: SequenceContext,
-): (SortableEntry | null)[] {
+  ctx: SequenceContext & { groupOrder?: readonly string[] },
+): SequenceResult {
   const { slotsPerPage } = ctx;
 
-  // TODO(step7 task 5): colour-gradient gets its own grouping; until then it groups as energy type.
-  if (strategy === 'energy-type' || strategy === 'colour-gradient') {
-    return trimTrailingNulls(groupedSequence(entries, typeRank, 'energy-type', slotsPerPage));
-  }
-  if (strategy === 'rarity') {
-    return trimTrailingNulls(
-      groupedSequence(entries, (e) => rarityBucket(e.rarity), 'rarity', slotsPerPage),
-    );
+  if (strategy === 'energy-type' || strategy === 'colour-gradient' || strategy === 'rarity') {
+    const orderedKeys = [...normaliseGroupOrder(strategy, ctx.groupOrder), ...tailKeys(strategy)];
+    const keyOf =
+      strategy === 'energy-type'
+        ? energyGroupKey
+        : strategy === 'colour-gradient'
+          ? (e: SortableEntry) => e.colour?.group ?? 'pending'
+          : (e: SortableEntry) => RARITY_GROUP_KEYS[rarityBucket(e.rarity)];
+    const { sequence, groups } = groupedSequence(entries, keyOf, orderedKeys, strategy, slotsPerPage);
+    return { sequence: trimTrailingNulls(sequence), groups };
   }
   if (strategy === 'pokedex') {
-    return sortEntries(entries, 'pokedex');
+    return { sequence: sortEntries(entries, 'pokedex'), groups: [] };
   }
 
   // master-set
@@ -112,7 +130,7 @@ export function buildSequence(
     seq.push(e);
     previousSetId = e.setId;
   }
-  return trimTrailingNulls(seq);
+  return { sequence: trimTrailingNulls(seq), groups: [] };
 }
 
 /**
