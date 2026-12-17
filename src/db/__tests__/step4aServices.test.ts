@@ -6,6 +6,7 @@ import { PLACE_MARKS_OWNED_KEY } from '../../lib/settings';
 import { UserFacingError } from '../../lib/userFacingError';
 import { useUiStore } from '../../state/uiStore';
 import { placeIntoSlot } from '../../features/cards/placement';
+import { requestColourWork } from '../../features/colour/colourQueue';
 import { markOwnedSync, setOwnedState } from '../collectionService';
 import { applyImport, applyImportOwnedOnly, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
@@ -26,6 +27,8 @@ import {
   type TestDb,
 } from './helpers/nodeSqliteDb';
 
+// Placement asks for colour work on a 3 s timer that would outlive the test's database.
+jest.mock('../../features/colour/colourQueue', () => ({ requestColourWork: jest.fn() }));
 jest.mock('expo-crypto', () => {
   let n = 0;
   return { randomUUID: () => `uuid-${++n}` };
@@ -294,6 +297,13 @@ describe('placeIntoSlot', () => {
     expect(placeIntoSlot(t.db, 'b1', slotId('b1', 0, 0), card('c1'))).toBe(true);
     expect(binderPockets(t.raw, 'b1')[0]).toMatchObject({ card_id: 'c1', variant: 'normal' });
     expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 0 }]);
+  });
+
+  it('requests background colour work after a successful placement', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    jest.mocked(requestColourWork).mockClear();
+    placeIntoSlot(t.db, 'b1', slotId('b1', 0, 0), card('c1'));
+    expect(requestColourWork).toHaveBeenCalledTimes(1);
   });
 
   it('marks nothing owned with the setting off', () => {
