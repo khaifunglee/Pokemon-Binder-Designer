@@ -272,6 +272,13 @@ The per-set **checklist** screen and a set template binder are two views of the 
   move list was made…" with Update anyway.
 - **D41. Menus with more than three choices use a bottom sheet,** because Android shows at most
   three alert buttons.
+- **D42. Apply writes first, then animates.** The stale check must pass before anything moves, so
+  the preview writes the plan ("Applying…") and the binder page animates on return. The animation
+  is no longer the loading state; S8 times the 3,000-card Apply.
+- **D43. Colour hardening and fixes from the final review:** card images are fetched only from
+  `https://assets.tcgdex.net` (≤ 512 KB, ≤ 1 megapixel decoded); typeless basic Energy cards take
+  their colour from the name; the preview says "Working out colours…" only while the queue runs,
+  else "N cards not sorted yet"; colour work restarts after a restore.
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -442,6 +449,17 @@ Each step gets its own plan → approval → tested commits.
     rates passes validation and marks the cache fresh for a day; leaving and reopening stats
     mid-download can fetch one batch (≤ 12 cards) twice; a template with nothing in scope reads
     "0 / 0 pockets"; the Stats route shows a blank view for a missing binder.
+35. **Start colour work lazily** (added 2026-12-17, step 7 review). The queue downloads a small
+    image for every collection-binder card at app start (about 3,000 for "4b test", 60–120 MB),
+    even on cellular and even if Colour is never used. Start a binder's colour work when its Colour
+    preview first opens, and consider reusing expo-image's disk cache. Step 8.
+36. **Duplicate very large binders** (added 2026-12-17, pre-existing). `createBinder` and
+    `duplicateBinder` insert every pocket in one statement, so a binder above about 4,095 pockets
+    hits SQLite's bound-parameter limit; `BinderListScreen` calls `duplicateBinder` with no catch,
+    so the failure is silent. Insert per page (like `appendPagesForSlotsSync`) and show an alert.
+37. **Binder list menus → bottom sheet** (added 2026-12-17, pre-existing). The collection actions
+    menu (7 buttons), the strategy picker (6) and the template menu (5) are Alerts, so Android
+    can't reach the later options. Convert all three to `OptionSheet` before the Android pass.
 
 ### Deferred minors (low risk, from reviews)
 

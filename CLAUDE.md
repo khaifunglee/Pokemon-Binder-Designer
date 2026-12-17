@@ -91,8 +91,9 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
 
 - Add a card to a binder in ≤ 3 steps
 - Reorganize an entire collection binder in 2 taps: pick a sort, see a preview, tap Apply.
-  The card-move animation plays while the re-sort computes off-thread, so the animation
-  is the loading state. (Changed from 1 tap on 2026-11-22, for preview → Apply.)
+  The preview computes the plan; Apply writes it in one transaction (refused if the binder
+  changed), then the binder page plays the card-move animation. (Changed from 1 tap on
+  2026-11-22, for preview → Apply; the write-then-animate order is D42, 2026-12-17.)
 - 60fps on animations — profile on low-end Android, not just simulator
 
 ## MVP scope — build ONLY these (in order)
