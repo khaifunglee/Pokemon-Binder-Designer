@@ -22,6 +22,7 @@ Spec: docs/superpowers/specs/2026-12-17-step7-collection-binders-design.md. Plan
 - Verification (2026-12-17): tsc clean, 91 suites / 1792 tests (+2 todo), lint 0 errors / 2 pre-existing warnings, iOS export OK.
 - Final review (2026-12-17): code review (opus) found no Critical or Important issues (9 Minor); security audit found 0 Critical/High, 2 Medium (image download size, URL allowlist). Fix wave: card-move overlay always finishes, cancelled chip drags don't reorder, 512 KB / 1 MP image caps, `https://assets.tcgdex.net` allowlist (fetch and mapper), colour work after restore, preview pending wording, typeless basic energies by name (D42, D43). Backlog #35–#37 added. 94 suites / 1814 tests.
 - Simulator check (2026-12-17): S1–S5, S9, S10 pass. S6 move page saved but the view didn't refresh, and S8 froze after Apply on the 3,000-card binder: both from drizzle's useLiveQuery (watches only the FROM table; re-runs once per changed row). Fixed with `src/db/useWatchedQuery.ts` + `src/lib/coalesce.ts` in `useBinderSpread`; S6 and S8 to re-check. S7's step couldn't trigger the warning (the list rebuilds on return); covered by unit tests.
+- Simulator re-check (2026-12-17): S6 and S8 pass. The 3,000-card Apply takes about 1–2 s; the card-move animation is laggy there (slides and fades hard to see), accepted for now and left to step 8's 60fps pass (backlog #38).
 
 ## Roadmap step 6: template stats (2026-12-15) — merged as PR #7 (2026-12-15)
 

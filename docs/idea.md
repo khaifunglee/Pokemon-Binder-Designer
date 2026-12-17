@@ -463,6 +463,10 @@ Each step gets its own plan → approval → tested commits.
 37. **Binder list menus → bottom sheet** (added 2026-12-17, pre-existing). The collection actions
     menu (7 buttons), the strategy picker (6) and the template menu (5) are Alerts, so Android
     can't reach the later options. Convert all three to `OptionSheet` before the Android pass.
+38. **Card-move animation on huge binders** (added 2026-12-17, step 7 Simulator). After applying a
+    sort to the 3,000-card binder the slide-out and fade-in are laggy and hard to see, likely because
+    the binder's re-render lands during the animation. Profile in step 8's 60fps pass; options: start
+    the animation after the refreshed page renders, or defer the re-render until `onDone`.
 
 ### Deferred minors (low risk, from reviews)
 
