@@ -232,13 +232,21 @@ export async function restoreBackup(
       .set({ manualVariants: [] })
       .where(sql`${cards.manualVariants} != '[]'`)
       .run();
+    // The file's colour fixes replace this device's, so a fix absent from the file is cleared.
+    tx.update(cards)
+      .set({ colourOverride: null })
+      .where(sql`${cards.colourOverride} IS NOT NULL`)
+      .run();
 
     // Parents before children. Every batch stays under SQLite's conservative 999
-    // bound-variable limit: binders have 10 columns (90 rows = 900), slots 8 (100 rows = 800).
+    // bound-variable limit: binders have 11 columns (90 rows = 990), slots 8 (100 rows = 800).
     for (const batch of chunk(data.binders, 90)) tx.insert(binders).values(batch).run();
     for (const batch of chunk(data.pages)) tx.insert(pages).values(batch).run();
     for (const batch of chunk(data.slots)) tx.insert(slots).values(batch).run();
     for (const batch of chunk(data.collection)) tx.insert(collection).values(batch).run();
+    for (const { cardId, group } of data.colourOverrides) {
+      tx.update(cards).set({ colourOverride: group }).where(eq(cards.id, cardId)).run();
+    }
     for (const { cardId, variants } of data.manualVariants) {
       tx.update(cards).set({ manualVariants: variants }).where(eq(cards.id, cardId)).run();
     }

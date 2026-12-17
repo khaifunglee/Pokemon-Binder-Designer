@@ -11,6 +11,14 @@ import {
   type SortStrategy,
   type VisualTheme,
 } from '../../db/schema';
+import {
+  COLOUR_GROUP_KEYS,
+  GROUPED_STRATEGIES,
+  defaultGroupOrder,
+  type ColourGroupKey,
+  type GroupOrder,
+  type GroupedStrategy,
+} from '../binder/groupKeys';
 import { layoutSpec } from '../binder/layout';
 import { isSupportedCurrency } from '../currency';
 import { MAX_DEX_NUMBER_ACCEPTED, parseTemplateScope, type TemplateScope } from '../template/scope';
@@ -43,6 +51,7 @@ export interface RestoreData {
   slots: (typeof slots.$inferInsert)[];
   collection: (typeof collection.$inferInsert)[];
   manualVariants: { cardId: string; variants: string[] }[];
+  colourOverrides: { cardId: string; group: ColourGroupKey }[];
   settings: { key: string; value: string }[];
   sets: BackupSet[];
 }
@@ -218,6 +227,41 @@ function parseKindAndScope(row: PlainObject): { kind: BinderKind; templateScope:
   return { kind: 'template', templateScope };
 }
 
+/**
+ * The column is JSON text. Stored exactly as the file says (not normalised): the sort repairs
+ * a stale order itself. Only draggable keys are valid, so a tail key or typo is damage.
+ */
+function parseGroupOrder(value: unknown): GroupOrder | null {
+  if (value === null) return null;
+  if (typeof value !== 'string') damaged('binders: group_order invalid');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    damaged('binders: group_order invalid');
+  }
+  if (!isPlainObject(parsed)) damaged('binders: group_order invalid');
+  const order: GroupOrder = {};
+  for (const strategy of Object.keys(parsed)) {
+    if (!includes<GroupedStrategy>(GROUPED_STRATEGIES, strategy)) {
+      damaged('binders: group_order strategy unknown');
+    }
+    const keys = parsed[strategy];
+    if (!Array.isArray(keys)) damaged('binders: group_order keys invalid');
+    const allowed = defaultGroupOrder(strategy);
+    const seen: string[] = [];
+    for (const key of keys) {
+      if (typeof key !== 'string' || !allowed.includes(key)) {
+        damaged('binders: group_order key unknown');
+      }
+      if (seen.includes(key)) damaged('binders: group_order key duplicated');
+      seen.push(key);
+    }
+    order[strategy] = seen;
+  }
+  return order;
+}
+
 function parseBinder(value: unknown): typeof binders.$inferInsert {
   const row = requireColumns(value, 'binders', BINDER_COLUMNS);
   if (!isId(row.id)) damaged('binders: id invalid');
@@ -229,8 +273,6 @@ function parseBinder(value: unknown): typeof binders.$inferInsert {
   if (row.variant_stacking !== 0 && row.variant_stacking !== 1) {
     damaged('binders: variant_stacking invalid');
   }
-  // TODO(step7 task 2): parse stored group orders; only the default (null) is accepted for now.
-  if (row.group_order !== null) damaged('binders: group_order invalid');
   const { kind, templateScope } = parseKindAndScope(row);
   return {
     id: row.id,
@@ -241,7 +283,7 @@ function parseBinder(value: unknown): typeof binders.$inferInsert {
     sortStrategy: row.sort_strategy,
     visualTheme: parseVisualTheme(row.visual_theme),
     variantStacking: row.variant_stacking === 1,
-    groupOrder: null,
+    groupOrder: parseGroupOrder(row.group_order),
     createdAt: requireTimestamp(row.created_at, 'created_at'),
     updatedAt: requireTimestamp(row.updated_at, 'updated_at'),
   };
@@ -339,6 +381,21 @@ function parseManualVariants(value: unknown): RestoreData['manualVariants'] {
       variants.push(variant);
     }
     return { cardId: row.card_id, variants };
+  });
+}
+
+/** Fixes only: a card's colour group chosen by the user. Cached colours are not backed up. */
+function parseColourOverrides(value: unknown): RestoreData['colourOverrides'] {
+  const seen = new Set<string>();
+  return requireArray(value, 'colourOverrides').map((entry) => {
+    const row = requireColumns(entry, 'colourOverrides', ['card_id', 'colour_override']);
+    if (!isId(row.card_id)) damaged('colourOverrides: card_id invalid');
+    if (seen.has(row.card_id)) damaged('colourOverrides: duplicate card_id');
+    seen.add(row.card_id);
+    if (!includes<ColourGroupKey>(COLOUR_GROUP_KEYS, row.colour_override)) {
+      damaged('colourOverrides: colour_override invalid');
+    }
+    return { cardId: row.card_id, group: row.colour_override };
   });
 }
 
@@ -474,6 +531,7 @@ function parseValidated(file: PlainObject, schemaVersion: number): ParseResult {
     slots: requireArray(data.slots, 'slots').map(parseSlot),
     collection: requireArray(data.collection, 'collection').map(parseCollectionRow),
     manualVariants: parseManualVariants(data.manualVariants),
+    colourOverrides: parseColourOverrides(data.colourOverrides),
     settings: parseSettings(data.settings),
     sets: parseSets(file.sets),
   };
@@ -497,8 +555,10 @@ function parseValidated(file: PlainObject, schemaVersion: number): ParseResult {
       slots: data.slots as RawRow[],
       collection: data.collection as RawRow[],
       manualVariants: data.manualVariants,
-      // TODO(step7 task 2): validate colour overrides; v9 files lack the key.
-      colourOverrides: data.colourOverrides ?? [],
+      colourOverrides: restore.colourOverrides.map(({ cardId, group }) => ({
+        card_id: cardId,
+        colour_override: group,
+      })),
       settings: Object.fromEntries(restore.settings.map(({ key, value }) => [key, value])),
     },
   };

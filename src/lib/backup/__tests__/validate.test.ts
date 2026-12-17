@@ -142,6 +142,7 @@ describe('parseBackup', () => {
         slots: data.slots,
         collection: data.collection,
         manualVariants: data.manualVariants,
+        colourOverrides: data.colourOverrides,
         settings: [{ key: 'displayCurrency', value: 'EUR' }],
         cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
       },
@@ -167,6 +168,7 @@ describe('parseBackup', () => {
         slots: data.slots,
         collection: data.collection,
         manualVariants: data.manualVariants,
+        colourOverrides: data.colourOverrides,
         settings: [{ key: 'displayCurrency', value: 'EUR' }],
         cardSets: [{ card_id: 'sv01-001', set_id: 'sv01', set_name: 'Scarlet & Violet' }],
       },
@@ -1455,6 +1457,7 @@ describe('parseBackup: referential edges', () => {
       slots: [],
       collection: [],
       manualVariants: [],
+      colourOverrides: [],
       settings: [],
       sets: [],
     });
@@ -1636,5 +1639,68 @@ describe('parseBackup: createdAt must be toISOString output', () => {
     const backup = validBackup();
     backup.createdAt = createdAt;
     expectReason(parse(backup), `${DAMAGED}file: createdAt invalid.`);
+  });
+});
+
+describe('step 7: group_order and colour overrides', () => {
+  function withGroupOrder(groupOrder: unknown) {
+    const backup = validBackup();
+    Object.assign(backup.data.binders[0], { group_order: groupOrder });
+    return parse(backup);
+  }
+
+  function withOverrides(rows: unknown[]) {
+    const backup = validBackup();
+    (backup.data as unknown as { colourOverrides: unknown[] }).colourOverrides = rows;
+    return parse(backup);
+  }
+
+  it('parses a stored group order into an object', () => {
+    const result = ok(withGroupOrder('{"colour-gradient":["pink","red"]}'));
+    expect(result.restore.binders[0].groupOrder).toEqual({ 'colour-gradient': ['pink', 'red'] });
+  });
+
+  it.each([
+    ['an unknown strategy', '{"bogus":[]}'],
+    ['a duplicate key', '{"rarity":["common","common"]}'],
+    ['an unknown key', '{"rarity":["nope"]}'],
+    ['a tail key', '{"colour-gradient":["pending"]}'],
+    ['non-JSON text', 'not json'],
+    ['a JSON array', '[]'],
+    ['a non-string value', { rarity: ['common'] }],
+    ['a number', 5],
+  ])('rejects a group_order with %s', (_label, value) => {
+    expectDamaged(withGroupOrder(value));
+  });
+
+  it('accepts a known colour override and restores it', () => {
+    const result = ok(withOverrides([{ card_id: 'sv01-001', colour_override: 'blue' }]));
+    expect(result.restore.colourOverrides).toEqual([{ cardId: 'sv01-001', group: 'blue' }]);
+  });
+
+  it.each([
+    ['no-image', [{ card_id: 'sv01-001', colour_override: 'no-image' }]],
+    ['orange', [{ card_id: 'sv01-001', colour_override: 'orange' }]],
+    [
+      'a duplicate card_id',
+      [
+        { card_id: 'sv01-001', colour_override: 'blue' },
+        { card_id: 'sv01-001', colour_override: 'red' },
+      ],
+    ],
+    ['an extra column', [{ card_id: 'sv01-001', colour_override: 'blue', extra: 1 }]],
+  ])('rejects an override with %s', (_label, rows) => {
+    expectDamaged(withOverrides(rows));
+  });
+
+  it('restores a complete v9 file: colour sort renamed, no group order, no overrides', () => {
+    const backup = validBackup();
+    backup.schemaVersion = 9;
+    Object.assign(backup.data.binders[0], { sort_strategy: 'colour' });
+    delete (backup.data.binders[0] as Record<string, unknown>).group_order;
+    delete (backup.data as unknown as Record<string, unknown>).colourOverrides;
+    const result = ok(parse(backup));
+    expect(result.restore.binders[0]).toMatchObject({ sortStrategy: 'energy-type', groupOrder: null });
+    expect(result.restore.colourOverrides).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ export interface RawExport {
   slots: RawRow[];
   collection: RawRow[];
   manualVariants: { card_id: string; manual_variants: string[] }[];
+  colourOverrides: { card_id: string; colour_override: string }[];
   settings: RawRow[]; // app_settings rows {key, value}
   cardSets: { card_id: string; set_id: string; set_name: string }[]; // for referenced cards
 }
@@ -26,6 +27,7 @@ export function referencedCardIds(
   slots: readonly RawRow[],
   collection: readonly RawRow[],
   manualVariants: RawExport["manualVariants"],
+  colourOverrides: RawExport["colourOverrides"] = [],
 ): Set<string> {
   const referenced = new Set<string>();
   for (const row of slots) {
@@ -36,6 +38,7 @@ export function referencedCardIds(
     if (typeof row.card_id === "string") referenced.add(row.card_id);
   }
   for (const row of manualVariants) referenced.add(row.card_id);
+  for (const row of colourOverrides) referenced.add(row.card_id);
   return referenced;
 }
 
@@ -88,8 +91,7 @@ export function buildBackup(
     slots: raw.slots,
     collection: raw.collection,
     manualVariants: raw.manualVariants,
-    // TODO(step7 task 2): export the real colour overrides.
-    colourOverrides: [],
+    colourOverrides: raw.colourOverrides,
     settings,
   };
   return {
