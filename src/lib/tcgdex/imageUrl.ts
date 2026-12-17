@@ -13,9 +13,11 @@ export function isAllowedImageUrl(uri: string): boolean {
     return false;
   }
   // Exact host match: a suffix check would accept assets.tcgdex.net.evil.com.
+  // Empty port = the https default (URL drops an explicit :443); any other port is refused.
   return (
     parsed.protocol === 'https:' &&
     parsed.hostname === ALLOWED_IMAGE_HOST &&
+    parsed.port === '' &&
     parsed.username === '' &&
     parsed.password === ''
   );

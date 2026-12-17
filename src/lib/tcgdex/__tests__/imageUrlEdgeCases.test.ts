@@ -51,10 +51,12 @@ describe('isAllowedImageUrl edge cases', () => {
     expect(isAllowedImageUrl('https://ASSETS.TCGDEX.NET.EVIL.COM' + GOOD_PATH)).toBe(false);
   });
 
-  // KNOWN BUG (low severity): the check never looks at `port`, so https://assets.tcgdex.net:8443/...
-  // passes. Same host, so no new target, but it widens the allowlist beyond "https on the asset host".
-  // it.failing passes while the bug exists and fails once the port is checked: then make it a plain it().
-  it.failing('refuses a non-default port on the allowed host', () => {
+  it('refuses a non-default port on the allowed host', () => {
     expect(isAllowedImageUrl('https://assets.tcgdex.net:8443' + GOOD_PATH)).toBe(false);
+  });
+
+  it('allows the default https port written out', () => {
+    // URL normalises :443 away for https, so this is the same address as no port.
+    expect(isAllowedImageUrl('https://assets.tcgdex.net:443' + GOOD_PATH)).toBe(true);
   });
 });
