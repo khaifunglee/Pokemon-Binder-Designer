@@ -1,5 +1,7 @@
 import { AlphaType, ColorType, Skia } from '@shopify/react-native-skia';
 
+import { fetchImageBytes } from './fetchImageBytes';
+
 export type DecodeResult = { pixels: Uint8Array; width: number; height: number } | 'no-image';
 
 /**
@@ -9,11 +11,11 @@ export type DecodeResult = { pixels: Uint8Array; width: number; height: number }
  * is fast enough for a 245px image, and the queue yields between cards.
  */
 export async function decodeImagePixels(uri: string): Promise<DecodeResult> {
-  const response = await fetch(uri);
-  if (response.status === 404) return 'no-image';
-  if (!response.ok) throw new Error(`image request failed (${response.status})`);
+  const fetched = await fetchImageBytes(uri);
+  if (fetched.status === 404) return 'no-image';
+  if (!fetched.ok) throw new Error(`image request failed (${fetched.status})`);
 
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const bytes = fetched.bytes;
   const image = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(bytes));
   if (!image) throw new Error('image could not be decoded');
 
