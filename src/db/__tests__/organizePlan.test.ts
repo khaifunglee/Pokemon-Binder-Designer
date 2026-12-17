@@ -9,7 +9,7 @@ import {
 } from './helpers/nodeSqliteDb';
 import { addPages, createBinder, duplicateBinder } from '../binders';
 import { computeMovePlan } from '../movePlan';
-import { applyOrganizePlan, autoOrganize, buildOrganizePlan, organizePageGrowth } from '../organize';
+import { applyOrganizePlan, autoOrganize, buildOrganizePlan } from '../organize';
 import type { OrganizePlan } from '../organize';
 import { pocketFingerprint } from '../../lib/binder/fingerprint';
 import { defaultGroupOrder, normaliseGroupOrder } from '../../lib/binder/groupKeys';
@@ -347,7 +347,7 @@ describe('applyOrganizePlan', () => {
   });
 });
 
-describe('autoOrganize and organizePageGrowth', () => {
+describe('autoOrganize', () => {
   it('builds and applies in one go and returns the pockets changed', async () => {
     seedGrowingBinder();
     await expect(autoOrganize(t.db, 'bg', 'master-set')).resolves.toBe(5);
@@ -358,13 +358,6 @@ describe('autoOrganize and organizePageGrowth', () => {
   it('does nothing for the custom strategy', async () => {
     seedGrowingBinder();
     await expect(autoOrganize(t.db, 'bg', 'custom')).resolves.toBe(0);
-    await expect(organizePageGrowth(t.db, 'bg', 'custom')).resolves.toBe(0);
-    expect(pageCount('bg')).toBe(1);
-  });
-
-  it('reports the pages an organize would add without writing', async () => {
-    seedGrowingBinder();
-    await expect(organizePageGrowth(t.db, 'bg', 'master-set')).resolves.toBe(1);
     expect(pageCount('bg')).toBe(1);
   });
 

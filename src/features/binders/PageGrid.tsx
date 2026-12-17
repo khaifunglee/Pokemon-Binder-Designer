@@ -10,6 +10,8 @@ import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
 
 export const CARD_ASPECT = 63 / 88; // physical card width/height
 
+const NO_HIDDEN_SLOTS: ReadonlySet<string> = new Set();
+
 /** What the grid needs from a pocket; collection (PocketVM) and template pockets both fit. */
 export interface GridPocket {
   /** `cardId` is the card whose face the pocket shows; null = empty pocket. */
@@ -32,8 +34,11 @@ interface Props<P extends GridPocket> {
   pockets: P[];
   pocketWidth: number;
   gap?: number;
-  /** Slot being dragged: pocket renders empty while its card floats. */
-  hiddenSlotId?: string | null;
+  /**
+   * Pockets that render empty while a floating copy of their card is on screen: the slot
+   * being dragged, or the destination pockets while the Apply animation plays.
+   */
+  hiddenSlotIds?: ReadonlySet<string>;
   /** Slot awaiting a tap-to-place move target. */
   highlightSlotId?: string | null;
   onPocketPress?: (pocket: P) => void;
@@ -173,7 +178,7 @@ export function PageGrid<P extends GridPocket>({
   pockets,
   pocketWidth,
   gap = 6,
-  hiddenSlotId = null,
+  hiddenSlotIds = NO_HIDDEN_SLOTS,
   highlightSlotId = null,
   onPocketPress,
   onPocketLongPress,
@@ -194,9 +199,9 @@ export function PageGrid<P extends GridPocket>({
             const index = r * cols + c;
             const pocket = pockets[index];
             if (!pocket) return <View key={c} style={{ width: pocketWidth }} />;
+            const hidden = hiddenSlotIds.has(pocket.slot.id);
             const filled =
-              (pocket.slot.cardId != null || pocket.template?.placeholderText != null) &&
-              pocket.slot.id !== hiddenSlotId;
+              (pocket.slot.cardId != null || pocket.template?.placeholderText != null) && !hidden;
             return (
               <Pressable
                 key={pocket.slot.id}
@@ -211,7 +216,7 @@ export function PageGrid<P extends GridPocket>({
               >
                 <PocketFace
                   pocket={pocket}
-                  hidden={pocket.slot.id === hiddenSlotId}
+                  hidden={hidden}
                   justPlaced={justPlaced(pocket.slot.id)}
                 />
               </Pressable>

@@ -268,19 +268,9 @@ export function applyOrganizePlan(db: Db, plan: OrganizePlan): ApplyResult {
   });
 }
 
-/** Pages an organize would add. BinderScreen's growth prompt uses it until the preview replaces it. */
-export async function organizePageGrowth(
-  db: Db,
-  binderId: string,
-  strategy: SortStrategy,
-): Promise<number> {
-  if (strategy === 'custom') return 0;
-  return buildOrganizePlan(db, binderId, strategy).pagesToAdd;
-}
-
 /**
  * Re-sorts from the binder's current contents and writes the result straight away
- * (the move list's "Update anyway", and today's one-tap organize). Returns pockets changed.
+ * (the move list's "Update anyway"). Returns pockets changed.
  */
 export async function autoOrganize(
   db: Db,
