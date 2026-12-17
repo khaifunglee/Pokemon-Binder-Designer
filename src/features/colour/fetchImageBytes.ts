@@ -1,6 +1,9 @@
 /** Longest a card image download may take, headers and body together. */
 export const IMAGE_DOWNLOAD_TIMEOUT_MS = 15_000;
 
+/** Largest card image download accepted; real ones are a few tens of KB. */
+export const MAX_IMAGE_BYTES = 512 * 1024;
+
 export interface FetchedImage {
   status: number;
   ok: boolean;
@@ -22,7 +25,13 @@ export async function fetchImageBytes(
     const response = await fetch(uri, { signal: controller.signal });
     // A 404 or error body is not worth reading.
     if (!response.ok) return { status: response.status, ok: false, bytes: new Uint8Array(0) };
-    return { status: response.status, ok: true, bytes: new Uint8Array(await response.arrayBuffer()) };
+    // Refuse on the declared size before downloading, and again on the real size
+    // because the header can be absent or wrong.
+    const declared = Number(response.headers?.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_IMAGE_BYTES) throw new Error('image too large');
+    const buffer = await response.arrayBuffer();
+    if (buffer.byteLength > MAX_IMAGE_BYTES) throw new Error('image too large');
+    return { status: response.status, ok: true, bytes: new Uint8Array(buffer) };
   } finally {
     clearTimeout(timer);
   }

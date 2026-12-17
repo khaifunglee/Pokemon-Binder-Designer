@@ -1,4 +1,4 @@
-import { fetchImageBytes, IMAGE_DOWNLOAD_TIMEOUT_MS } from '../fetchImageBytes';
+import { fetchImageBytes, IMAGE_DOWNLOAD_TIMEOUT_MS, MAX_IMAGE_BYTES } from '../fetchImageBytes';
 
 afterEach(() => {
   jest.useRealTimers();
@@ -55,5 +55,38 @@ describe('fetchImageBytes', () => {
   it('reports a 404 status without reading the body', async () => {
     global.fetch = jest.fn(async () => ({ ok: false, status: 404 })) as unknown as typeof fetch;
     await expect(fetchImageBytes('https://img/x')).resolves.toMatchObject({ status: 404, ok: false });
+  });
+
+  it('rejects on content-length over the cap without reading the body', async () => {
+    const arrayBuffer = jest.fn(async () => new ArrayBuffer(1));
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: (name: string) => (name.toLowerCase() === 'content-length' ? String(MAX_IMAGE_BYTES + 1) : null) },
+      arrayBuffer,
+    })) as unknown as typeof fetch;
+    await expect(fetchImageBytes('https://img/x')).rejects.toThrow(/too large/);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the body is over the cap despite no content-length', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      arrayBuffer: async () => new ArrayBuffer(MAX_IMAGE_BYTES + 1),
+    })) as unknown as typeof fetch;
+    await expect(fetchImageBytes('https://img/x')).rejects.toThrow(/too large/);
+  });
+
+  it('accepts a body exactly at the cap', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => String(MAX_IMAGE_BYTES) },
+      arrayBuffer: async () => new ArrayBuffer(MAX_IMAGE_BYTES),
+    })) as unknown as typeof fetch;
+    const fetched = await fetchImageBytes('https://img/x');
+    expect(fetched.bytes.byteLength).toBe(MAX_IMAGE_BYTES);
   });
 });

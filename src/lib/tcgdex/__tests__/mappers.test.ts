@@ -123,6 +123,34 @@ describe('mapGraphqlCard', () => {
       flagVariants: ['normal'],
     });
   });
+
+  const gqlCard = (image: string | null) => ({
+    id: 'x-1',
+    localId: '1',
+    name: 'X',
+    rarity: 'Common',
+    category: 'Pokemon',
+    types: ['Grass'],
+    dexId: null,
+    illustrator: null,
+    image,
+    set: { id: 'x' },
+    variants: { normal: true, reverse: false, holo: false, firstEdition: false },
+  });
+
+  it('builds image URIs from an allowlisted base', () => {
+    const mapped = mapGraphqlCard(gqlCard('https://assets.tcgdex.net/en/x/x/1'));
+    expect(mapped.imageSmallUri).toBe('https://assets.tcgdex.net/en/x/x/1/low.webp');
+    expect(mapped.imageLargeUri).toBe('https://assets.tcgdex.net/en/x/x/1/high.webp');
+  });
+
+  it('stores null image URIs for a base that is not on the allowlist', () => {
+    for (const base of ['http://assets.tcgdex.net/a', 'https://evil.example/a', 'javascript:alert(1)']) {
+      const mapped = mapGraphqlCard(gqlCard(base));
+      expect(mapped.imageSmallUri).toBeNull();
+      expect(mapped.imageLargeUri).toBeNull();
+    }
+  });
 });
 
 describe('extractPrices', () => {

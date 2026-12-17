@@ -1,4 +1,5 @@
 import type { CardInsert, SetInsert } from '../../db/schema';
+import { isAllowedImageUrl } from './imageUrl';
 import type { DexCardDetail, DexSetDetail, GqlCard } from './types';
 
 /**
@@ -103,7 +104,9 @@ export function mapSetDetail(set: DexSetDetail): SetInsert {
 export function mapGraphqlCard(
   card: GqlCard,
 ): CardInsert & { flagVariants: string[]; illustrator: string | null } {
-  const images = cardImageUris(card.image ?? undefined);
+  const images = cardImageUris(
+    card.image && isAllowedImageUrl(card.image) ? card.image : undefined,
+  );
   const flagVariants = deriveVariants({ variants: card.variants ?? undefined });
   return {
     id: card.id,
