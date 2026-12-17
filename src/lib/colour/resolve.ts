@@ -67,7 +67,8 @@ export function resolveColourGroup(
   override: ColourGroupKey | null,
 ): ResolvedGroup {
   if (override) return override;
-  const rarity = (meta.rarity ?? '').toLowerCase();
+  // Trimmed like rarity.ts, so a stray space never changes a card's colour rule.
+  const rarity = (meta.rarity ?? '').trim().toLowerCase();
 
   if (meta.supertype === 'Trainer' && !FULL_ART_RARITIES.has(rarity)) return 'trainer';
   if (meta.supertype === 'Energy') {

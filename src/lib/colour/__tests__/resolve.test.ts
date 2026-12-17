@@ -31,6 +31,12 @@ describe('ENERGY_COLOUR (spec 7.2)', () => {
 });
 
 describe('resolveColourGroup', () => {
+  it('ignores stray spaces around the rarity', () => {
+    // An unmeasured frame-rarity card: only a trimmed match avoids 'pending'.
+    expect(resolveColourGroup(meta({ rarity: ' Common ', types: ['Water'] }), null, null)).toBe('blue');
+    expect(resolveColourGroup(meta({ rarity: 'Hyper Rare ' }), null, null)).toBe('gold');
+  });
+
   it('lets an override win over everything', () => {
     expect(resolveColourGroup(meta({ rarity: 'Common' }), reading('blue'), 'pink')).toBe('pink');
     expect(resolveColourGroup(meta({ hasImage: false }), null, 'gold')).toBe('gold');
