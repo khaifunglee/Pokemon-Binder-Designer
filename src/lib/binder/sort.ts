@@ -1,4 +1,5 @@
 import type { SortStrategy } from '../../db/schema';
+import { rarityBucket, rarityRank } from './rarity';
 
 /**
  * Sort comparators for auto-organize. Pure: callers join slot contents
@@ -33,28 +34,6 @@ const TYPE_ORDER = [
   'Fairy',
   'Dragon',
   'Colorless',
-] as const;
-
-/** Rarity ladder, common → rarest; unknown rarities sort after known. */
-const RARITY_ORDER = [
-  'Common',
-  'Uncommon',
-  'Rare',
-  'Rare Holo',
-  'Rare Holo EX',
-  'Rare Holo GX',
-  'Rare Holo V',
-  'Rare Holo VMAX',
-  'Rare Holo VSTAR',
-  'Double Rare',
-  'Rare Ultra',
-  'Ultra Rare',
-  'Rare Secret',
-  'Special Illustration Rare',
-  'Illustration Rare',
-  'Hyper Rare',
-  'Rare Rainbow',
-  'Promo',
 ] as const;
 
 /** "025a" → [25, "A"]; "TG12" → [Infinity+lex "TG", 12] handled via parts. */
@@ -114,33 +93,8 @@ export function dexRank(e: SortableEntry): number {
     : Number.POSITIVE_INFINITY; // trainers/energies after all Pokémon
 }
 
-/**
- * Rarity buckets for page-grouped organizing, common → rarest. Matchers
- * run in order (most specific first) — keyword-based because the API's
- * rarity vocabulary keeps growing:
- *   0 commons + uncommons          4 illustration rares
- *   1 rares (holo, radiant…)       5 special illustration rares
- *   2 regular ex/V/GX/VMAX…        6 hyper/rainbow/secret/gold
- *   3 full arts / ultra rares      7 promos + unrecognized
- */
-const RARITY_BUCKETS: [RegExp, number][] = [
-  [/^(common|uncommon)$/, 0],
-  [/special illustration/, 5],
-  [/illustration/, 4],
-  [/(hyper|rainbow|secret|gold)/, 6],
-  [/(full art|ultra)/, 3],
-  [/(double rare|\bex\b|\bv\b|vmax|vstar|\bgx\b|prime|legend|break|ace spec|shiny)/, 2],
-  [/(rare|holo|radiant|amazing)/, 1],
-];
-
-export function rarityBucket(rarity: string | null): number {
-  if (rarity === null) return 7;
-  const r = rarity.toLowerCase();
-  for (const [pattern, bucket] of RARITY_BUCKETS) {
-    if (pattern.test(r)) return bucket;
-  }
-  return 7; // promos and anything unrecognized
-}
+// The ladder and bucket lookup live in rarity.ts; re-exported for organize.ts.
+export { rarityBucket };
 
 export const RARITY_BUCKET_COUNT = 8;
 
@@ -151,15 +105,9 @@ function comparePokedex(a: SortableEntry, b: SortableEntry): number {
   return compareMasterSet(a, b);
 }
 
-function rarityRank(e: SortableEntry): number {
-  if (e.rarity === null) return RARITY_ORDER.length + 1;
-  const idx = RARITY_ORDER.indexOf(e.rarity as (typeof RARITY_ORDER)[number]);
-  return idx === -1 ? RARITY_ORDER.length : idx;
-}
-
 function compareRarity(a: SortableEntry, b: SortableEntry): number {
-  const ra = rarityRank(a);
-  const rb = rarityRank(b);
+  const ra = rarityRank(a.rarity);
+  const rb = rarityRank(b.rarity);
   if (ra !== rb) return ra - rb;
   return compareMasterSet(a, b);
 }
