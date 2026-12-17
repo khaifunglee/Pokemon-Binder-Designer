@@ -390,6 +390,9 @@ Each step gets its own plan → approval → tested commits.
     fixture, and step 8's 60fps pass with the synthetic import.
     *2026-12-17: step 7 builds the plan after the preview's first paint (still on the JS thread)
     and applies it in one synchronous transaction. Re-test is Simulator check S8.*
+    *2026-12-17, Simulator: the freeze after Apply was the binder screen's live query re-running
+    once per changed pocket (SQLite sends one change event per row). Fixed with `useWatchedQuery`
+    (bursts become one re-run); re-check S8.*
 17. **A dedicated Collectr adapter** (added 2026-12-08). The current one is a best-effort guess
     from documented columns. It needs a real Collectr export (Collectr Pro) to lock it.
 18. **TCGplayer `.txt` mass-entry format** (added 2026-12-08). Only the app's CSV export is
