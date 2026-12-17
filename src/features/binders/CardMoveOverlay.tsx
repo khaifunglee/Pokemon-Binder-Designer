@@ -100,13 +100,14 @@ export function CardMoveOverlay({ moves, geometry, imageFor, onDone, playing = t
 
   useEffect(() => {
     if (!playing) return;
-    progress.value = withTiming(
-      1,
-      { duration: DURATION_MS, easing: Easing.out(Easing.cubic) },
-      (finished) => {
-        if (finished) runOnJS(finish)();
-      },
-    );
+    // A cancelled timing must still release the pager and the hidden pockets, so onDone
+    // fires whether or not it finished. The JS timer covers a callback that never comes;
+    // the parent's finish is idempotent, so both firing is harmless.
+    const fallback = setTimeout(finish, DURATION_MS + 300);
+    progress.value = withTiming(1, { duration: DURATION_MS, easing: Easing.out(Easing.cubic) }, () => {
+      runOnJS(finish)();
+    });
+    return () => clearTimeout(fallback);
   }, [playing, progress, finish]);
 
   // Sliding cards render last so they pass over the ones fading in or out.

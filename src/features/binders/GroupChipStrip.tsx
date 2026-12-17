@@ -198,8 +198,10 @@ export function GroupChipStrip({ keys, onReorder }: Props) {
         translation.value = e.translationX;
         edgeDir.value = edgeDirection(e.absoluteX, windowWidth, EDGE_WIDTH);
       })
-      .onEnd(() => {
-        runOnJS(endDrag)(dragIndex.value, dropIndex.value);
+      // A cancelled gesture (e.g. the system takes the touch) must not commit a reorder;
+      // onFinalize resets the drag state either way.
+      .onEnd((_event, success) => {
+        if (success) runOnJS(endDrag)(dragIndex.value, dropIndex.value);
       })
       .onFinalize(() => {
         runOnJS(cancelDrag)();
