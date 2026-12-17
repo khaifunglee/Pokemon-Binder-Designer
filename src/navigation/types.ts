@@ -1,9 +1,16 @@
 import type { SortStrategy } from '../db/schema';
+import type { AppliedMove } from '../lib/binder/pageMoves';
+
+/** Card moves to animate on one page after a re-sort; `page` is the 0-based page index. */
+export type AppliedMoves = { page: number; moves: AppliedMove[] };
 
 export type RootStackParamList = {
   BinderList: undefined;
-  /** restoreOrder (template binders): show the put-in list, then go on to Restore order. */
-  Binder: { binderId: string; restoreOrder?: true };
+  /**
+   * restoreOrder (template binders): show the put-in list, then go on to Restore order.
+   * appliedMoves (collection binders): set by an applied re-sort; played once, then cleared.
+   */
+  Binder: { binderId: string; restoreOrder?: true; appliedMoves?: AppliedMoves };
   /** Card picker step 1: choose a set (or search by name). */
   PickerSets: { binderId: string; slotId: string };
   /** Card picker step 2: choose a card from the set. */
@@ -27,6 +34,8 @@ export type RootStackParamList = {
   SpeciesCards: { binderId: string; slotId: string };
   /** Mirror mode: pocket-by-pocket capture of a physical binder. */
   MirrorCapture: { binderId: string };
+  /** Re-sort preview for a collection binder; Apply returns to the binder at returnPage (0-based). */
+  OrganizePreview: { binderId: string; strategy: Exclude<SortStrategy, 'custom'>; returnPage: number };
   /** Physical re-sort: checkable move list for a strategy. */
   ResortMoves:
     | { binderId: string; strategy: Exclude<SortStrategy, 'custom'> }

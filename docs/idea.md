@@ -249,6 +249,37 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D33. Every REST card write stores and replaces prices,** so `price_checked_at` means
   prices were stored.
 
+### Collection binders (2026-12-17, roadmap step 7)
+- **D34. Colour splits in two.** "Energy type" is the old Colour sort (stored as
+  `energy-type`). "Colour" is a new colour-gradient sort from the card art
+  (`colour-gradient`). The menu order everywhere: Energy type, Colour, Rarity, Pokédex, Master set.
+- **D35. Colour follows my rules, not an average.** 13 groups (Red, Brown, Gold, Yellow, Green,
+  Blue, Purple, Pink, Light, White, Grey, Black, Trainer), then No image and Not sorted yet.
+  There is no Orange group. Commons, uncommons, plain rares and regular Trainers go by energy
+  type or the Trainer group. Art rules (dark/white/grey, one dominant colour, pastel rainbow →
+  Light) apply to art cards, with energy type as the fallback. Spec §7 has the exact values.
+- **D36. Colours are worked out in the background.** Small images are decoded with Skia in
+  batches of 10, cached in `card_colours` (not backed up), with a 15 s download timeout. Sorting
+  never waits: unmeasured cards go to "Not sorted yet". No alerts for colour work.
+- **D37. Per-card colour fixes** in the pocket menu ("Colour group: Blue (auto)…"), stored in
+  `cards.colour_override`, backed up. They apply in every binder at the next sort.
+- **D38. Preview → Apply replaces the one-tap re-run.** The preview is a snapshot. Group order
+  is reordered with chips and saved on Apply only. Apply writes exactly the plan on screen in one
+  transaction and refuses (rebuilding the preview) if the pockets changed (fingerprint).
+- **D39. Page tools** (collection binders): move a page with its pockets, delete a page (cards
+  stay in the collection; the last page can't be deleted). No Undo.
+- **D40. The move list applies the plan you followed,** and warns "This binder changed after the
+  move list was made…" with Update anyway.
+- **D41. Menus with more than three choices use a bottom sheet,** because Android shows at most
+  three alert buttons.
+- **D42. Apply writes first, then animates.** The stale check must pass before anything moves, so
+  the preview writes the plan ("Applying…") and the binder page animates on return. The animation
+  is no longer the loading state; S8 times the 3,000-card Apply.
+- **D43. Colour hardening and fixes from the final review:** card images are fetched only from
+  `https://assets.tcgdex.net` (≤ 512 KB, ≤ 1 megapixel decoded); typeless basic Energy cards take
+  their colour from the name; the preview says "Working out colours…" only while the queue runs,
+  else "N cards not sorted yet"; colour work restarts after a restore.
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -292,10 +323,12 @@ Each step gets its own plan → approval → tested commits.
    Pokédex → artist. Black-and-white missing pockets, auto-fill from `collection`,
    and the "put new card here" list. *Built 2026-12-11 on `feat/step5-template-binders`
    (D24–D29); merged as PR #6 (2026-12-14).*
-6. **Stats / prices for templates** (D19), labelled as estimates. *Implemented 2026-12-15 on
-   `feat/step6-template-stats` (D30–D33); reviewed and Simulator check passed (2026-12-15).*
+6. **Stats / prices for templates** (D19), labelled as estimates. *Built 2026-12-15 on
+   `feat/step6-template-stats` (D30–D33); merged as PR #7 (2026-12-15).*
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
+   *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D41); final review and Simulator
+   check pending.*
 8. **Device test pass** (D1): mirror capture and physical re-sort on my two real
    binders, plus the 60fps pass using a synthetic 3,000-row import (D17).
 9. **Release track**, unchanged:
@@ -315,6 +348,8 @@ Each step gets its own plan → approval → tested commits.
    recognition, not full image recognition. Needs the EAS dev build (D11). Phase 3 in CLAUDE.md.
 2. **"Master set by Pokémon" template scope**, e.g. all Pikachu cards. Built on TCGdex `dexId`,
    which already lists every Pokémon on multi-Pokémon cards such as TAG TEAMs.
+   *2026-12-17: re-raised as a step 5 follow-up, to revisit after step 7. It's for master
+   setters of one Pokémon, and a filter on `dex_ids` should cover it.*
 3. **Want list for collection binders, with prices.** Cards I'm hunting, shown as a priced
    list and as black-and-white placeholders where they'd sort into the binder. Reuses the
    template greyscale pockets and the price fetch.
@@ -353,6 +388,11 @@ Each step gets its own plan → approval → tested commits.
     binder, choosing a sort made the app misbehave, probably from the sort taking too long. Step 7
     (preview → Apply, re-sort computed off-thread) should cover it; test with the 3,000-card
     fixture, and step 8's 60fps pass with the synthetic import.
+    *2026-12-17: step 7 builds the plan after the preview's first paint (still on the JS thread)
+    and applies it in one synchronous transaction. Re-test is Simulator check S8.*
+    *2026-12-17, Simulator: the freeze after Apply was the binder screen's live query re-running
+    once per changed pocket (SQLite sends one change event per row). Fixed with `useWatchedQuery`
+    (bursts become one re-run); re-check S8.*
 17. **A dedicated Collectr adapter** (added 2026-12-08). The current one is a best-effort guess
     from documented columns. It needs a real Collectr export (Collectr Pro) to lock it.
 18. **TCGplayer `.txt` mass-entry format** (added 2026-12-08). Only the app's CSV export is
@@ -384,6 +424,9 @@ Each step gets its own plan → approval → tested commits.
 25. **`assertCollectionBinder` in collection-only services** (added 2026-12-13, L3). Binder kind
     is enforced only by UI routing; `applyImport`, `autoOrganize`, `computeMovePlan`,
     `duplicateBinder`, `addPages`, mirror and stacking accept template ids.
+    *2026-12-17: step 7 added `assertCollectionBinder` (`src/db/binderGuards.ts`) to organize
+    plans and apply (so `autoOrganize` and `computeMovePlan`), `addPages` and the page tools.
+    The rest stays open.*
 26. **Restore order applies the shown plan** (added 2026-12-13, L4/M9-2). Apply recomputes the
     plan; pass a fingerprint of the shown plan and refuse if it changed.
 27. ~~**Validate chase and toggle targets** (added 2026-12-13, L5/M9-3). `setChaseCard` and the
@@ -399,6 +442,31 @@ Each step gets its own plan → approval → tested commits.
 31. ~~**Test that template restore apply refuses while cards are pending** (added 2026-12-13,
     M9-4). Only the plan read is tested today.~~
     Done 2026-12-14 on `chore/pre-step6-cleanup`.
+32. **Longer price cache for big template binders** (added 2026-12-15, step 6). The first stats
+    open of a ~1,700-card artist binder downloads for about 1–2 minutes (D30). If the step 8 device
+    pass finds it too slow, keep prices 7 days for binders with more than ~300 missing cards.
+33. **Tests for the template stats hook** (added 2026-12-15, step 6 reviews). `useTemplateStats`
+    (cancel, coalesced reloads, the final reload, the failure line) has no unit tests; the
+    Simulator check covers it today.
+34. **Step 6 low-risk leftovers** (added 2026-12-15, reviews): an exchange-rate response with no
+    rates passes validation and marks the cache fresh for a day; leaving and reopening stats
+    mid-download can fetch one batch (≤ 12 cards) twice; a template with nothing in scope reads
+    "0 / 0 pockets"; the Stats route shows a blank view for a missing binder.
+35. **Start colour work lazily** (added 2026-12-17, step 7 review). The queue downloads a small
+    image for every collection-binder card at app start (about 3,000 for "4b test", 60–120 MB),
+    even on cellular and even if Colour is never used. Start a binder's colour work when its Colour
+    preview first opens, and consider reusing expo-image's disk cache. Step 8.
+36. **Duplicate very large binders** (added 2026-12-17, pre-existing). `createBinder` and
+    `duplicateBinder` insert every pocket in one statement, so a binder above about 4,095 pockets
+    hits SQLite's bound-parameter limit; `BinderListScreen` calls `duplicateBinder` with no catch,
+    so the failure is silent. Insert per page (like `appendPagesForSlotsSync`) and show an alert.
+37. **Binder list menus → bottom sheet** (added 2026-12-17, pre-existing). The collection actions
+    menu (7 buttons), the strategy picker (6) and the template menu (5) are Alerts, so Android
+    can't reach the later options. Convert all three to `OptionSheet` before the Android pass.
+38. **Card-move animation on huge binders** (added 2026-12-17, step 7 Simulator). After applying a
+    sort to the 3,000-card binder the slide-out and fade-in are laggy and hard to see, likely because
+    the binder's re-render lands during the animation. Profile in step 8's 60fps pass; options: start
+    the animation after the refreshed page renders, or defer the re-render until `onDone`.
 
 ### Deferred minors (low risk, from reviews)
 
@@ -409,6 +477,7 @@ first, so no guard):
   before the awaited queries run, so their multi-step writes aren't atomic: `binders`,
   `organize`, `slots`, `collectionService`, `importService`, `stackingService`
   (`ratesService` writes rates in one atomic transaction, fixed in step 6). Found in the step 2 review; step 2's own write paths are fixed.
+  *Step 7 made `organize` and `binders` synchronous.*
 
 From roadmap step 2 (2026-11-23):
 - "Price keys beat bare-normal flags" applies to any card, not only placeholder-flag sets.

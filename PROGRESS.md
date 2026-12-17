@@ -6,9 +6,25 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-15): step 6 (template stats/prices) is implemented on `feat/step6-template-stats`, reviewed, and passed the Simulator check (2026-12-15); PR next. Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D33 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-17): step 7 (collection binders) is built on `feat/step7-collection-binders`; final review and Simulator check pending. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 6: template stats (2026-12-15), on `feat/step6-template-stats`
+## Roadmap step 7: collection binders (2026-12-17) — built, final review pending
+
+Spec: docs/superpowers/specs/2026-12-17-step7-collection-binders-design.md. Plan: docs/superpowers/plans/2026-12-17-step7-collection-binders.md. Decisions: docs/idea.md D34–D41.
+
+- Migration 0009: `sort_strategy` 'colour' → 'energy-type', new 'colour-gradient', `binders.group_order`, `cards.colour_override`, `card_colours`. Backup schema version 10, `UPGRADES[9] = addStep7Columns`; overrides and group order are backed up, validated and restored (`src/db/restoreWrites.ts`).
+- Rarity ladder from the 34 real TCGdex rarity strings (`src/lib/binder/rarity.ts`, fixture from `scripts/export-catalogue-rarities.sh`).
+- Colour: `src/lib/colour/classify.ts` (artwork-window pixel reading, `ALGORITHM_VERSION = 1`) and `resolve.ts` (the user's rules), locked by a 19-card fixture from the colour spike (`scripts/generate-colour-fixtures.py`). Background queue in `src/features/colour/` with a 15 s download timeout; status line "Working out colours for N cards…".
+- Organize plans: `buildOrganizePlan` / `applyOrganizePlan` (sync, fingerprint-guarded, data-loss guard), group order per strategy, colour-gradient order inside groups. `organize` and `binders` transactions are now synchronous.
+- UI: "Organize by" sheet → `OrganizePreviewScreen` (group chips, mini pages, Before/After detail, Apply) → `CardMoveOverlay` on return; `ShuffleOverlay` and `organizePageGrowth` removed. Page tools (move / delete). Colour fix in the pocket menu. Move list applies the followed plan and warns when the binder changed.
+- Menus with more than three choices use `OptionSheet` (Android shows three alert buttons at most).
+- Each of the 12 code tasks had its own review; minors are listed for the final review.
+- Verification (2026-12-17): tsc clean, 91 suites / 1792 tests (+2 todo), lint 0 errors / 2 pre-existing warnings, iOS export OK.
+- Final review (2026-12-17): code review (opus) found no Critical or Important issues (9 Minor); security audit found 0 Critical/High, 2 Medium (image download size, URL allowlist). Fix wave: card-move overlay always finishes, cancelled chip drags don't reorder, 512 KB / 1 MP image caps, `https://assets.tcgdex.net` allowlist (fetch and mapper), colour work after restore, preview pending wording, typeless basic energies by name (D42, D43). Backlog #35–#37 added. 94 suites / 1814 tests.
+- Simulator check (2026-12-17): S1–S5, S9, S10 pass. S6 move page saved but the view didn't refresh, and S8 froze after Apply on the 3,000-card binder: both from drizzle's useLiveQuery (watches only the FROM table; re-runs once per changed row). Fixed with `src/db/useWatchedQuery.ts` + `src/lib/coalesce.ts` in `useBinderSpread`; S6 and S8 to re-check. S7's step couldn't trigger the warning (the list rebuilds on return); covered by unit tests.
+- Simulator re-check (2026-12-17): S6 and S8 pass. The 3,000-card Apply takes about 1–2 s; the card-move animation is laggy there (slides and fades hard to see), accepted for now and left to step 8's 60fps pass (backlog #38).
+
+## Roadmap step 6: template stats (2026-12-15) — merged as PR #7 (2026-12-15)
 
 Spec: docs/superpowers/specs/2026-12-14-step6-template-stats-design.md. Plan: docs/superpowers/plans/2026-12-15-step6-template-stats.md. Decisions: docs/idea.md D30–D33.
 

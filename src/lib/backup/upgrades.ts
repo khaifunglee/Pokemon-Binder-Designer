@@ -27,6 +27,19 @@ export function addTemplateColumns(data: BackupData): BackupData {
   };
 }
 
+/** v9 -> v10: migration 0009 renames the 'colour' sort, adds group_order and colour overrides. */
+export function addStep7Columns(data: BackupData): BackupData {
+  return {
+    ...data,
+    binders: data.binders.map((binder) => ({
+      ...binder,
+      sort_strategy: binder.sort_strategy === 'colour' ? 'energy-type' : binder.sort_strategy,
+      group_order: null,
+    })),
+    colourOverrides: data.colourOverrides ?? [],
+  };
+}
+
 /**
  * Key = from-version; UPGRADES[v] turns version-v data into version v+1.
  * upgrades.test.ts fails when a migration is added without a matching entry here.
@@ -38,6 +51,8 @@ export const UPGRADES: Readonly<Record<number, Upgrade>> = {
   7: dropCopyCounts,
   // Migration 0008: binders gain kind + template_scope, slots gain dex_number + seen_card_id.
   8: addTemplateColumns,
+  // Migration 0009: 'colour' sort becomes 'energy-type'; binders gain group_order; cards gain colour_override.
+  9: addStep7Columns,
 };
 
 export function upgradeData(

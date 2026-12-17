@@ -1,10 +1,10 @@
 import { asc, eq, inArray } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
 
 import { db } from '../../db/client';
 import { appSettings, binders, cards, collection, pages, slots } from '../../db/schema';
 import type { BinderRow, SlotRow } from '../../db/schema';
+import { useWatchedQuery } from '../../db/useWatchedQuery';
 import { binderBadges } from '../../lib/binder/badges';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
 
@@ -24,17 +24,22 @@ export interface PageVM {
   pockets: PocketVM[];
 }
 
-/** Live view of a binder's pages and pockets; re-renders on any DB change. */
+/**
+ * Live view of a binder's pages and pockets. Uses useWatchedQuery, not useLiveQuery: a
+ * re-sort rewrites thousands of pockets (one change event each), and moving a page only
+ * changes `pages`.
+ */
 export function useBinderSpread(binderId: string): {
   binder: BinderRow | null;
   pages: PageVM[];
 } {
-  const { data: binderRows } = useLiveQuery(
+  const binderRows = useWatchedQuery(
     db.select().from(binders).where(eq(binders.id, binderId)),
+    [binders],
     [binderId],
   );
 
-  const { data: slotRows } = useLiveQuery(
+  const slotRows = useWatchedQuery(
     db
       .select({
         slot: slots,
@@ -51,12 +56,13 @@ export function useBinderSpread(binderId: string): {
       .leftJoin(cards, eq(slots.cardId, cards.id))
       .where(eq(pages.binderId, binderId))
       .orderBy(asc(pages.pageIndex), asc(slots.slotIndex)),
+    [slots, pages],
     [binderId],
   );
 
-  // useLiveQuery only subscribes to the FROM table, so a join to slots would
-  // not refresh when cards are placed or moved. Query `collection` alone,
-  // filtered by the placed card ids, and re-subscribe when that set changes.
+  // Query `collection` alone, filtered by the placed card ids, and re-subscribe when
+  // that set changes (re-running the slots join on every ownership change would be
+  // wasted work).
   const placedCardIds = useMemo(() => {
     const ids = new Set<string>();
     for (const row of slotRows ?? []) {
@@ -66,17 +72,20 @@ export function useBinderSpread(binderId: string): {
   }, [slotRows]);
   const placedCardKey = placedCardIds.join(',');
 
-  const { data: ownedRows } = useLiveQuery(
+  const ownedRows = useWatchedQuery(
     db
       .select({ cardId: collection.cardId, variant: collection.variant })
       .from(collection)
       // An empty IN list matches nothing, so no special case is needed.
       .where(inArray(collection.cardId, placedCardIds)),
+    [collection],
     [placedCardKey],
   );
 
-  const { data: badgeSettingRows } = useLiveQuery(
+  const badgeSettingRows = useWatchedQuery(
     db.select().from(appSettings).where(inArray(appSettings.key, [SHOW_VARIANT_BADGES_KEY])),
+    [appSettings],
+    [],
   );
   const showBadges = parseBoolSetting(badgeSettingRows?.[0]?.value ?? null);
   const stacking = binderRows?.[0]?.variantStacking ?? false;

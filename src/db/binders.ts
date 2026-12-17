@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { copyName } from '../lib/binder/names';
 import { buildBinder, buildPages } from '../lib/binder/provision';
 import type { NewBinderInput } from '../lib/binder/provision';
+import { assertCollectionBinder } from './binderGuards';
 import type { Db } from './client';
 import { binders, pages, slots } from './schema';
 import type { BinderRow, PageRow, SlotRow, VisualTheme } from './schema';
@@ -13,10 +14,11 @@ export async function createBinder(
   input: NewBinderInput,
 ): Promise<BinderRow> {
   const provision = buildBinder(input, randomUUID);
-  await db.transaction(async (tx) => {
-    await tx.insert(binders).values(provision.binder);
-    await tx.insert(pages).values(provision.pages);
-    await tx.insert(slots).values(provision.slots);
+  // Sync callback: expo-sqlite commits as soon as the callback returns, so nothing inside may await.
+  db.transaction((tx) => {
+    tx.insert(binders).values(provision.binder).run();
+    tx.insert(pages).values(provision.pages).run();
+    tx.insert(slots).values(provision.slots).run();
   });
   return provision.binder as BinderRow;
 }
@@ -61,49 +63,44 @@ export async function addPages(
   binderId: string,
   count = 1,
 ): Promise<PageRow[]> {
-  const [binder] = await db
-    .select()
-    .from(binders)
-    .where(eq(binders.id, binderId));
-  if (!binder) throw new Error(`binder ${binderId} not found`);
+  // Reads inside the transaction too: two quick taps can't both claim the same page index.
+  return db.transaction((tx) => {
+    const [binder] = tx.select().from(binders).where(eq(binders.id, binderId)).all();
+    if (!binder) throw new Error(`binder ${binderId} not found`);
+    assertCollectionBinder(binder);
 
-  const [{ maxIndex }] = await db
-    .select({ maxIndex: max(pages.pageIndex) })
-    .from(pages)
-    .where(eq(pages.binderId, binderId));
-  const nextIndex = (maxIndex ?? -1) + 1;
+    const [{ maxIndex }] = tx
+      .select({ maxIndex: max(pages.pageIndex) })
+      .from(pages)
+      .where(eq(pages.binderId, binderId))
+      .all();
+    const nextIndex = (maxIndex ?? -1) + 1;
 
-  const built = buildPages(binder.layout, binderId, nextIndex, count, randomUUID);
-  await db.transaction(async (tx) => {
-    await tx.insert(pages).values(built.pages);
-    await tx.insert(slots).values(built.slots);
-    await tx
-      .update(binders)
+    const built = buildPages(binder.layout, binderId, nextIndex, count, randomUUID);
+    tx.insert(pages).values(built.pages).run();
+    tx.insert(slots).values(built.slots).run();
+    tx.update(binders)
       .set({ updatedAt: new Date() })
-      .where(eq(binders.id, binderId));
+      .where(eq(binders.id, binderId))
+      .run();
+    return built.pages;
   });
-  return built.pages;
 }
 
 export async function duplicateBinder(
   db: Db,
   binderId: string,
 ): Promise<BinderRow> {
-  const [source] = await db
-    .select()
-    .from(binders)
-    .where(eq(binders.id, binderId));
+  const [source] = db.select().from(binders).where(eq(binders.id, binderId)).all();
   if (!source) throw new Error(`binder ${binderId} not found`);
 
-  const sourcePages = await db
-    .select()
-    .from(pages)
-    .where(eq(pages.binderId, binderId));
+  const sourcePages = db.select().from(pages).where(eq(pages.binderId, binderId)).all();
   const sourceSlots = sourcePages.length
-    ? await db
+    ? db
         .select()
         .from(slots)
         .where(inArray(slots.pageId, sourcePages.map((p) => p.id)))
+        .all()
     : [];
 
   const now = new Date();
@@ -126,10 +123,10 @@ export async function duplicateBinder(
     pageId: pageIdMap.get(s.pageId)!,
   }));
 
-  await db.transaction(async (tx) => {
-    await tx.insert(binders).values(copy);
-    if (copiedPages.length) await tx.insert(pages).values(copiedPages);
-    if (copiedSlots.length) await tx.insert(slots).values(copiedSlots);
+  db.transaction((tx) => {
+    tx.insert(binders).values(copy).run();
+    if (copiedPages.length) tx.insert(pages).values(copiedPages).run();
+    if (copiedSlots.length) tx.insert(slots).values(copiedSlots).run();
   });
   return copy;
 }

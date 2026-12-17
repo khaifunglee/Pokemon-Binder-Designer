@@ -13,8 +13,9 @@ collectors. It mirrors physical card binders digitally:
 - Fill pockets with cards: search or browse by set, drag & drop, tap-to-place,
   CSV import (TCGplayer / pkmnbindr / Collectr), or **mirror capture**, which
   walks a real binder pocket by pocket.
-- **Auto-organize** a whole binder in one tap by a sort strategy (master-set,
-  colour, Pokédex, rarity, custom). A shuffle animation covers the compute time.
+- **Organize** a collection binder in two taps: pick a sort (Energy type, Colour, Rarity,
+  Pokédex, Master set), check the preview, tap Apply. Colour reads the card art in the
+  background. The page you were on plays a card-move animation.
 - Track the collection: per-set checklists, completion %, missing cards, and
   cost-to-complete from TCGplayer market prices converted to a display currency.
 - **Physical re-sort**: diff the current layout against the sorted target and
@@ -59,7 +60,11 @@ src/
     variantService.ts   Add / remove a manual variant
     appSettings.ts      app_settings get/set (catalogue onboarding + re-check timestamps)
     binders.ts cards.ts slots.ts            CRUD for binders/pages, card queries, pocket ops
-    organize.ts movePlan.ts                 Auto-organize + physical re-sort plan
+    organize.ts movePlan.ts                 Organize plans (build / fingerprint-guarded apply) + physical re-sort plan
+    binderGuards.ts     assertCollectionBinder
+    pageService.ts      Move / delete a page (two-phase renumbering)
+    colourService.ts    card_colours readings, colour to-do list, colour overrides
+    restoreWrites.ts    The restore's table writes (shared by restore and its tests)
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
     stackingService.ts statsService.ts      Variant (un)stacking; statsService.loadOwnedList (collection binder owned list)
     priceService.ts     Per-card REST price refresh (24h TTL, missing cards only), replaces stored prices
@@ -74,9 +79,14 @@ src/
                         syncPocketsTolerant keeps pocket sync going past a bad pocket
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
-    binder/             layout, provision, dnd, stacking, sort, organize (packed sorts), ownedList (By set / Newest first),
+    binder/             layout, provision, dnd, stacking, sort, organize (sequences + plans), ownedList (By set / Newest first),
                         completion, diff (move engine), moveText (phrasing),
-                        badges (pocket variant badges + labels)
+                        badges (pocket variant badges + labels), groupKeys (group keys,
+                        labels, saved group order), rarity (ladder from real TCGdex rarities),
+                        fingerprint (pocket fingerprint), preview (preview pages + summary),
+                        pageMoves (per-page moves for the Apply animation), pageOps
+    colour/             classify (pixel reading of the artwork window), resolve (the user's
+                        colour rules → group)
     import/             csv (RFC 4180 parser), formats (header detection + one adapter per
                         platform, skip reasons), resolve (resolveImport loads; pure resolveRows
                         matches set/card/variant), setAliases (hand-kept set-name aliases),
@@ -100,8 +110,11 @@ src/
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
-                        ShuffleOverlay), StatsScreen (dispatches by binder kind), OwnedListScreen
+                        CardMoveOverlay, MovePageModal), OrganizePreviewScreen (+ GroupChipStrip,
+                        PreviewPageDetail), StatsScreen (dispatches by binder kind), OwnedListScreen
                         (collection binders), mirror capture, move list
+    colour/             colourQueue (background batches), skiaDecode + fetchImageBytes,
+                        ColourStatusLine, colourGroupMenu (pocket-menu colour fix)
     cards/              card picker (sets → cards), CardFace (image or name/number placeholder),
                         image cache helpers, placement
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
@@ -115,6 +128,7 @@ src/
   navigation/types.ts   RootStackParamList (typed route params)
   state/uiStore.ts      Zustand: "last placed pocket" signal for the sleeve animation
   state/syncStore.ts    Zustand: catalogue sync phase + message for onboarding and the status line
+  state/colourStore.ts  Zustand: colour queue running / pending / readingsVersion
 ```
 
 The layering rule: `features/` calls `db/` services, `db/` services call pure
@@ -139,11 +153,13 @@ validator's column lists drift from `src/db/schema.ts`.
   `manual_variants`, all JSON), `card_prices` (card_id + variant →
   `market_usd`, `fetched_at`; kept separate because prices are volatile).
 - **User data:** `binders` (layout, `kind`, `template_scope`, `sort_strategy`, `visual_theme`,
-  and `variant_stacking`; these are independent fields) → `pages` → `slots`
+  `group_order` and `variant_stacking`; these are independent fields) → `pages` → `slots`
   (one card per pocket, no quantity; `dex_number` and `seen_card_id` for template pockets).
   An empty pocket is a real row with `card_id = null`. Every pocket is movable.
 - **`collection`** (card_id + variant, `has_spares`; a row means owned) is the source of truth for
   ownership, independent of binder placement.
+- **Colour:** `cards.colour_override` (the user's fix, backed up) and `card_colours` (a cache
+  of art readings: status, art group, hue, lightness, algorithm version; not backed up).
 - **Support:** `exchange_rates` and `app_settings` (display currency).
 
 ### Startup
@@ -158,6 +174,8 @@ App → useDbReady
      (0006 turns copy counts into `has_spares`; 0007 drops the count columns)
      (0008 adds binders.kind/template_scope and slots.dex_number/seen_card_id; backup
       schema version 9, UPGRADES[8] = addTemplateColumns)
+     (0009 renames sort 'colour' to 'energy-type', adds group_order, colour_override and
+      card_colours; backup schema version 10, UPGRADES[9] = addStep7Columns)
      then repairStoredData(): clean binder names only (no-op on clean data; failure
      never blocks start; one "Data adjusted" alert)
   2. not onboarded → OnboardingScreen: runOnboarding()
@@ -167,6 +185,7 @@ App → useDbReady
   3. onboarded → render navigation; background runStartupSync():
        ingestSets() → sync unsynced sets → daily re-check (recent/image-less sets,
        re-opened top-ups, unpriced cards weekly) → runVariantTopUp()
+     then requestColourWork() (also after onboarding, a placement and an import)
   Progress: useSyncStore (SyncStatusLine) + `[catalogue]` console lines (dev).
 ```
 
@@ -204,15 +223,30 @@ Every REST card write stores and replaces prices. Checklists and collection bind
   gesture → `db/slots.ts` (`placeCard`, `swapSlotContents`, …), then `lib/binder/stacking`
   decides stack vs. new pocket. The live query re-renders, and `uiStore.notePlacement`
   triggers the sleeve animation on that pocket only.
-- **Auto-organize:** a tap starts `ShuffleOverlay` immediately →
-  `db/organize.prepareOrganize` loads pockets and cards → `lib/binder/sort` +
-  `organize.planOrganize` produce only the changed pockets → one transaction →
-  binder `sort_strategy` is recorded. The overlay has a minimum duration and acts
-  as the loading state.
-- **Physical re-sort:** `db/movePlan.computeMovePlan` reuses `prepareOrganize`
-  for the target → `lib/binder/diff.computeMoves` + `batchInstructions` →
-  `moveText` phrasing → `MoveListScreen` checklist → "Done" commits via
-  `autoOrganize`. It reaches the same target because the planning is deterministic.
+- **Organize (collection binders):** ⇅ → "Organize by" sheet → `OrganizePreviewScreen`.
+  After first paint, `db/organize.buildOrganizePlan` loads pockets, cards and colour readings,
+  `lib/colour/resolve` gives each card its colour group, `lib/binder/organize` builds the
+  sequence (groups in the saved or chip order, each on a fresh page) and the target →
+  `lib/binder/preview` renders it. The plan is a snapshot; "Colours updated · Refresh"
+  rebuilds it. Apply → `applyOrganizePlan` re-reads the pockets inside one synchronous
+  transaction, refuses with `'stale'` if the fingerprint changed, else writes the changed
+  pockets, added pages, `sort_strategy`, `group_order` and `updated_at`. The preview
+  `popTo`s the binder with `appliedMoves` (`lib/binder/pageMoves`) and `CardMoveOverlay`
+  animates that page (≤ 2 × pockets sprites; destination pockets hidden until it ends).
+- **Colour work:** `features/colour/colourQueue` (single-flight, debounced 3 s) takes
+  `colourService.listColourTodos` in batches of 10 → `fetchImageBytes` (15 s timeout) →
+  Skia decode → `lib/colour/classify` → `saveColourReading`. Failures stay pending and are
+  logged; a 404 is stored as no-image. `useColourStore` drives the status line and the
+  preview's refresh offer.
+- **Physical re-sort:** `db/movePlan.computeMovePlan` builds the same plan
+  (`prepareOrganizePlan`, saved `group_order` included) → `lib/binder/diff.computeMoves` +
+  `batchInstructions` → `moveText` phrasing → `MoveListScreen` checklist → "Done" applies
+  that plan with `applyOrganizePlan`. If the binder changed meanwhile it warns, with
+  "Update anyway" (`autoOrganize`).
+- **Page tools:** tap "Page N / M" → Move page… (`MovePageModal`) or Delete page… →
+  `db/pageService` (one transaction, two-phase `page_index` renumbering under the unique
+  index; delete never touches `collection`).
+- **Colour fix:** pocket menu → "Colour group: …" → `colourService.setColourOverride`.
 - **CSV import:** document picker → `lib/import/csv` → `formats` (detect format)
   → `resolve` (`resolveImport` loads the catalogue, pure `resolveRows` matches set via
   cleaning + `setAliases`, card, and variant; a number match must also agree with the row's name via `namesAgree`, else it is a problem; collects skips and variant warnings) → preview
@@ -233,9 +267,10 @@ Every REST card write stores and replaces prices. Checklists and collection bind
 ### Performance notes
 
 - The expo-sqlite driver runs queries **synchronously on the JS thread**.
-  `runOrganize` yields about 80ms after starting the shuffle so the overlay can mount.
-- Animations are fixed-cost: about 16 Skia sprites for the shuffle and one sheet for
-  the page turn, never per card.
+  The organize preview builds its plan after first paint so the screen appears first;
+  colour decoding also runs on the JS thread, 10 cards per batch.
+- Animations are fixed-cost: the card-move overlay draws at most the returned page's
+  cards (≤ 2 × pockets), and the page turn is one sheet, never per card.
 - Drag edge-dwell is checked in a `useFrameCallback` worklet, not on finger
   movement.
 
@@ -287,10 +322,8 @@ in `docs/idea.md` lists what's next.
 - pkmnbindr and TCGplayer imports are locked against real exports. The Collectr format is
   **unverified** (built from documented columns; its export needs Collectr Pro).
 - Import + stacking only stacks within the import batch, not onto existing pockets.
-- Page deletion isn't built (the drag code assumes pages don't shrink mid-drag).
-- Under TCGdex, the exact-match rarity ladder may mis-order within a bucket
-  (cosmetic only).
-- Physical re-sort assumes the binder isn't edited digitally mid-checklist.
+- Physical re-sort warns, rather than blocks, when the binder is edited mid-checklist.
+- Colour groups are judged from pixels; per-card fixes cover the misses (e.g. Toedscool IR).
 
 **Release prep (not started)**
 - Icons and splash, `app.json` metadata (the bundle id is still

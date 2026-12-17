@@ -60,7 +60,8 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
 
 - `binders`: id, name, layout (2x2 | 3x3 | 3x4 | 4x4), kind (template | collection),
   template_scope (nullable; e.g. set + complete/master, Pokédex range, artist),
-  sort_strategy, visual_theme, variant_stacking (bool, collection binders only: on = a card's variants share one pocket
+  sort_strategy, group_order (JSON, nullable: the saved group order per grouped sort, collection
+  binders only), visual_theme, variant_stacking (bool, collection binders only: on = a card's variants share one pocket
   as badges, off = one pocket per owned variant), created_at, updated_at
 - `pages`: id, binder_id, page_index
 - `slots`: id, page_id, slot_index, card_id (nullable = empty pocket), variant,
@@ -69,12 +70,18 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
 - `cards` (from TCGdex): id, name, set_id, number, rarity, supertype, types[], dex_ids[]
   (column `national_pokedex_numbers`), illustrator (nullable), image_small_uri,
   image_large_uri, variants[] (merged), flag_variants[], price_variants[] (null = not
-  checked, [] = no TCGplayer data), price_checked_at, manual_variants[] (user-only)
+  checked, [] = no TCGplayer data), price_checked_at, manual_variants[] (user-only),
+  colour_override (nullable; the user's colour group fix, backed up)
+- `card_colours` (cache, not backed up): card_id, image_uri, algorithm_version, status
+  (measured | no-image), art_group, hue, lightness, computed_at. Recomputed when the image or
+  `ALGORITHM_VERSION` changes.
 - `sets`: TCGdex set row + cards_ingested_at (GraphQL-synced), placeholder_flags,
   variants_checked_at
 - `collection`: card_id, variant, has_spares (a row = owned; source of truth for "what I own").
   Template binders and checklists are both views over it.
-- `kind` (default 'collection'), `template_scope`, `slots.dex_number` and `slots.seen_card_id`
+- Step 7 (migration 0009) renamed `sort_strategy` 'colour' to 'energy-type', added
+  'colour-gradient', `binders.group_order`, `cards.colour_override` and `card_colours`.
+  `kind` (default 'collection'), `template_scope`, `slots.dex_number` and `slots.seen_card_id`
   landed in step 5 (migration 0008). `illustrator` and the variant
   columns landed in step 2 (migration 0005); the merged-slot columns were removed in step 1
   (migration 0004). Step 4a (migrations 0006–0007) replaced copy counts with `has_spares` and
@@ -84,8 +91,9 @@ Product decisions and per-feature verdicts: `docs/idea.md` (concept review 2026-
 
 - Add a card to a binder in ≤ 3 steps
 - Reorganize an entire collection binder in 2 taps: pick a sort, see a preview, tap Apply.
-  The card-move animation plays while the re-sort computes off-thread, so the animation
-  is the loading state. (Changed from 1 tap on 2026-11-22, for preview → Apply.)
+  The preview computes the plan; Apply writes it in one transaction (refused if the binder
+  changed), then the binder page plays the card-move animation. (Changed from 1 tap on
+  2026-11-22, for preview → Apply; the write-then-animate order is D42, 2026-12-17.)
 - 60fps on animations — profile on low-end Android, not just simulator
 
 ## MVP scope — build ONLY these (in order)
@@ -112,11 +120,12 @@ plan → approval → tested commits:
    - no drag & drop in templates
    - Status: merged as PR #6 (2026-12-14)
 6. Template stats / cost-to-complete, labelled as TCGplayer estimates with a date.
-   - Status: implemented on `feat/step6-template-stats` (2026-12-15), reviewed, Simulator check passed, PR open
+   - Status: merged as PR #7 (2026-12-15)
 7. Collection binders:
    - split colour into energy type + colour gradient (hue from card image, cached)
    - preview → Apply with the per-page card-move animation
    - page deletion, the rarity ladder fix, and the stale re-sort plan warning
+   - Status: built on `feat/step7-collection-binders` (2026-12-17); final review and Simulator check pending
 8. Device test pass: mirror capture + physical re-sort on real binders, and the 60fps
    pass with imported Collectr data.
 

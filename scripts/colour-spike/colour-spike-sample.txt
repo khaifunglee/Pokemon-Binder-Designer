@@ -1,0 +1,140 @@
+base1-10|Mewtwo|https://assets.tcgdex.net/en/base/base1/10/low.webp|["Psychic"]|Pokémon|Rare
+base1-15|Venusaur|https://assets.tcgdex.net/en/base/base1/15/low.webp|["Grass"]|Pokémon|Rare
+base1-2|Blastoise|https://assets.tcgdex.net/en/base/base1/2/low.webp|["Water"]|Pokémon|Rare
+base1-4|Charizard|https://assets.tcgdex.net/en/base/base1/4/low.webp|["Fire"]|Pokémon|Rare
+base1-58|Pikachu|https://assets.tcgdex.net/en/base/base1/58/low.webp|["Lightning"]|Pokémon|Common
+sv01-009|Spewpa|https://assets.tcgdex.net/en/sv/sv01/009/low.webp|["Grass"]|Pokémon|Common
+sv01-022|Dolliv|https://assets.tcgdex.net/en/sv/sv01/022/low.webp|["Grass"]|Pokémon|Common
+sv01-059|Cetoddle|https://assets.tcgdex.net/en/sv/sv01/059/low.webp|["Water"]|Pokémon|Common
+sv01-103|Espathra|https://assets.tcgdex.net/en/sv/sv01/103/low.webp|["Psychic"]|Pokémon|Uncommon
+sv01-139|Forretress|https://assets.tcgdex.net/en/sv/sv01/139/low.webp|["Metal"]|Pokémon|Uncommon
+sv01-143|Iron Treads ex|https://assets.tcgdex.net/en/sv/sv01/143/low.webp|["Metal"]|Pokémon|Double rare
+sv01-149|Staravia|https://assets.tcgdex.net/en/sv/sv01/149/low.webp|["Colorless"]|Pokémon|Common
+sv01-172|Energy Search|https://assets.tcgdex.net/en/sv/sv01/172/low.webp|[]|Trainer|Common
+sv01-177|Katy|https://assets.tcgdex.net/en/sv/sv01/177/low.webp|[]|Trainer|Uncommon
+sv01-180|Nemona|https://assets.tcgdex.net/en/sv/sv01/180/low.webp|[]|Trainer|Common
+sv01-201|Toedscool|https://assets.tcgdex.net/en/sv/sv01/201/low.webp|["Grass"]|Pokémon|Illustration rare
+sv01-224|Arcanine ex|https://assets.tcgdex.net/en/sv/sv01/224/low.webp|["Fire"]|Pokémon|Ultra Rare
+sv01-241|Professor's Research|https://assets.tcgdex.net/en/sv/sv01/241/low.webp|[]|Trainer|Ultra Rare
+sv01-243|Spidops ex|https://assets.tcgdex.net/en/sv/sv01/243/low.webp|["Grass"]|Pokémon|Special illustration rare
+sv02-020|Nymble|https://assets.tcgdex.net/en/sv/sv02/020/low.webp|["Grass"]|Pokémon|Common
+sv02-039|Charcadet|https://assets.tcgdex.net/en/sv/sv02/039/low.webp|["Fire"]|Pokémon|Common
+sv02-057|Frigibax|https://assets.tcgdex.net/en/sv/sv02/057/low.webp|["Water"]|Pokémon|Common
+sv02-064|Raichu|https://assets.tcgdex.net/en/sv/sv02/064/low.webp|["Lightning"]|Pokémon|Uncommon
+sv02-135|Tyranitar|https://assets.tcgdex.net/en/sv/sv02/135/low.webp|["Darkness"]|Pokémon|Rare
+sv02-157|Dudunsparce|https://assets.tcgdex.net/en/sv/sv02/157/low.webp|["Colorless"]|Pokémon|Uncommon
+sv02-160|Slakoth|https://assets.tcgdex.net/en/sv/sv02/160/low.webp|["Colorless"]|Pokémon|Common
+sv02-165|Corvisquire|https://assets.tcgdex.net/en/sv/sv02/165/low.webp|["Colorless"]|Pokémon|Uncommon
+sv02-223|Grafaiai|https://assets.tcgdex.net/en/sv/sv02/223/low.webp|["Darkness"]|Pokémon|Illustration rare
+sv03-031|Numel|https://assets.tcgdex.net/en/sv/sv03/031/low.webp|["Fire"]|Pokémon|Common
+sv03-048|Buizel|https://assets.tcgdex.net/en/sv/sv03/048/low.webp|["Water"]|Pokémon|Common
+sv03-050|Tympole|https://assets.tcgdex.net/en/sv/sv03/050/low.webp|["Water"]|Pokémon|Common
+sv03-109|Whiscash|https://assets.tcgdex.net/en/sv/sv03/109/low.webp|["Fighting"]|Pokémon|Uncommon
+sv03-153|Melmetal ex|https://assets.tcgdex.net/en/sv/sv03/153/low.webp|["Metal"]|Pokémon|Double rare
+sv03-203|Larvitar|https://assets.tcgdex.net/en/sv/sv03/203/low.webp|["Fighting"]|Pokémon|Illustration rare
+sv03.5-004|Charmander|https://assets.tcgdex.net/en/sv/sv03.5/004/low.webp|["Fire"]|Pokémon|Common
+sv03.5-012|Butterfree|https://assets.tcgdex.net/en/sv/sv03.5/012/low.webp|["Grass"]|Pokémon|Uncommon
+sv03.5-025|Pikachu|https://assets.tcgdex.net/en/sv/sv03.5/025/low.webp|["Lightning"]|Pokémon|Common
+sv03.5-032|Nidoran♂|https://assets.tcgdex.net/en/sv/sv03.5/032/low.webp|["Darkness"]|Pokémon|Common
+sv03.5-035|Clefairy|https://assets.tcgdex.net/en/sv/sv03.5/035/low.webp|["Psychic"]|Pokémon|Common
+sv03.5-051|Dugtrio|https://assets.tcgdex.net/en/sv/sv03.5/051/low.webp|["Fighting"]|Pokémon|Uncommon
+sv03.5-088|Grimer|https://assets.tcgdex.net/en/sv/sv03.5/088/low.webp|["Darkness"]|Pokémon|Common
+sv03.5-094|Gengar|https://assets.tcgdex.net/en/sv/sv03.5/094/low.webp|["Psychic"]|Pokémon|Rare
+sv03.5-117|Seadra|https://assets.tcgdex.net/en/sv/sv03.5/117/low.webp|["Water"]|Pokémon|Uncommon
+sv03.5-132|Ditto|https://assets.tcgdex.net/en/sv/sv03.5/132/low.webp|["Colorless"]|Pokémon|Rare
+sv03.5-143|Snorlax|https://assets.tcgdex.net/en/sv/sv03.5/143/low.webp|["Colorless"]|Pokémon|Uncommon
+sv03.5-150|Mewtwo|https://assets.tcgdex.net/en/sv/sv03.5/150/low.webp|["Psychic"]|Pokémon|Rare
+sv03.5-173|Pikachu|https://assets.tcgdex.net/en/sv/sv03.5/173/low.webp|["Lightning"]|Pokémon|Illustration rare
+sv04-004|Pansage|https://assets.tcgdex.net/en/sv/sv04/004/low.webp|["Grass"]|Pokémon|Common
+sv04-030|Horsea|https://assets.tcgdex.net/en/sv/sv04/030/low.webp|["Water"]|Pokémon|Common
+sv04-085|Tinkaton|https://assets.tcgdex.net/en/sv/sv04/085/low.webp|["Psychic"]|Pokémon|Uncommon
+sv04-086|Scream Tail|https://assets.tcgdex.net/en/sv/sv04/086/low.webp|["Psychic"]|Pokémon|Uncommon
+sv04-187|Iron Moth|https://assets.tcgdex.net/en/sv/sv04/187/low.webp|["Fire"]|Pokémon|Illustration rare
+sv04-207|Brute Bonnet|https://assets.tcgdex.net/en/sv/sv04/207/low.webp|["Darkness"]|Pokémon|Illustration rare
+sv04-245|Garchomp ex|https://assets.tcgdex.net/en/sv/sv04/245/low.webp|["Water"]|Pokémon|Special illustration rare
+sv04-249|Iron Valiant ex|https://assets.tcgdex.net/en/sv/sv04/249/low.webp|["Psychic"]|Pokémon|Special illustration rare
+sv04.5-064|Varoom|https://assets.tcgdex.net/en/sv/sv04.5/064/low.webp|["Metal"]|Pokémon|Common
+sv04.5-074|Maushold|https://assets.tcgdex.net/en/sv/sv04.5/074/low.webp|["Colorless"]|Pokémon|Uncommon
+sv04.5-151|Natu|https://assets.tcgdex.net/en/sv/sv04.5/151/low.webp|["Psychic"]|Pokémon|Shiny rare
+sv04.5-160|Mimikyu|https://assets.tcgdex.net/en/sv/sv04.5/160/low.webp|["Psychic"]|Pokémon|Shiny rare
+sv04.5-181|Murkrow|https://assets.tcgdex.net/en/sv/sv04.5/181/low.webp|["Darkness"]|Pokémon|Shiny rare
+sv05-003|Seedot|https://assets.tcgdex.net/en/sv/sv05/003/low.webp|["Grass"]|Pokémon|Common
+sv05-009|Roserade|https://assets.tcgdex.net/en/sv/sv05/009/low.webp|["Grass"]|Pokémon|Uncommon
+sv05-016|Deerling|https://assets.tcgdex.net/en/sv/sv05/016/low.webp|["Grass"]|Pokémon|Common
+sv05-023|Rellor|https://assets.tcgdex.net/en/sv/sv05/023/low.webp|["Grass"]|Pokémon|Common
+sv05-037|Centiskorch|https://assets.tcgdex.net/en/sv/sv05/037/low.webp|["Fire"]|Pokémon|Uncommon
+sv05-047|Wiglett|https://assets.tcgdex.net/en/sv/sv05/047/low.webp|["Water"]|Pokémon|Common
+sv05-096|Great Tusk|https://assets.tcgdex.net/en/sv/sv05/096/low.webp|["Fighting"]|Pokémon|Uncommon
+sv05-127|Noctowl|https://assets.tcgdex.net/en/sv/sv05/127/low.webp|["Colorless"]|Pokémon|Common
+sv05-131|Delcatty|https://assets.tcgdex.net/en/sv/sv05/131/low.webp|["Colorless"]|Pokémon|Uncommon
+sv05-194|Farigiraf ex|https://assets.tcgdex.net/en/sv/sv05/194/low.webp|["Darkness"]|Pokémon|Ultra Rare
+sv06-010|Illumise|https://assets.tcgdex.net/en/sv/sv06/010/low.webp|["Grass"]|Pokémon|Common
+sv06-023|Sinistcha ex|https://assets.tcgdex.net/en/sv/sv06/023/low.webp|["Grass"]|Pokémon|Double rare
+sv06-040|Hearthflame Mask Ogerpon ex|https://assets.tcgdex.net/en/sv/sv06/040/low.webp|["Fire"]|Pokémon|Double rare
+sv06-042|Poliwhirl|https://assets.tcgdex.net/en/sv/sv06/042/low.webp|["Water"]|Pokémon|Common
+sv06-047|Corphish|https://assets.tcgdex.net/en/sv/sv06/047/low.webp|["Water"]|Pokémon|Common
+sv06-155|Lana's Aid|https://assets.tcgdex.net/en/sv/sv06/155/low.webp|[]|Trainer|Uncommon
+sv06-191|Magcargo ex|https://assets.tcgdex.net/en/sv/sv06/191/low.webp|["Fire"]|Pokémon|Ultra Rare
+sv06-202|Bloodmoon Ursaluna ex|https://assets.tcgdex.net/en/sv/sv06/202/low.webp|["Colorless"]|Pokémon|Ultra Rare
+sv06-209|Perrin|https://assets.tcgdex.net/en/sv/sv06/209/low.webp|[]|Trainer|Ultra Rare
+sv06.5-085|Pecharunt ex|https://assets.tcgdex.net/en/sv/sv06.5/085/low.webp|["Darkness"]|Pokémon|Ultra Rare
+sv06.5-087|Colress's Tenacity|https://assets.tcgdex.net/en/sv/sv06.5/087/low.webp|[]|Trainer|Ultra Rare
+sv06.5-099|Basic Metal Energy|https://assets.tcgdex.net/en/sv/sv06.5/099/low.webp|["Metal"]|Energy|Hyper rare
+sv07-107|Archaludon|https://assets.tcgdex.net/en/sv/sv07/107/low.webp|["Metal"]|Pokémon|Rare
+sv07-116|Glameow|https://assets.tcgdex.net/en/sv/sv07/116/low.webp|["Colorless"]|Pokémon|Common
+sv07-175|Bravery Charm|https://assets.tcgdex.net/en/sv/sv07/175/low.webp|[]|Trainer|Hyper rare
+sv08-016|Vulpix|https://assets.tcgdex.net/en/sv/sv08/016/low.webp|["Fire"]|Pokémon|Common
+sv08-049|Bruxish|https://assets.tcgdex.net/en/sv/sv08/049/low.webp|["Water"]|Pokémon|Uncommon
+sv08-057|Pikachu ex|https://assets.tcgdex.net/en/sv/sv08/057/low.webp|["Lightning"]|Pokémon|Double rare
+sv08-067|Kilowattrel|https://assets.tcgdex.net/en/sv/sv08/067/low.webp|["Lightning"]|Pokémon|Uncommon
+sv08-074|Azumarill|https://assets.tcgdex.net/en/sv/sv08/074/low.webp|["Psychic"]|Pokémon|Uncommon
+sv08-080|Azelf|https://assets.tcgdex.net/en/sv/sv08/080/low.webp|["Psychic"]|Pokémon|Common
+sv08-095|Espathra|https://assets.tcgdex.net/en/sv/sv08/095/low.webp|["Psychic"]|Pokémon|Uncommon
+sv08-100|Annihilape|https://assets.tcgdex.net/en/sv/sv08/100/low.webp|["Fighting"]|Pokémon|Uncommon
+sv08-102|Phanpy|https://assets.tcgdex.net/en/sv/sv08/102/low.webp|["Fighting"]|Pokémon|Common
+sv08-109|Excadrill|https://assets.tcgdex.net/en/sv/sv08/109/low.webp|["Fighting"]|Pokémon|Common
+sv08-119|Hydreigon ex|https://assets.tcgdex.net/en/sv/sv08/119/low.webp|["Darkness"]|Pokémon|Double rare
+sv08-120|Shroodle|https://assets.tcgdex.net/en/sv/sv08/120/low.webp|["Darkness"]|Pokémon|Common
+sv08-158|Maushold|https://assets.tcgdex.net/en/sv/sv08/158/low.webp|["Colorless"]|Pokémon|Uncommon
+sv08-194|Shiinotic|https://assets.tcgdex.net/en/sv/sv08/194/low.webp|["Grass"]|Pokémon|Illustration rare
+sv08-205|Phanpy|https://assets.tcgdex.net/en/sv/sv08/205/low.webp|["Fighting"]|Pokémon|Illustration rare
+sv08-215|Durant ex|https://assets.tcgdex.net/en/sv/sv08/215/low.webp|["Grass"]|Pokémon|Ultra Rare
+sv08-217|Milotic ex|https://assets.tcgdex.net/en/sv/sv08/217/low.webp|["Water"]|Pokémon|Ultra Rare
+sv08-219|Pikachu ex|https://assets.tcgdex.net/en/sv/sv08/219/low.webp|["Lightning"]|Pokémon|Ultra Rare
+sv08-231|Drasna|https://assets.tcgdex.net/en/sv/sv08/231/low.webp|[]|Trainer|Ultra Rare
+sv08-235|Surfer|https://assets.tcgdex.net/en/sv/sv08/235/low.webp|[]|Trainer|Ultra Rare
+sv08-238|Pikachu ex|https://assets.tcgdex.net/en/sv/sv08/238/low.webp|["Lightning"]|Pokémon|Special illustration rare
+sv08-247|Pikachu ex|https://assets.tcgdex.net/en/sv/sv08/247/low.webp|["Lightning"]|Pokémon|Hyper rare
+sv08.5-008|Whimsicott|https://assets.tcgdex.net/en/sv/sv08.5/008/low.webp|["Grass"]|Pokémon|Rare
+sv08.5-041|Sylveon ex|https://assets.tcgdex.net/en/sv/sv08.5/041/low.webp|["Psychic"]|Pokémon|Double rare
+sv08.5-056|Sandy Shocks ex|https://assets.tcgdex.net/en/sv/sv08.5/056/low.webp|["Fighting"]|Pokémon|Double rare
+sv08.5-097|Black Belt's Training|https://assets.tcgdex.net/en/sv/sv08.5/097/low.webp|[]|Trainer|Common
+sv08.5-125|Professor's Research|https://assets.tcgdex.net/en/sv/sv08.5/125/low.webp|[]|Trainer|Common
+sv08.5-131|Treasure Tracker|https://assets.tcgdex.net/en/sv/sv08.5/131/low.webp|[]|Trainer|ACE SPEC Rare
+sv08.5-156|Sylveon ex|https://assets.tcgdex.net/en/sv/sv08.5/156/low.webp|["Psychic"]|Pokémon|Special illustration rare
+sv09-019|Nymble|https://assets.tcgdex.net/en/sv/sv09/019/low.webp|["Grass"]|Pokémon|Common
+sv09-038|Wingull|https://assets.tcgdex.net/en/sv/sv09/038/low.webp|["Water"]|Pokémon|Common
+sv09-074|Milcery|https://assets.tcgdex.net/en/sv/sv09/074/low.webp|["Psychic"]|Pokémon|Common
+sv09-083|Pancham|https://assets.tcgdex.net/en/sv/sv09/083/low.webp|["Fighting"]|Pokémon|Common
+sv09-092|Weezing|https://assets.tcgdex.net/en/sv/sv09/092/low.webp|["Darkness"]|Pokémon|Uncommon
+sv09-096|N's Purrloin|https://assets.tcgdex.net/en/sv/sv09/096/low.webp|["Darkness"]|Pokémon|Common
+sv09-101|Bombirdier|https://assets.tcgdex.net/en/sv/sv09/101/low.webp|["Darkness"]|Pokémon|Common
+sv09-106|Galarian Stunfisk|https://assets.tcgdex.net/en/sv/sv09/106/low.webp|["Metal"]|Pokémon|Common
+sv09-119|Furret|https://assets.tcgdex.net/en/sv/sv09/119/low.webp|["Colorless"]|Pokémon|Common
+sv09-142|Billy & O'Nare|https://assets.tcgdex.net/en/sv/sv09/142/low.webp|[]|Trainer|Common
+sv09-177|Salamence ex|https://assets.tcgdex.net/en/sv/sv09/177/low.webp|["Dragon"]|Pokémon|Ultra Rare
+sv10-041|Combusken|https://assets.tcgdex.net/en/sv/sv10/041/low.webp|["Fire"]|Pokémon|Common
+sv10-158|Arven's Skwovet|https://assets.tcgdex.net/en/sv/sv10/158/low.webp|["Colorless"]|Pokémon|Common
+sv10.5b-171|Victini|https://assets.tcgdex.net/en/sv/sv10.5b/171/low.webp|["Fire"]|Pokémon|Black White Rare
+sv10.5b-172|Zekrom ex|https://assets.tcgdex.net/en/sv/sv10.5b/172/low.webp|["Lightning"]|Pokémon|Black White Rare
+sv10.5w-172|Victini|https://assets.tcgdex.net/en/sv/sv10.5w/172/low.webp|["Fire"]|Pokémon|Black White Rare
+sv10.5w-173|Reshiram ex|https://assets.tcgdex.net/en/sv/sv10.5w/173/low.webp|["Fire"]|Pokémon|Black White Rare
+swsh11-066|Gengar|https://assets.tcgdex.net/en/swsh/swsh11/066/low.webp|["Psychic"]|Pokémon|Holo Rare
+swsh11-143|Snorlax|https://assets.tcgdex.net/en/swsh/swsh11/143/low.webp|["Colorless"]|Pokémon|Holo Rare
+swsh4-170|Pikachu V|https://assets.tcgdex.net/en/swsh/swsh4/170/low.webp|["Lightning"]|Pokémon|Ultra Rare
+swsh4-188|Pikachu VMAX|https://assets.tcgdex.net/en/swsh/swsh4/188/low.webp|["Lightning"]|Pokémon|Secret Rare
+swsh4-43|Pikachu V|https://assets.tcgdex.net/en/swsh/swsh4/43/low.webp|["Lightning"]|Pokémon|Holo Rare V
+swsh4-44|Pikachu VMAX|https://assets.tcgdex.net/en/swsh/swsh4/44/low.webp|["Lightning"]|Pokémon|Holo Rare VMAX
+swsh7-214|Umbreon VMAX|https://assets.tcgdex.net/en/swsh/swsh7/214/low.webp|["Darkness"]|Pokémon|Secret Rare
+swsh7-215|Umbreon VMAX|https://assets.tcgdex.net/en/swsh/swsh7/215/low.webp|["Darkness"]|Pokémon|Secret Rare
+swsh7-95|Umbreon VMAX|https://assets.tcgdex.net/en/swsh/swsh7/95/low.webp|["Darkness"]|Pokémon|Holo Rare VMAX

@@ -1,4 +1,4 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
@@ -15,13 +15,13 @@ import {
 import { partitionForCatalogue, restoredCardIds, type MissingCards } from '../lib/backup/missing';
 import { NOT_A_BACKUP, parseBackup, type RestoreData } from '../lib/backup/validate';
 import { errorSummary } from '../lib/errorSummary';
-import { mergeVariants } from '../lib/tcgdex/variants';
 import { UserFacingError } from '../lib/userFacingError';
 import { useUiStore } from '../state/uiStore';
 import { db, sqlite } from './client';
 import { readRawExport } from './rawExport';
-import { appSettings, binders, cards, collection, pages, sets, slots } from './schema';
-import { chunk, loadVariantSources } from './variantSources';
+import { applyRestoreWrites } from './restoreWrites';
+import { cards, sets } from './schema';
+import { chunk } from './variantSources';
 
 const BACKUP_DIR = `${FileSystem.documentDirectory}backups/`;
 // Same wording as parseBackup's size check, so both paths show one message.
@@ -207,62 +207,7 @@ export async function restoreBackup(
   // Sync callback with .all()/.run() only: drizzle's expo-sqlite transaction
   // commits as soon as the callback returns, so an awaited query would run
   // outside it and break the all-or-nothing guarantee. A throw rolls back.
-  db.transaction((tx) => {
-    // Every card whose manual or in-use variants change, before and after.
-    const affected = restoredCardIds(data);
-    const currentManual = tx
-      .select({ id: cards.id })
-      .from(cards)
-      .where(sql`${cards.manualVariants} != '[]'`)
-      .all();
-    for (const row of currentManual) affected.add(row.id);
-    for (const row of tx.selectDistinct({ id: collection.cardId }).from(collection).all()) {
-      affected.add(row.id);
-    }
-    for (const row of tx.selectDistinct({ id: slots.cardId }).from(slots).all()) {
-      if (row.id != null) affected.add(row.id);
-    }
-
-    // Children first, so foreign keys hold at every step.
-    tx.delete(slots).run();
-    tx.delete(pages).run();
-    tx.delete(binders).run();
-    tx.delete(collection).run();
-    tx.update(cards)
-      .set({ manualVariants: [] })
-      .where(sql`${cards.manualVariants} != '[]'`)
-      .run();
-
-    // Parents before children. Every batch stays under SQLite's conservative 999
-    // bound-variable limit: binders have 10 columns (90 rows = 900), slots 8 (100 rows = 800).
-    for (const batch of chunk(data.binders, 90)) tx.insert(binders).values(batch).run();
-    for (const batch of chunk(data.pages)) tx.insert(pages).values(batch).run();
-    for (const batch of chunk(data.slots)) tx.insert(slots).values(batch).run();
-    for (const batch of chunk(data.collection)) tx.insert(collection).values(batch).run();
-    for (const { cardId, variants } of data.manualVariants) {
-      tx.update(cards).set({ manualVariants: variants }).where(eq(cards.id, cardId)).run();
-    }
-
-    // Same rule as the catalogue sync: variants are always the merge of their sources.
-    const stored = loadVariantSources(tx, [...affected]);
-    for (const [cardId, sources] of stored) {
-      const variants = mergeVariants({
-        flags: sources.flags,
-        prices: sources.prices,
-        manual: sources.manual,
-        inUse: sources.inUse,
-      });
-      if (JSON.stringify(variants) === JSON.stringify(sources.variants)) continue;
-      tx.update(cards).set({ variants }).where(eq(cards.id, cardId)).run();
-    }
-
-    for (const setting of data.settings) {
-      tx.insert(appSettings)
-        .values(setting)
-        .onConflictDoUpdate({ target: appSettings.key, set: { value: sql`excluded.value` } })
-        .run();
-    }
-  });
+  db.transaction((tx) => applyRestoreWrites(tx, data));
 
   // The restore is committed by now; a failed prune only leaves an extra file,
   // so it must not report the restore itself as failed.

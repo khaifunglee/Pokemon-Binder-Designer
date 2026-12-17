@@ -29,6 +29,7 @@ export function restoredCardIds(restore: RestoreData): Set<string> {
   }
   for (const row of restore.collection) ids.add(row.cardId);
   for (const row of restore.manualVariants) ids.add(row.cardId);
+  for (const row of restore.colourOverrides) ids.add(row.cardId);
   return ids;
 }
 
@@ -66,6 +67,9 @@ export function partitionForCatalogue(
   const manualVariants = restore.manualVariants.filter(
     (row) => !noteUnknown(row.cardId),
   );
+  const colourOverrides = restore.colourOverrides.filter(
+    (row) => !noteUnknown(row.cardId),
+  );
 
   const setNames = restore.sets
     .filter((set) => set.cardIds.some((cardId) => unknown.has(cardId)))
@@ -74,7 +78,7 @@ export function partitionForCatalogue(
     .sort();
 
   return {
-    restore: { ...restore, slots, collection, manualVariants },
+    restore: { ...restore, slots, collection, manualVariants, colourOverrides },
     missing: { cardCount: unknown.size, setNames },
   };
 }

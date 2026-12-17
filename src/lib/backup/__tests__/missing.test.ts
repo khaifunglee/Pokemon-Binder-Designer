@@ -27,6 +27,10 @@ function restoreData(): RestoreData {
       { cardId: "known-1", variant: "normal" },
       { cardId: "gone-1", variant: "holofoil" },
     ],
+    colourOverrides: [
+      { cardId: "known-1", group: "blue" as const },
+      { cardId: "gone-1", group: "red" as const },
+    ],
     manualVariants: [
       { cardId: "known-1", variants: ["holofoil"] },
       { cardId: "gone-2", variants: ["holofoil"] },
@@ -273,6 +277,7 @@ describe("partitionForCatalogue edge cases", () => {
         slots: [],
         collection: [],
         manualVariants: [],
+        colourOverrides: [],
         settings: [],
         sets: [],
       },

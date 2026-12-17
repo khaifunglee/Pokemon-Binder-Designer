@@ -1,4 +1,6 @@
 import type { SortStrategy } from '../../db/schema';
+import type { ResolvedGroup } from '../colour/resolve';
+import { rarityBucket, rarityRank } from './rarity';
 
 /**
  * Sort comparators for auto-organize. Pure: callers join slot contents
@@ -18,6 +20,11 @@ export interface SortableEntry {
   nationalPokedexNumbers: number[];
   rarity: string | null;
   supertype: string;
+  /**
+   * Resolved colour reading; the DB layer fills it, and only the
+   * 'colour-gradient' sort needs it. Missing = not read yet ('pending').
+   */
+  colour?: { group: ResolvedGroup; hue: number | null; lightness: number | null };
 }
 
 /** Canonical TCG energy-type order for the colour strategy. */
@@ -33,28 +40,6 @@ const TYPE_ORDER = [
   'Fairy',
   'Dragon',
   'Colorless',
-] as const;
-
-/** Rarity ladder, common → rarest; unknown rarities sort after known. */
-const RARITY_ORDER = [
-  'Common',
-  'Uncommon',
-  'Rare',
-  'Rare Holo',
-  'Rare Holo EX',
-  'Rare Holo GX',
-  'Rare Holo V',
-  'Rare Holo VMAX',
-  'Rare Holo VSTAR',
-  'Double Rare',
-  'Rare Ultra',
-  'Ultra Rare',
-  'Rare Secret',
-  'Special Illustration Rare',
-  'Illustration Rare',
-  'Hyper Rare',
-  'Rare Rainbow',
-  'Promo',
 ] as const;
 
 /** "025a" → [25, "A"]; "TG12" → [Infinity+lex "TG", 12] handled via parts. */
@@ -100,7 +85,15 @@ export function typeRank(e: SortableEntry): number {
   return idx === -1 ? TYPE_ORDER.length : idx;
 }
 
-function compareColour(a: SortableEntry, b: SortableEntry): number {
+/** The ENERGY_GROUP_KEYS key for an entry, or 'other' (Pokémon with no known type). */
+export function energyGroupKey(e: SortableEntry): string {
+  if (e.supertype === 'Trainer') return 'trainer';
+  if (e.supertype !== 'Pokémon') return 'energy';
+  const type = e.types[0];
+  return TYPE_ORDER.some((known) => known === type) ? type.toLowerCase() : 'other';
+}
+
+function compareEnergyType(a: SortableEntry, b: SortableEntry): number {
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;
@@ -114,33 +107,8 @@ export function dexRank(e: SortableEntry): number {
     : Number.POSITIVE_INFINITY; // trainers/energies after all Pokémon
 }
 
-/**
- * Rarity buckets for page-grouped organizing, common → rarest. Matchers
- * run in order (most specific first) — keyword-based because the API's
- * rarity vocabulary keeps growing:
- *   0 commons + uncommons          4 illustration rares
- *   1 rares (holo, radiant…)       5 special illustration rares
- *   2 regular ex/V/GX/VMAX…        6 hyper/rainbow/secret/gold
- *   3 full arts / ultra rares      7 promos + unrecognized
- */
-const RARITY_BUCKETS: [RegExp, number][] = [
-  [/^(common|uncommon)$/, 0],
-  [/special illustration/, 5],
-  [/illustration/, 4],
-  [/(hyper|rainbow|secret|gold)/, 6],
-  [/(full art|ultra)/, 3],
-  [/(double rare|\bex\b|\bv\b|vmax|vstar|\bgx\b|prime|legend|break|ace spec|shiny)/, 2],
-  [/(rare|holo|radiant|amazing)/, 1],
-];
-
-export function rarityBucket(rarity: string | null): number {
-  if (rarity === null) return 7;
-  const r = rarity.toLowerCase();
-  for (const [pattern, bucket] of RARITY_BUCKETS) {
-    if (pattern.test(r)) return bucket;
-  }
-  return 7; // promos and anything unrecognized
-}
+// The ladder and bucket lookup live in rarity.ts; re-exported for organize.ts.
+export { rarityBucket };
 
 export const RARITY_BUCKET_COUNT = 8;
 
@@ -151,16 +119,31 @@ function comparePokedex(a: SortableEntry, b: SortableEntry): number {
   return compareMasterSet(a, b);
 }
 
-function rarityRank(e: SortableEntry): number {
-  if (e.rarity === null) return RARITY_ORDER.length + 1;
-  const idx = RARITY_ORDER.indexOf(e.rarity as (typeof RARITY_ORDER)[number]);
-  return idx === -1 ? RARITY_ORDER.length : idx;
+function compareRarity(a: SortableEntry, b: SortableEntry): number {
+  const ra = rarityRank(a.rarity);
+  const rb = rarityRank(b.rarity);
+  if (ra !== rb) return ra - rb;
+  return compareMasterSet(a, b);
 }
 
-function compareRarity(a: SortableEntry, b: SortableEntry): number {
-  const ra = rarityRank(a);
-  const rb = rarityRank(b);
-  if (ra !== rb) return ra - rb;
+/**
+ * Inside one colour group: measured cards by shifted hue (red wraps, so +20
+ * keeps pinkish reds beside reds), light to dark; achromatic cards (no hue)
+ * after hued ones; unmeasured cards last. Ties fall back to master-set order.
+ */
+function compareColourGradient(a: SortableEntry, b: SortableEntry): number {
+  const ca = a.colour ?? { group: 'pending', hue: null, lightness: null };
+  const cb = b.colour ?? { group: 'pending', hue: null, lightness: null };
+  const tier = (c: typeof ca) => (c.hue !== null ? 0 : c.lightness !== null ? 1 : 2);
+  if (tier(ca) !== tier(cb)) return tier(ca) - tier(cb);
+  if (ca.hue !== null && cb.hue !== null) {
+    const ha = (ca.hue + 20) % 360;
+    const hb = (cb.hue + 20) % 360;
+    if (ha !== hb) return ha - hb;
+  }
+  if (ca.lightness !== null && cb.lightness !== null && ca.lightness !== cb.lightness) {
+    return cb.lightness - ca.lightness;
+  }
   return compareMasterSet(a, b);
 }
 
@@ -178,8 +161,10 @@ export function sortEntries(
       return copy;
     case 'master-set':
       return copy.sort(compareMasterSet);
-    case 'colour':
-      return copy.sort(compareColour);
+    case 'colour-gradient':
+      return copy.sort(compareColourGradient);
+    case 'energy-type':
+      return copy.sort(compareEnergyType);
     case 'pokedex':
       return copy.sort(comparePokedex);
     case 'rarity':

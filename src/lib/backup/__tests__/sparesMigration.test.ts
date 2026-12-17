@@ -64,6 +64,7 @@ function v6Fixture(): BackupData {
       { card_id: 'c3', variant: 'holofoil', quantity_owned: 7 },
     ],
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
 }
@@ -138,6 +139,7 @@ function migrateFixture(fixture: BackupData) {
     slots: selectAll(db, 'slots'),
     collection: selectAll(db, 'collection'),
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
 

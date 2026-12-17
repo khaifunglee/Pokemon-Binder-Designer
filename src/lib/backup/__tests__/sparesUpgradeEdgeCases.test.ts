@@ -24,6 +24,7 @@ function v6(slots: RawRow[], collection: RawRow[] = [], stacking = 0): BackupDat
     slots,
     collection,
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
 }

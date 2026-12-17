@@ -12,6 +12,7 @@ function rawExport(): RawExport {
       { card_id: "b-7", variant: "normal", has_spares: 0 },
     ],
     manualVariants: [{ card_id: "a-1", manual_variants: ["holofoil"] }],
+    colourOverrides: [{ card_id: "a-1", colour_override: "blue" }],
     settings: [
       { key: "displayCurrency", value: "EUR" },
       { key: "catalogueOnboardedAt", value: "123" },

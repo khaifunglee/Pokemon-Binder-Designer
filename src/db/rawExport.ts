@@ -48,7 +48,16 @@ export function readRawExport(sqlite: RawReader): RawExport {
     .map((row) => ({ card_id: row.id, manual_variants: parseStringArray(row.manual_variants) }))
     .filter((row) => row.manual_variants.length > 0);
 
-  const referenced = referencedCardIds(slotsRows, collectionRows, manualVariants);
+  // colour_override arrived in migration 0009; the pre-update backup may run before it applies.
+  const cardColumns = sqlite.getAllSync<{ name: string }>('PRAGMA table_info(cards)', []);
+  const colourOverrides = cardColumns.some((column) => column.name === 'colour_override')
+    ? sqlite.getAllSync<{ card_id: string; colour_override: string }>(
+        'SELECT id AS card_id, colour_override FROM cards WHERE colour_override IS NOT NULL',
+        [],
+      )
+    : [];
+
+  const referenced = referencedCardIds(slotsRows, collectionRows, manualVariants, colourOverrides);
 
   const cardSets: RawExport['cardSets'] = [];
   for (const ids of chunk([...referenced])) {
@@ -68,6 +77,7 @@ export function readRawExport(sqlite: RawReader): RawExport {
     slots: slotsRows,
     collection: collectionRows,
     manualVariants,
+    colourOverrides,
     settings: settingsRows,
     cardSets,
   };

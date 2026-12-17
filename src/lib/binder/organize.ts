@@ -1,10 +1,6 @@
 import type { SortStrategy } from '../../db/schema';
-import {
-  compareMasterSet,
-  rarityBucket,
-  sortEntries,
-  typeRank,
-} from './sort';
+import { normaliseGroupOrder, RARITY_GROUP_KEYS, tailKeys } from './groupKeys';
+import { compareMasterSet, energyGroupKey, rarityBucket, sortEntries } from './sort';
 import type { SortableEntry } from './sort';
 
 /**
@@ -14,8 +10,8 @@ import type { SortableEntry } from './sort';
  * missing cards. The only intentional empties are page-break padding, so
  * each category (colour, rarity) or set (master-set) starts on a fresh
  * page; that's kept on purpose because real binders are laid out that
- * way. Pure; the DB layer applies the plan transactionally under the
- * shuffle overlay.
+ * way. Pure; the user previews the plan, then taps Apply and the DB layer
+ * writes it transactionally while the card-move animation plays.
  */
 
 export interface PocketContents {
@@ -52,26 +48,46 @@ function trimTrailingNulls(seq: (SortableEntry | null)[]): (SortableEntry | null
   return seq.slice(0, end);
 }
 
-/** Groups (rank-ordered) each starting on a fresh page. */
+export interface GroupSpan {
+  key: string;
+  /** Sequence index of the group's first card. */
+  start: number;
+  /** Sequence index after the group's last card (end exclusive). */
+  end: number;
+}
+
+export interface SequenceResult {
+  sequence: (SortableEntry | null)[];
+  /** Spans of the filled positions per group; empty for ungrouped sorts. */
+  groups: GroupSpan[];
+}
+
+/** Groups in `orderedKeys` order, each starting on a fresh page; empty groups add nothing. */
 function groupedSequence(
   entries: SortableEntry[],
-  rankOf: (e: SortableEntry) => number,
+  keyOf: (e: SortableEntry) => string,
+  orderedKeys: readonly string[],
   strategy: SortStrategy,
   slotsPerPage: number,
-): (SortableEntry | null)[] {
-  const byRank = new Map<number, SortableEntry[]>();
+): SequenceResult {
+  const byKey = new Map<string, SortableEntry[]>();
   for (const e of entries) {
-    const rank = rankOf(e);
-    const list = byRank.get(rank) ?? [];
+    const key = keyOf(e);
+    const list = byKey.get(key) ?? [];
     list.push(e);
-    byRank.set(rank, list);
+    byKey.set(key, list);
   }
-  const seq: (SortableEntry | null)[] = [];
-  for (const rank of [...byRank.keys()].sort((a, b) => a - b)) {
-    padToPageBreak(seq, slotsPerPage);
-    seq.push(...sortEntries(byRank.get(rank)!, strategy));
+  const sequence: (SortableEntry | null)[] = [];
+  const groups: GroupSpan[] = [];
+  for (const key of orderedKeys) {
+    const members = byKey.get(key);
+    if (!members || members.length === 0) continue;
+    padToPageBreak(sequence, slotsPerPage);
+    const start = sequence.length;
+    sequence.push(...sortEntries(members, strategy));
+    groups.push({ key, start, end: sequence.length });
   }
-  return seq;
+  return { sequence, groups };
 }
 
 /**
@@ -79,26 +95,29 @@ function groupedSequence(
  * - master-set: owned cards in release / set / collector order; each set
  *   starts on a fresh page.
  * - pokedex: dex order, non-Pokémon after, no page breaks.
- * - colour / rarity: categories sorted internally, each category starting
- *   on a fresh page (colour = energy type; rarity = coarse buckets).
+ * - energy-type / colour-gradient / rarity: groups in the saved group order
+ *   (then the fixed tail groups), each group starting on a fresh page.
  */
 export function buildSequence(
   entries: SortableEntry[],
   strategy: Exclude<SortStrategy, 'custom'>,
-  ctx: SequenceContext,
-): (SortableEntry | null)[] {
+  ctx: SequenceContext & { groupOrder?: readonly string[] },
+): SequenceResult {
   const { slotsPerPage } = ctx;
 
-  if (strategy === 'colour') {
-    return trimTrailingNulls(groupedSequence(entries, typeRank, 'colour', slotsPerPage));
-  }
-  if (strategy === 'rarity') {
-    return trimTrailingNulls(
-      groupedSequence(entries, (e) => rarityBucket(e.rarity), 'rarity', slotsPerPage),
-    );
+  if (strategy === 'energy-type' || strategy === 'colour-gradient' || strategy === 'rarity') {
+    const orderedKeys = [...normaliseGroupOrder(strategy, ctx.groupOrder), ...tailKeys(strategy)];
+    const keyOf =
+      strategy === 'energy-type'
+        ? energyGroupKey
+        : strategy === 'colour-gradient'
+          ? (e: SortableEntry) => e.colour?.group ?? 'pending'
+          : (e: SortableEntry) => RARITY_GROUP_KEYS[rarityBucket(e.rarity)];
+    const { sequence, groups } = groupedSequence(entries, keyOf, orderedKeys, strategy, slotsPerPage);
+    return { sequence: trimTrailingNulls(sequence), groups };
   }
   if (strategy === 'pokedex') {
-    return sortEntries(entries, 'pokedex');
+    return { sequence: sortEntries(entries, 'pokedex'), groups: [] };
   }
 
   // master-set
@@ -111,7 +130,7 @@ export function buildSequence(
     seq.push(e);
     previousSetId = e.setId;
   }
-  return trimTrailingNulls(seq);
+  return { sequence: trimTrailingNulls(seq), groups: [] };
 }
 
 /**
@@ -141,4 +160,113 @@ export function planFromSequence(
     if (!same) changes.push({ slotId: target.slotId, contents: newContents });
   }
   return changes;
+}
+
+/**
+ * A re-sort worked out but not yet written: what each pocket holds now, what it will
+ * hold, and enough context to apply it later only if the binder hasn't changed.
+ * The preview, the move list and Apply all read this one shape.
+ */
+export interface OrganizePlan {
+  binderId: string;
+  strategy: Exclude<SortStrategy, 'custom'>;
+  /** The full group order used (grouped sorts only); null for ungrouped sorts. */
+  groupOrder: string[] | null;
+  /** pocketFingerprint(current): Apply refuses the plan when the binder no longer matches. */
+  fingerprint: string;
+  slotsPerPage: number;
+  pagesToAdd: number;
+  /** Contents per existing ordinal (page order), null = empty pocket. */
+  current: (PocketContents | null)[];
+  /** Contents per ordinal after the re-sort, including the pockets of added pages. */
+  target: (PocketContents | null)[];
+  /** For each target ordinal, the current ordinal its contents came from (null = empty). */
+  targetSource: (number | null)[];
+  groups: GroupSpan[];
+  /** Filled target pockets whose contents came from a different ordinal. */
+  movedCount: number;
+  /** Filled pockets still waiting for a colour reading (colour-gradient only, else 0). */
+  pendingColourCount: number;
+}
+
+export interface PlanTargets {
+  pagesToAdd: number;
+  target: (PocketContents | null)[];
+  targetSource: (number | null)[];
+  movedCount: number;
+}
+
+/**
+ * Lays a sequence onto the binder's pockets by ordinal (slot rows in page order),
+ * adding whole pages when the sequence runs past the last pocket. Every pocket past
+ * the end of the sequence is emptied.
+ */
+export function targetsFromSequence(
+  slots: readonly OrganizeSlot[],
+  sequence: readonly (SortableEntry | null)[],
+  slotsPerPage: number,
+): PlanTargets {
+  const ordinalBySlotId = new Map(slots.map((slot, ordinal) => [slot.slotId, ordinal] as const));
+  const pagesToAdd = Math.max(0, Math.ceil((sequence.length - slots.length) / slotsPerPage));
+  const pocketCount = slots.length + pagesToAdd * slotsPerPage;
+
+  const target: (PocketContents | null)[] = [];
+  const targetSource: (number | null)[] = [];
+  let movedCount = 0;
+  for (let ordinal = 0; ordinal < pocketCount; ordinal++) {
+    const entry = ordinal < sequence.length ? sequence[ordinal] : null;
+    if (entry === null) {
+      target.push(null);
+      targetSource.push(null);
+      continue;
+    }
+    const source = ordinalBySlotId.get(entry.slotId);
+    if (source === undefined) {
+      throw new Error('organize sequence names a pocket the binder does not have');
+    }
+    target.push(slots[source].contents);
+    targetSource.push(source);
+    if (source !== ordinal) movedCount++;
+  }
+  return { pagesToAdd, target, targetSource, movedCount };
+}
+
+function sameContents(a: PocketContents, b: PocketContents): boolean {
+  return a.cardId === b.cardId && a.variant === b.variant && a.condition === b.condition;
+}
+
+/**
+ * Data-loss guard: every filled current pocket must land in exactly one target pocket,
+ * holding exactly what it holds now. A plan that fails this would blank a pocket, so
+ * the caller throws before writing anything.
+ */
+export function assertPlanKeepsEveryCard(
+  current: readonly (PocketContents | null)[],
+  target: readonly (PocketContents | null)[],
+  targetSource: readonly (number | null)[],
+): void {
+  if (target.length !== targetSource.length) {
+    throw new Error('organize plan target and targetSource differ in length');
+  }
+  const placed = new Array<boolean>(current.length).fill(false);
+  for (let ordinal = 0; ordinal < target.length; ordinal++) {
+    const contents = target[ordinal];
+    const source = targetSource[ordinal];
+    if (source === null) {
+      if (contents !== null) throw new Error('organize plan fills a pocket with no source');
+      continue;
+    }
+    const sourceContents = source >= 0 && source < current.length ? current[source] : null;
+    if (sourceContents === null) {
+      throw new Error('organize plan takes a card from an empty or missing pocket');
+    }
+    if (placed[source]) throw new Error('organize plan places one pocket twice');
+    if (contents === null || !sameContents(contents, sourceContents)) {
+      throw new Error('organize plan target does not match its source pocket');
+    }
+    placed[source] = true;
+  }
+  current.forEach((contents, ordinal) => {
+    if (contents !== null && !placed[ordinal]) throw new Error('organize plan would drop a card');
+  });
 }

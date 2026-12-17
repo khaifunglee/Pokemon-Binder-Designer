@@ -28,6 +28,7 @@ function templateBackup(templateScope: unknown) {
         updated_at: 2,
         kind: 'template',
         template_scope: templateScope as string,
+        group_order: null,
       },
     ],
     pages: [{ id: 'p1', binder_id: 'b1', page_index: 0 }],
@@ -45,6 +46,7 @@ function templateBackup(templateScope: unknown) {
     ],
     collection: [],
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   });
 }
@@ -105,6 +107,7 @@ describe('parseBackup of an older (v8) backup', () => {
       ],
       collection: [],
       manualVariants: [],
+      colourOverrides: [],
       settings: {},
     });
     v8.sets = [{ id: 'sv01', name: 'Set', cardIds: ['sv01-001'] }] as never[];

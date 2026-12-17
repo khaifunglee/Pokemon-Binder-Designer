@@ -26,6 +26,7 @@ import {
 } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
 import type { ImportFormat, ParsedImport } from '../../lib/import/types';
+import { requestColourWork } from '../colour/colourQueue';
 import { variantLabel } from '../cards/variantLabels';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
@@ -106,6 +107,7 @@ export function ImportScreen({ route, navigation }: Props) {
         return;
       }
       const result = applyImport(db, binderId, resolution.matched);
+      requestColourWork(db);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const placed = placedPagesText(result.firstPage, result.lastPage);
       Alert.alert(
