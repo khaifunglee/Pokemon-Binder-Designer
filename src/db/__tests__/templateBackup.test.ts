@@ -1,9 +1,9 @@
 import { buildBackup } from '../../lib/backup/build';
 import { CURRENT_SCHEMA_VERSION } from '../../lib/backup/format';
 import { partitionForCatalogue } from '../../lib/backup/missing';
-import { parseBackup, type RestoreData } from '../../lib/backup/validate';
+import { parseBackup } from '../../lib/backup/validate';
 import { readRawExport, type RawReader } from '../rawExport';
-import { binders, collection, pages, slots } from '../schema';
+import { applyRestoreWrites } from '../restoreWrites';
 import {
   acknowledgePending,
   clearCatalogueCache,
@@ -54,16 +54,6 @@ afterEach(() => {
   target.close();
 });
 
-/** The same inserts restoreBackup makes, parents first, against a fresh database. */
-function insertRestore(t: TestDb, data: RestoreData): void {
-  t.db.transaction((tx) => {
-    for (const row of data.binders) tx.insert(binders).values(row).run();
-    for (const row of data.pages) tx.insert(pages).values(row).run();
-    for (const row of data.slots) tx.insert(slots).values(row).run();
-    for (const row of data.collection) tx.insert(collection).values(row).run();
-  });
-}
-
 describe('template binder backup round trip', () => {
   it('exports every scope type through the real export, validates and restores it', async () => {
     seedCatalogue(source.raw, SETS, CARDS);
@@ -107,7 +97,7 @@ describe('template binder backup round trip', () => {
     expect(missing.cardCount).toBe(0);
 
     seedCatalogue(target.raw, SETS, CARDS);
-    insertRestore(target, restore);
+    target.db.transaction((tx) => applyRestoreWrites(tx, restore));
     for (const id of [setId, dexId, artistId]) {
       const before = await getTemplateState(source.db, id);
       const after = await getTemplateState(target.db, id);

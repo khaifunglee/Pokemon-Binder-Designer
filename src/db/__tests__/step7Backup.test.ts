@@ -1,11 +1,9 @@
-import { eq, sql } from 'drizzle-orm';
-
 import { buildBackup } from '../../lib/backup/build';
 import { CURRENT_SCHEMA_VERSION } from '../../lib/backup/format';
 import { partitionForCatalogue } from '../../lib/backup/missing';
 import { parseBackup, type RestoreData } from '../../lib/backup/validate';
 import { readRawExport, type RawReader } from '../rawExport';
-import { binders, cards, collection, pages, slots } from '../schema';
+import { applyRestoreWrites } from '../restoreWrites';
 import { openTestDb, own, seedBinder, seedCards, type TestDb } from './helpers/nodeSqliteDb';
 
 function readerFor(t: TestDb): RawReader {
@@ -44,24 +42,6 @@ function exportAndParse(t: TestDb): RestoreData {
   return parsed.restore;
 }
 
-/** The writes restoreBackup makes for step 7 data, against a test database. */
-function applyRestore(t: TestDb, data: RestoreData): void {
-  t.db.transaction((tx) => {
-    tx.delete(slots).run();
-    tx.delete(pages).run();
-    tx.delete(binders).run();
-    tx.delete(collection).run();
-    tx.update(cards).set({ colourOverride: null }).where(sql`${cards.colourOverride} IS NOT NULL`).run();
-    for (const row of data.binders) tx.insert(binders).values(row).run();
-    for (const row of data.pages) tx.insert(pages).values(row).run();
-    for (const row of data.slots) tx.insert(slots).values(row).run();
-    for (const row of data.collection) tx.insert(collection).values(row).run();
-    for (const { cardId, group } of data.colourOverrides) {
-      tx.update(cards).set({ colourOverride: group }).where(eq(cards.id, cardId)).run();
-    }
-  });
-}
-
 function overrideOf(t: TestDb, cardId: string): string | null {
   const row = t.raw.prepare('SELECT colour_override AS value FROM cards WHERE id = ?').get(cardId) as
     | { value: string | null }
@@ -88,7 +68,7 @@ describe('step 7 backup round trip', () => {
     ]);
     target.raw.prepare("UPDATE cards SET colour_override = 'blue' WHERE id = 'c2'").run();
 
-    applyRestore(target, exportAndParse(source));
+    target.db.transaction((tx) => applyRestoreWrites(tx, exportAndParse(source)));
 
     expect(overrideOf(target, 'c1')).toBe('grey');
     expect(overrideOf(target, 'c2')).toBeNull();
