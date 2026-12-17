@@ -45,7 +45,10 @@ import { TemplateBinderView } from '../template/TemplateBinderView';
 import { DragOverlay } from './DragOverlay';
 import { exportPageAsPng } from './exportPage';
 import { PageGrid } from './PageGrid';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { ColourStatusLine } from '../colour/ColourStatusLine';
+import { buildColourGroupSheet, colourGroupEntryLabel } from '../colour/colourGroupMenu';
 import { PageTurnOverlay } from './PageTurnOverlay';
 import { GRID_GAP, PAGE_PADDING, pocketSize } from './spreadLayout';
 import { ShuffleOverlay } from './ShuffleOverlay';
@@ -152,6 +155,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const [currentPage, setCurrentPage] = useState(0);
   const [dragging, setDragging] = useState<PocketVM | null>(null);
   const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [organizing, setOrganizing] = useState(false);
   const organizingRef = useRef(false);
 
@@ -467,23 +471,26 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const touch = () => void touchBinder(db, binderId);
 
   const pocketMenu = (pocket: PocketVM) => {
-    const filled = pocket.slot.cardId != null;
-    const buttons = [
-      ...(filled
-        ? [{ text: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) }]
-        : []),
-      ...(filled
-        ? [
-            {
-              text: 'Clear pocket',
-              style: 'destructive' as const,
-              onPress: () => void clearSlot(db, pocket.slot.id).then(touch),
-            },
-          ]
-        : []),
-      { text: 'Cancel', style: 'cancel' as const },
-    ];
-    Alert.alert(pocket.cardName ?? 'Pocket', undefined, buttons);
+    const cardId = pocket.slot.cardId;
+    // Empty pockets have no menu: tap goes to the picker, and a long-press would only offer Cancel.
+    if (cardId == null) return;
+    // OptionSheet, not Alert: Android drops alert buttons past the third.
+    setSheet({
+      title: pocket.cardName ?? 'Pocket',
+      options: [
+        { label: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) },
+        {
+          label: colourGroupEntryLabel(db, cardId),
+          // OptionSheet calls onClose() then this; React batches both, so the second sheet wins.
+          onPress: () => setSheet(buildColourGroupSheet(db, cardId)),
+        },
+        {
+          label: 'Clear pocket',
+          destructive: true,
+          onPress: () => void clearSlot(db, pocket.slot.id).then(touch),
+        },
+      ],
+    });
   };
 
   const onPocketPress = (pocket: PocketVM) => {
@@ -653,6 +660,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           active={dragActive}
         />
       )}
+
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </View>
   );
 }
