@@ -13,8 +13,8 @@ import {
 
 import { db } from '../../db/client';
 import { computeMovePlan } from '../../db/movePlan';
-import type { MovePlan } from '../../db/movePlan';
-import { autoOrganize } from '../../db/organize';
+import type { MovePlan, OrganizeMovePlan } from '../../db/movePlan';
+import { applyOrganizePlan, autoOrganize } from '../../db/organize';
 import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
@@ -41,7 +41,8 @@ interface StepVM extends InstructionText {
 export function MoveListScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const strategy = 'strategy' in route.params ? route.params.strategy : null;
-  const [plan, setPlan] = useState<MovePlan | null>(null);
+  // Strategy plans also carry the organize plan snapshot that Done applies; template restore has none.
+  const [plan, setPlan] = useState<MovePlan | OrganizeMovePlan | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
 
@@ -84,20 +85,55 @@ export function MoveListScreen({ route, navigation }: Props) {
     return out;
   }, [plan]);
 
-  const commit = () => {
-    setCommitting(true);
-    const finish =
-      strategy === null ? applyTemplateRestore(db, binderId) : autoOrganize(db, binderId, strategy);
+  const finishCommit = (finish: Promise<unknown>, failureTitle: string, failureFallback: string) => {
     void finish
       .then(() => {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         navigation.goBack();
       })
       .catch((e) => {
-        console.warn('[moves] update failed', errorSummary(e));
+        console.warn('[movelist] update failed', errorSummary(e));
         setCommitting(false);
-        Alert.alert('Update failed', failureMessage(e, 'The app binder could not be updated.'));
+        Alert.alert(failureTitle, failureMessage(e, failureFallback));
       });
+  };
+
+  const commit = () => {
+    if (committing) return;
+    setCommitting(true);
+    if (strategy === null) {
+      finishCommit(applyTemplateRestore(db, binderId), 'Update failed', 'The app binder could not be updated.');
+      return;
+    }
+    if (!plan || !('plan' in plan)) return;
+    // Apply the plan the user followed, not a fresh sort: colour readings that arrived meanwhile must not change it.
+    let result: ReturnType<typeof applyOrganizePlan>;
+    try {
+      result = applyOrganizePlan(db, plan.plan);
+    } catch (e) {
+      console.warn('[movelist] apply failed', errorSummary(e));
+      setCommitting(false);
+      Alert.alert('Update failed', failureMessage(e, 'The app binder could not be updated.'));
+      return;
+    }
+    if (result.status === 'applied') {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      navigation.goBack();
+      return;
+    }
+    Alert.alert(
+      'Binder changed',
+      'This binder changed after the move list was made. Your real binder may not match.',
+      [
+        {
+          text: 'Update anyway',
+          onPress: () =>
+            finishCommit(autoOrganize(db, binderId, strategy), 'Update failed', 'The app binder could not be updated.'),
+        },
+        { text: 'Cancel', style: 'cancel', onPress: () => setCommitting(false) },
+      ],
+      { cancelable: true, onDismiss: () => setCommitting(false) },
+    );
   };
 
   if (!plan) {
@@ -119,6 +155,8 @@ export function MoveListScreen({ route, navigation }: Props) {
   }
 
   const allDone = checked.size === steps.length;
+  const pendingColourCount =
+    strategy === 'colour-gradient' && 'plan' in plan ? plan.plan.pendingColourCount : 0;
 
   return (
     <View style={styles.container}>
@@ -126,6 +164,13 @@ export function MoveListScreen({ route, navigation }: Props) {
         {plan.movingCount} card{plan.movingCount === 1 ? '' : 's'} move in{' '}
         {steps.length} step{steps.length === 1 ? '' : 's'} — work top to bottom.
       </Text>
+      {pendingColourCount > 0 && (
+        <Text style={styles.pendingNote}>
+          {pendingColourCount === 1
+            ? '1 card is still having its colour worked out and is at the end, under Not sorted yet.'
+            : `${pendingColourCount} cards are still having their colour worked out and are at the end, under Not sorted yet.`}
+        </Text>
+      )}
       <FlatList
         data={steps}
         keyExtractor={(s) => s.key}
@@ -185,6 +230,13 @@ const styles = StyleSheet.create({
     color: '#78909c',
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+  },
+  pendingNote: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: '#8a6d00',
+    backgroundColor: '#fff8e1',
   },
   step: {
     flexDirection: 'row',

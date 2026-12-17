@@ -381,6 +381,38 @@ describe('computeMovePlan', () => {
     expect(result.instructions.length).toBeGreaterThan(0);
   });
 
+  it("builds a colour-gradient move plan with the binder's saved group order", async () => {
+    seedColourBinder();
+    t.raw.prepare(`UPDATE binders SET group_order = '{"colour-gradient":["blue","red"]}' WHERE id = 'bc'`).run();
+
+    const result = await computeMovePlan(t.db, 'bc', 'colour-gradient');
+
+    expect(result.plan.groupOrder).toEqual(normaliseGroupOrder('colour-gradient', ['blue', 'red']));
+    expect(result.plan.groups[0]).toEqual({ key: 'blue', start: 0, end: 1 });
+  });
+
+  it('applies the snapshot target even when a colour reading arrives before Done', async () => {
+    seedColourBinder();
+    const result = await computeMovePlan(t.db, 'bc', 'colour-gradient');
+    expect(result.plan.pendingColourCount).toBe(2);
+    // waiting-1 gets measured while the user follows the list; a recompute would now put it under red.
+    addReading('waiting-1', 'red', 5, 0.9);
+
+    expect(applyOrganizePlan(t.db, result.plan).status).toBe('applied');
+
+    const placed = cardIds('bc');
+    expect(placed.slice(27, 29)).toEqual(['waiting-1', 'waiting-2']);
+    expect(placed.slice(0, 2)).toEqual(['red-art', 'fire-common']);
+  });
+
+  it('returns stale when a pocket changed after the move list was made', async () => {
+    seedGrowingBinder();
+    const result = await computeMovePlan(t.db, 'bg', 'master-set');
+    fillSlot(t.raw, 'bg-p0-s5', 'b2', 'normal');
+
+    expect(applyOrganizePlan(t.db, result.plan)).toEqual({ status: 'stale' });
+  });
+
   it('refuses a template binder', async () => {
     seedMasterSetBinder('bt');
     makeTemplate('bt');
