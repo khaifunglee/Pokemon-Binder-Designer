@@ -29,6 +29,7 @@ import { db } from '../../db/client';
 import { binders } from '../../db/schema';
 import { autoOrganize, organizePageGrowth } from '../../db/organize';
 import type { SortStrategy } from '../../db/schema';
+import { deletePage, movePage, pageCardCount } from '../../db/pageService';
 import { clearSlot, mergeSlotVariant, swapSlotContents } from '../../db/slots';
 import {
   countStackOff,
@@ -38,12 +39,15 @@ import {
 } from '../../db/stackingService';
 import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
+import { deletePageMessage } from '../../lib/binder/pageOps';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
+import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 import { TemplateBinderView } from '../template/TemplateBinderView';
 import { DragOverlay } from './DragOverlay';
 import { exportPageAsPng } from './exportPage';
+import { MovePageModal } from './MovePageModal';
 import { PageGrid } from './PageGrid';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
@@ -157,6 +161,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [organizing, setOrganizing] = useState(false);
+  // 1-based number of the page the Move page modal is open for; null = closed.
+  const [movingPageNumber, setMovingPageNumber] = useState<number | null>(null);
   const organizingRef = useRef(false);
 
   const listRef = useRef<FlatList<PageVM>>(null);
@@ -165,6 +171,11 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const currentPageRef = useRef(0);
   /** Target of an in-flight programmatic scroll; guards rapid taps. */
   const pendingTargetRef = useRef<number | null>(null);
+  /**
+   * Where to land once the live query delivers the page list that reflects a page
+   * move or delete. `isReflected` tells the stale list from the new one.
+   */
+  const afterPageWriteRef = useRef<{ index: number; isReflected: (list: PageVM[]) => boolean } | null>(null);
   const pagesRef = useRef<PageVM[]>(pages);
   pagesRef.current = pages;
   const draggingRef = useRef<PocketVM | null>(null);
@@ -460,6 +471,19 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edgeWatcherActive]);
 
+  // Pages arrive through a live query after the write commits, so navigating right after
+  // the write would scroll a stale list. Wait for the list that shows the change.
+  useEffect(() => {
+    const pending = afterPageWriteRef.current;
+    if (!pending || !pending.isReflected(pages)) return;
+    afterPageWriteRef.current = null;
+    const index = Math.max(0, Math.min(pending.index, pages.length - 1));
+    currentPageRef.current = index;
+    pendingTargetRef.current = null;
+    setCurrentPage(index);
+    listRef.current?.scrollToIndex({ index, animated: false });
+  }, [pages]);
+
   if (!binder) return <View style={styles.container} />;
 
   const executeMoveTo = (target: PocketVM) => {
@@ -469,6 +493,75 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   };
 
   const touch = () => void touchBinder(db, binderId);
+
+  const pageToolFailed = (e: unknown) => {
+    if (!isUserFacingError(e)) console.warn('[pages] page change failed', errorSummary(e));
+    Alert.alert('Page not changed', isUserFacingError(e) ? e.message : undefined);
+  };
+
+  const runDeletePage = async (pageIndex: number) => {
+    const page = pagesRef.current[pageIndex];
+    if (!page) return;
+    const deletedId = page.pageId;
+    try {
+      afterPageWriteRef.current = {
+        index: pageIndex,
+        isReflected: (list) => !list.some((p) => p.pageId === deletedId),
+      };
+      await deletePage(db, binderId, deletedId);
+    } catch (e) {
+      afterPageWriteRef.current = null;
+      pageToolFailed(e);
+    }
+  };
+
+  const confirmDeletePage = (pageIndex: number) => {
+    const page = pagesRef.current[pageIndex];
+    if (!page) return;
+    let cardCount = 0;
+    try {
+      cardCount = pageCardCount(db, page.pageId);
+    } catch (e) {
+      pageToolFailed(e);
+      return;
+    }
+    if (cardCount === 0) {
+      void runDeletePage(pageIndex);
+      return;
+    }
+    Alert.alert(`Delete page ${pageIndex + 1}?`, deletePageMessage(pageIndex + 1, cardCount), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void runDeletePage(pageIndex) },
+    ]);
+  };
+
+  const runMovePage = async (fromIndex: number, toIndex: number) => {
+    const movedId = pagesRef.current[fromIndex]?.pageId;
+    if (!movedId) return;
+    try {
+      afterPageWriteRef.current = {
+        index: toIndex,
+        isReflected: (list) => list[toIndex]?.pageId === movedId,
+      };
+      await movePage(db, binderId, fromIndex, toIndex);
+    } catch (e) {
+      afterPageWriteRef.current = null;
+      pageToolFailed(e);
+    }
+  };
+
+  const pageMenu = () => {
+    const pageIndex = Math.min(currentPageRef.current, pages.length - 1);
+    const buttons = [
+      { text: 'Move page…', onPress: () => setMovingPageNumber(pageIndex + 1) },
+      // A binder keeps at least one page, so the option is only offered with two or more.
+      ...(pages.length > 1
+        ? [{ text: 'Delete page…', style: 'destructive' as const, onPress: () => confirmDeletePage(pageIndex) }]
+        : []),
+      { text: 'Cancel', style: 'cancel' as const },
+    ];
+    Alert.alert(`Page ${pageIndex + 1}`, undefined, buttons);
+  };
 
   const pocketMenu = (pocket: PocketVM) => {
     const cardId = pocket.slot.cardId;
@@ -611,9 +704,11 @@ function CollectionBinderScreen({ route, navigation }: Props) {
               ‹
             </Text>
           </Pressable>
-          <Text style={styles.pageIndicator}>
-            Page {Math.min(currentPage + 1, pages.length)} / {pages.length}
-          </Text>
+          <Pressable onPress={pageMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Page tools">
+            <Text style={styles.pageIndicator}>
+              Page {Math.min(currentPage + 1, pages.length)} / {pages.length}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={() => goToPage(currentPageRef.current + 1)}
             hitSlop={12}
@@ -662,6 +757,17 @@ function CollectionBinderScreen({ route, navigation }: Props) {
       )}
 
       <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
+      <MovePageModal
+        visible={movingPageNumber !== null}
+        pageNumber={movingPageNumber ?? 1}
+        pageCount={pages.length}
+        onMove={(toNumber) => {
+          const fromNumber = movingPageNumber;
+          setMovingPageNumber(null);
+          if (fromNumber !== null) void runMovePage(fromNumber - 1, toNumber - 1);
+        }}
+        onCancel={() => setMovingPageNumber(null)}
+      />
     </View>
   );
 }
