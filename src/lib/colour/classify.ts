@@ -145,8 +145,16 @@ function circularMeanHue(hues: number[]): number | null {
   return (degrees + 360) % 360;
 }
 
+/** A truncated or empty decode would otherwise read undefined as NaN and save a bogus reading. */
+function assertPixelBuffer(rgba: Uint8Array, width: number, height: number): void {
+  if (!(width > 0) || !(height > 0) || rgba.length < width * height * 4) {
+    throw new Error('invalid pixel buffer');
+  }
+}
+
 /** The section 7.4 rules on an already-cropped artwork window. */
 export function classifyArtworkWindow(rgba: Uint8Array, width: number, height: number): ArtReading {
+  assertPixelBuffer(rgba, width, height);
   const pixelCount = width * height;
   const pixels: PixelColour[] = [];
   const binCounts = new Map<PixelBin, number>(); // insertion order breaks ties like the spike
@@ -233,6 +241,7 @@ function boxDownscaleRegion(
 
 /** Box-downscales to 80x112, crops the artwork window, then classifies it. */
 export function readArtwork(rgba: Uint8Array, width: number, height: number): ArtReading {
+  assertPixelBuffer(rgba, width, height);
   const window = boxDownscaleRegion(rgba, width, height, {
     left: Math.round(SCALED_WIDTH * ART_LEFT),
     top: Math.round(SCALED_HEIGHT * ART_TOP),

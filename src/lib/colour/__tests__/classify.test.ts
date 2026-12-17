@@ -96,3 +96,26 @@ describe('readArtwork', () => {
     expect(readArtwork(big, 160, 224)).toEqual(classifyArtworkWindow(cropped, cropWidth, cropHeight));
   });
 });
+
+describe('pixel buffer guard', () => {
+  it('throws on zero or negative dimensions and on a short buffer', () => {
+    expect(() => readArtwork(new Uint8Array(16), 0, 4)).toThrow();
+    expect(() => readArtwork(new Uint8Array(16), 4, -1)).toThrow();
+    expect(() => readArtwork(new Uint8Array(15), 2, 2)).toThrow();
+    expect(() => classifyArtworkWindow(new Uint8Array(15), 2, 2)).toThrow();
+  });
+});
+
+describe('readArtwork on a non-integer ratio image', () => {
+  it('reads a 245x337 image that is half blue and half white as blue, using every window column', () => {
+    const width = 245;
+    const height = 337;
+    const rgba = makeImage(width, height, (i) => (i % width < 123 ? hex('#3e7bfa') : hex('#ffffff')));
+    const reading = readArtwork(rgba, width, height);
+    expect(reading.artGroup).toBe('blue');
+    // About half the window is white (lightness 1) and half blue (about 0.6); a dropped
+    // edge band or an off-by-one scale would move this noticeably.
+    expect(reading.lightness).toBeGreaterThan(0.76);
+    expect(reading.lightness).toBeLessThan(0.84);
+  });
+});
