@@ -323,7 +323,7 @@ saved `group_order`. Pending colour cards land in "Not sorted yet" there too.
 
 - **Spike (2026-12-16/17, throwaway):** 140 cards (110 random from the "4b test" binder plus
   edge cases). Six rounds with the user's verdicts. The final script and sample are kept in
-  `.superpowers/sdd/2026-12-17-step7-collection-binders/` (gitignored) for reference.
+  `scripts/colour-spike/` for reference (throwaway, not app code; needs Pillow).
 - **The user's verdicts (expected groups):**
 
   | Card | Expected |

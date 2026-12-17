@@ -140,7 +140,7 @@
 - [ ] **Step 1: Generate the fixtures.**
   - Write `scripts/generate-colour-fixtures.py`, a dev-only script. Its header says it needs Pillow in a throwaway venv, and that it never runs in tests or CI.
   - For each card in spec §15's verdict table and the two known misses: download the small image (curl), box-resize to 80×112, crop to `(round(80*0.08), round(112*0.11), round(80*0.92), round(112*0.53))`, and emit `{ id, supertype, rarity, types, expected: string[], knownMiss?: string, width, height, rgb: <base64 RGB> }`.
-  - Reference implementation: `.superpowers/sdd/2026-12-17-step7-collection-binders/colour-spike-final.py`. Card metadata: `colour-spike-sample.txt` there.
+  - Reference implementation: `scripts/colour-spike/colour-spike-final.py`. Card metadata: `colour-spike-sample.txt` there.
   - The venv at `/private/tmp/claude-501/s/220765657546/scratchpad/colourspike/venv` already has Pillow; recreate it if it's gone.
   - Expected: one JSON file, under 300 KB.
 - [ ] **Step 2: Write failing `classify` tests.**
@@ -405,7 +405,7 @@
 
 **Files:**
 - Modify: `docs/idea.md` (record D34+ for the spec's decisions and calls, mark backlog #16 and the touched part of #25 and the organize/binders deferred minors), `docs/architecture.md` (organize plan flow, colour queue, page tools, the `card_colours` table), `PROGRESS.md` (step 7 section), `CLAUDE.md` (status line for step 7, data model additions: `group_order`, `colour_override`, `card_colours`, migration 0009)
-- Create: `.superpowers/sdd/2026-12-17-step7-collection-binders/simulator-checklist.md` (gitignored)
+- Create: `docs/superpowers/plans/2026-12-17-step7-simulator-checklist.md` (moved from the gitignored workspace)
 
 - [ ] **Step 1: Run the full verification.** `npx tsc --noEmit`, `npm test`, `npm run lint`, `npx expo export --platform ios`. Record the counts (suites, tests, lint warnings).
 - [ ] **Step 2: Update the docs** listed above, keeping their existing style.
