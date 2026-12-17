@@ -1,4 +1,4 @@
-import { edgeDirection, pocketAt } from '../dnd';
+import { chipDropIndex, edgeDirection, moveItem, pocketAt, pocketOrigin } from '../dnd';
 import type { GridGeometry } from '../dnd';
 
 const geom: GridGeometry = {
@@ -50,5 +50,59 @@ describe('edgeDirection', () => {
     expect(edgeDirection(200, 400, 40)).toBe(0);
     expect(edgeDirection(360, 400, 40)).toBe(1);
     expect(edgeDirection(395, 400, 40)).toBe(1);
+  });
+});
+
+describe('pocketOrigin', () => {
+  it('gives the top-left of each pocket, the inverse of pocketAt', () => {
+    expect(pocketOrigin(geom, 0)).toEqual({ x: 20, y: 100 });
+    expect(pocketOrigin(geom, 4)).toEqual({ x: 20 + 106, y: 100 + 146 });
+    for (let index = 0; index < geom.rows * geom.cols; index++) {
+      const { x, y } = pocketOrigin(geom, index);
+      expect(pocketAt(geom, x + 1, y + 1)).toBe(index);
+    }
+  });
+});
+
+describe('chipDropIndex', () => {
+  // Three 50-wide chips with 10 between them: centers at 25, 85, 145.
+  const lefts = [0, 60, 120];
+  const widths = [50, 50, 50];
+
+  it('keeps the chip in place for a small nudge', () => {
+    expect(chipDropIndex(lefts, widths, 1, 20)).toBe(1);
+    expect(chipDropIndex(lefts, widths, 1, -20)).toBe(1);
+  });
+
+  it('moves the chip past every chip whose center it crosses', () => {
+    expect(chipDropIndex(lefts, widths, 0, 70)).toBe(1); // center 95 passes 85
+    expect(chipDropIndex(lefts, widths, 0, 130)).toBe(2); // center 155 passes 145
+    expect(chipDropIndex(lefts, widths, 2, -70)).toBe(1); // center 75 is left of 85
+    expect(chipDropIndex(lefts, widths, 2, -130)).toBe(0);
+  });
+
+  it('stays within the strip when dragged past either end', () => {
+    expect(chipDropIndex(lefts, widths, 1, 1000)).toBe(2);
+    expect(chipDropIndex(lefts, widths, 1, -1000)).toBe(0);
+  });
+
+  it('returns -1 when no chip is being dragged or it has not been measured', () => {
+    expect(chipDropIndex(lefts, widths, -1, 0)).toBe(-1);
+    expect(chipDropIndex([0], [50], 2, 0)).toBe(-1);
+  });
+});
+
+describe('moveItem', () => {
+  it('moves an item forwards or backwards without touching the input', () => {
+    const keys = ['red', 'blue', 'green', 'gold'];
+    expect(moveItem(keys, 0, 2)).toEqual(['blue', 'green', 'red', 'gold']);
+    expect(moveItem(keys, 3, 1)).toEqual(['red', 'gold', 'blue', 'green']);
+    expect(moveItem(keys, 1, 1)).toEqual(keys);
+    expect(keys).toEqual(['red', 'blue', 'green', 'gold']);
+  });
+
+  it('returns a copy unchanged for an index out of range', () => {
+    expect(moveItem(['a', 'b'], 5, 0)).toEqual(['a', 'b']);
+    expect(moveItem(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
   });
 });

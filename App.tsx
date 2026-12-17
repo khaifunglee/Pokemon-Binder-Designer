@@ -17,6 +17,7 @@ import { ChecklistSetsScreen } from './src/features/checklist/ChecklistSetsScree
 import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
+import { OrganizePreviewScreen } from './src/features/binders/OrganizePreviewScreen';
 import { StatsScreen } from './src/features/binders/StatsScreen';
 import { CreateTemplateScreen } from './src/features/template/CreateTemplateScreen';
 import { SpeciesCardsScreen } from './src/features/template/SpeciesCardsScreen';
@@ -107,6 +108,7 @@ export default function App() {
           <Stack.Screen name="BinderStats" component={StatsScreen} />
           <Stack.Screen name="MirrorCapture" component={MirrorCaptureScreen} />
           <Stack.Screen name="ResortMoves" component={MoveListScreen} />
+          <Stack.Screen name="OrganizePreview" component={OrganizePreviewScreen} />
           <Stack.Screen
             name="CreateTemplate"
             component={CreateTemplateScreen}

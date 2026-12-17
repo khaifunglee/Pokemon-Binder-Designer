@@ -1,9 +1,10 @@
-import { and, asc, eq, like, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
 
 import { likePattern } from '../lib/search';
 import type { Db } from './client';
 import { cards, sets } from './schema';
 import type { CardRow } from './schema';
+import { chunk } from './variantSources';
 
 /**
  * Hides sets that synced with no cards: TCGdex lists a few (e.g. Jumbo
@@ -61,4 +62,30 @@ export async function searchCards(
 export async function getCard(db: Db, cardId: string): Promise<CardRow | null> {
   const [card] = await db.select().from(cards).where(eq(cards.id, cardId));
   return card ?? null;
+}
+
+export interface CardFaceInfo {
+  name: string;
+  number: string;
+  imageSmallUri: string | null;
+}
+
+// Well under SQLite's bound-variable limit for one IN list.
+const FACE_READ_CHUNK_SIZE = 500;
+
+/**
+ * Name, number and small image of each card, keyed by id; unknown ids are absent.
+ * Synchronous so a screen can read a whole binder's faces in the same turn it builds a plan.
+ */
+export function readCardFacesSync(db: Db, cardIds: readonly string[]): Map<string, CardFaceInfo> {
+  const faces = new Map<string, CardFaceInfo>();
+  for (const ids of chunk([...new Set(cardIds)], FACE_READ_CHUNK_SIZE)) {
+    const rows = db
+      .select({ id: cards.id, name: cards.name, number: cards.number, imageSmallUri: cards.imageSmallUri })
+      .from(cards)
+      .where(inArray(cards.id, ids))
+      .all();
+    for (const { id, ...face } of rows) faces.set(id, face);
+  }
+  return faces;
 }
