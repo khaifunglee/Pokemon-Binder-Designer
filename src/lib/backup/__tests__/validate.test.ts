@@ -44,6 +44,7 @@ function validBackup(): BackupFile {
           updated_at: 1_700_000_100_000,
           kind: 'collection',
           template_scope: null,
+          group_order: null,
         },
       ],
       pages: [
@@ -77,6 +78,7 @@ function validBackup(): BackupFile {
         { card_id: 'sv01-002', variant: 'normal', has_spares: 0 },
       ],
       manualVariants: [{ card_id: 'sv01-002', manual_variants: ['reverseHolofoil'] }],
+      colourOverrides: [],
       settings: { displayCurrency: 'EUR' },
     },
   };
@@ -634,7 +636,7 @@ describe('parseBackup: prototype pollution', () => {
     setOwn(backup.data, key, key === 'constructor' ? { prototype: POISON } : POISON);
     const result = ok(parse(backup));
     expect(Object.keys(result.backup.data).sort()).toEqual(
-      ['binders', 'collection', 'manualVariants', 'pages', 'settings', 'slots'],
+      ['binders', 'collection', 'colourOverrides', 'manualVariants', 'pages', 'settings', 'slots'],
     );
   });
 
@@ -1442,6 +1444,7 @@ describe('parseBackup: referential edges', () => {
       slots: [],
       collection: [],
       manualVariants: [],
+      colourOverrides: [],
       settings: {},
     };
     backup.sets = [];

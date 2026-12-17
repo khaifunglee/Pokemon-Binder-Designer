@@ -88,6 +88,8 @@ export function buildBackup(
     slots: raw.slots,
     collection: raw.collection,
     manualVariants: raw.manualVariants,
+    // TODO(step7 task 2): export the real colour overrides.
+    colourOverrides: [],
     settings,
   };
   return {

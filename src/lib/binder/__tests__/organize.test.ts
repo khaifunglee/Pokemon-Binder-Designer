@@ -104,7 +104,7 @@ describe('buildSequence — colour/rarity page grouping', () => {
       entry('s2', 'grass1', { types: ['Grass'] }),
       entry('s3', 'grass2', { types: ['Grass'], cardName: 'zz' }),
     ];
-    expect(ids(buildSequence(entries, 'colour', ctx()))).toEqual([
+    expect(ids(buildSequence(entries, 'energy-type', ctx()))).toEqual([
       'grass1', 'grass2', null, null, // grass page
       'fire1',
     ]);
@@ -156,7 +156,7 @@ describe('planFromSequence', () => {
 });
 
 describe('buildSequence — edge cases', () => {
-  const strategies = ['master-set', 'pokedex', 'colour', 'rarity'] as const;
+  const strategies = ['master-set', 'pokedex', 'energy-type', 'rarity'] as const;
 
   it.each(strategies)('returns an empty sequence for an empty binder (%s)', (strategy) => {
     expect(buildSequence([], strategy, ctx())).toEqual([]);
@@ -176,10 +176,10 @@ describe('buildSequence — edge cases', () => {
   it('does not pad when a colour category exactly fills its page', () => {
     const grass = ['g1', 'g2', 'g3', 'g4'].map((c) => entry(c, c, { types: ['Grass'] }));
     const entries = [...grass, entry('f1', 'f1', { types: ['Fire'] })];
-    expect(ids(buildSequence(entries, 'colour', ctx()))).toEqual(['g1', 'g2', 'g3', 'g4', 'f1']);
+    expect(ids(buildSequence(entries, 'energy-type', ctx()))).toEqual(['g1', 'g2', 'g3', 'g4', 'f1']);
   });
 
-  it.each(['master-set', 'colour', 'rarity'] as const)(
+  it.each(['master-set', 'energy-type', 'rarity'] as const)(
     'never pads with one pocket per page (%s)',
     (strategy) => {
       const entries = [
@@ -233,7 +233,7 @@ describe('buildSequence — edge cases', () => {
       entry('s1', 'g', { types: ['Grass'] }),
       entry('s2', 'f', { types: ['Fire'] }),
     ];
-    const seq = buildSequence(entries, 'colour', ctx());
+    const seq = buildSequence(entries, 'energy-type', ctx());
     expect(seq[seq.length - 1]).not.toBeNull();
   });
 });

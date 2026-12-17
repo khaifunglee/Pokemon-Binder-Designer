@@ -100,7 +100,7 @@ export function typeRank(e: SortableEntry): number {
   return idx === -1 ? TYPE_ORDER.length : idx;
 }
 
-function compareColour(a: SortableEntry, b: SortableEntry): number {
+function compareEnergyType(a: SortableEntry, b: SortableEntry): number {
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;
@@ -178,8 +178,10 @@ export function sortEntries(
       return copy;
     case 'master-set':
       return copy.sort(compareMasterSet);
-    case 'colour':
-      return copy.sort(compareColour);
+    // TODO(step7 task 5): colour-gradient gets its own comparator; until then it sorts as energy type.
+    case 'colour-gradient':
+    case 'energy-type':
+      return copy.sort(compareEnergyType);
     case 'pokedex':
       return copy.sort(comparePokedex);
     case 'rarity':

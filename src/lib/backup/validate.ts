@@ -92,6 +92,7 @@ export const BINDER_COLUMNS = [
   'sort_strategy',
   'visual_theme',
   'variant_stacking',
+  'group_order',
   'created_at',
   'updated_at',
 ] as const;
@@ -228,6 +229,8 @@ function parseBinder(value: unknown): typeof binders.$inferInsert {
   if (row.variant_stacking !== 0 && row.variant_stacking !== 1) {
     damaged('binders: variant_stacking invalid');
   }
+  // TODO(step7 task 2): parse stored group orders; only the default (null) is accepted for now.
+  if (row.group_order !== null) damaged('binders: group_order invalid');
   const { kind, templateScope } = parseKindAndScope(row);
   return {
     id: row.id,
@@ -238,6 +241,7 @@ function parseBinder(value: unknown): typeof binders.$inferInsert {
     sortStrategy: row.sort_strategy,
     visualTheme: parseVisualTheme(row.visual_theme),
     variantStacking: row.variant_stacking === 1,
+    groupOrder: null,
     createdAt: requireTimestamp(row.created_at, 'created_at'),
     updatedAt: requireTimestamp(row.updated_at, 'updated_at'),
   };
@@ -493,6 +497,8 @@ function parseValidated(file: PlainObject, schemaVersion: number): ParseResult {
       slots: data.slots as RawRow[],
       collection: data.collection as RawRow[],
       manualVariants: data.manualVariants,
+      // TODO(step7 task 2): validate colour overrides; v9 files lack the key.
+      colourOverrides: data.colourOverrides ?? [],
       settings: Object.fromEntries(restore.settings.map(({ key, value }) => [key, value])),
     },
   };

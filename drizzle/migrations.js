@@ -10,6 +10,7 @@ import m0005 from './0005_step2-catalogue.sql';
 import m0006 from './0006_step4a-spares.sql';
 import m0007 from './0007_step4a-drop-counts.sql';
 import m0008 from './0008_step5-template-binders.sql';
+import m0009 from './0009_step7-collection-binders.sql';
 
   export default {
     journal,
@@ -22,7 +23,8 @@ m0004,
 m0005,
 m0006,
 m0007,
-m0008
+m0008,
+m0009
     }
   }
   

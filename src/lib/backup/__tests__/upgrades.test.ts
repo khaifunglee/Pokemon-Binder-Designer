@@ -7,6 +7,7 @@ const data: BackupData = {
   slots: [],
   collection: [],
   manualVariants: [],
+  colourOverrides: [],
   settings: {},
 };
 
@@ -42,6 +43,7 @@ describe('UPGRADES[7]: drop copy counts', () => {
     ],
     collection: [{ card_id: 'c1', variant: 'normal', quantity_owned: 1, has_spares: 1 }],
     manualVariants: [{ card_id: 'c1', manual_variants: ['holofoil'] }],
+    colourOverrides: [],
     settings: { placeMarksOwned: 'true' },
   };
 
@@ -84,6 +86,7 @@ describe('UPGRADES[8]: template columns', () => {
     ],
     collection: [{ card_id: 'c1', variant: 'normal', has_spares: 1 }],
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
 
@@ -99,5 +102,42 @@ describe('UPGRADES[8]: template columns', () => {
     const before = structuredClone(v8);
     UPGRADES[8](v8);
     expect(v8).toEqual(before);
+  });
+});
+
+describe('UPGRADES[9] (migration 0009)', () => {
+  const binderRow = (id: string, sortStrategy: string) => ({
+    id,
+    name: id,
+    layout: '3x3',
+    kind: 'collection',
+    template_scope: null,
+    sort_strategy: sortStrategy,
+    visual_theme: null,
+    variant_stacking: 0,
+    created_at: 1,
+    updated_at: 2,
+  });
+  // A v9 file has no colourOverrides key at all.
+  const v9 = {
+    binders: [binderRow('b1', 'colour'), binderRow('b2', 'master-set')],
+    pages: [],
+    slots: [],
+    collection: [],
+    manualVariants: [],
+    settings: {},
+  } as unknown as BackupData;
+
+  it('renames the colour sort, leaves others, and adds group_order and colourOverrides', () => {
+    const upgraded = upgradeData(v9, 9);
+    expect(upgraded.binders.map((b) => b.sort_strategy)).toEqual(['energy-type', 'master-set']);
+    expect(upgraded.binders.every((b) => b.group_order === null)).toBe(true);
+    expect(upgraded.colourOverrides).toEqual([]);
+  });
+
+  it('does not mutate its input', () => {
+    const before = structuredClone(v9);
+    upgradeData(v9, 9);
+    expect(v9).toEqual(before);
   });
 });

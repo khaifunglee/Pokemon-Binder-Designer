@@ -79,8 +79,8 @@ function groupedSequence(
  * - master-set: owned cards in release / set / collector order; each set
  *   starts on a fresh page.
  * - pokedex: dex order, non-Pokémon after, no page breaks.
- * - colour / rarity: categories sorted internally, each category starting
- *   on a fresh page (colour = energy type; rarity = coarse buckets).
+ * - energy-type / rarity: categories sorted internally, each category starting
+ *   on a fresh page (energy-type = card type; rarity = coarse buckets).
  */
 export function buildSequence(
   entries: SortableEntry[],
@@ -89,8 +89,9 @@ export function buildSequence(
 ): (SortableEntry | null)[] {
   const { slotsPerPage } = ctx;
 
-  if (strategy === 'colour') {
-    return trimTrailingNulls(groupedSequence(entries, typeRank, 'colour', slotsPerPage));
+  // TODO(step7 task 5): colour-gradient gets its own grouping; until then it groups as energy type.
+  if (strategy === 'energy-type' || strategy === 'colour-gradient') {
+    return trimTrailingNulls(groupedSequence(entries, typeRank, 'energy-type', slotsPerPage));
   }
   if (strategy === 'rarity') {
     return trimTrailingNulls(

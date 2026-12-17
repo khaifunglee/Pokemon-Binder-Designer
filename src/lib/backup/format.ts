@@ -30,6 +30,7 @@ export interface BackupData {
   slots: RawRow[];
   collection: RawRow[];
   manualVariants: { card_id: string; manual_variants: string[] }[];
+  colourOverrides: { card_id: string; colour_override: string }[];
   settings: Record<string, string>;
 }
 

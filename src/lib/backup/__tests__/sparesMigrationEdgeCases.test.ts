@@ -92,6 +92,7 @@ function fixture(): BackupData {
       { card_id: 'c3', variant: 'normal', quantity_owned: 0 },
     ],
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
 }
@@ -128,6 +129,7 @@ function migrate(data: BackupData) {
     slots: selectAll(db, 'slots'),
     collection: selectAll(db, 'collection'),
     manualVariants: [],
+    colourOverrides: [],
     settings: {},
   };
   runMigration(db, '0006');

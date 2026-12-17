@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { GroupOrder } from '../lib/binder/groupKeys';
 import type { TemplateScope } from '../lib/template/scope';
 import {
   index,
@@ -15,7 +16,8 @@ export type BinderLayout = (typeof BINDER_LAYOUTS)[number];
 
 export const SORT_STRATEGIES = [
   'master-set',
-  'colour',
+  'energy-type',
+  'colour-gradient',
   'pokedex',
   'rarity',
   'custom',
@@ -84,6 +86,8 @@ export const cards = sqliteTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'`),
+    /** User-chosen colour group key; wins over the measured colour. */
+    colourOverride: text('colour_override'),
   },
   (t) => [index('cards_set_id_idx').on(t.setId), index('cards_name_idx').on(t.name)],
 );
@@ -104,6 +108,8 @@ export const binders = sqliteTable('binders', {
   variantStacking: integer('variant_stacking', { mode: 'boolean' })
     .notNull()
     .default(false),
+  /** User's drag order of the groups, per grouped sort; null = defaults. */
+  groupOrder: text('group_order', { mode: 'json' }).$type<GroupOrder>(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 });
@@ -170,6 +176,24 @@ export const cardPrices = sqliteTable(
   (t) => [primaryKey({ columns: [t.cardId, t.variant] })],
 );
 
+/**
+ * Cached result of measuring a card image's dominant colour. Derived data,
+ * so it is not backed up; algorithm_version / image_uri changes invalidate it.
+ */
+export const cardColours = sqliteTable('card_colours', {
+  cardId: text('card_id')
+    .primaryKey()
+    .references(() => cards.id),
+  imageUri: text('image_uri').notNull(),
+  algorithmVersion: integer('algorithm_version').notNull(),
+  status: text('status', { enum: ['measured', 'no-image'] }).notNull(),
+  /** Result of the art rule only; null = no dominant colour (fall back to energy type). */
+  artGroup: text('art_group'),
+  hue: real('hue'),
+  lightness: real('lightness'),
+  computedAt: integer('computed_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
 /** USD-based exchange rates (ECB via frankfurter), refreshed on a TTL. */
 export const exchangeRates = sqliteTable('exchange_rates', {
   currency: text('currency').primaryKey(), // ISO 4217, e.g. "EUR"
@@ -192,5 +216,6 @@ export type BinderInsert = typeof binders.$inferInsert;
 export type PageRow = typeof pages.$inferSelect;
 export type SlotRow = typeof slots.$inferSelect;
 export type CollectionRow = typeof collection.$inferSelect;
+export type CardColourRow = typeof cardColours.$inferSelect;
 export type CardPriceRow = typeof cardPrices.$inferSelect;
 export type ExchangeRateRow = typeof exchangeRates.$inferSelect;

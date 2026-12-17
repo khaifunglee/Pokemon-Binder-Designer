@@ -49,7 +49,7 @@ describe('master-set', () => {
   });
 });
 
-describe('colour', () => {
+describe('energy-type', () => {
   it('orders by canonical type, Trainers then Energy last', () => {
     const entries = [
       entry({ slotId: 'water', types: ['Water'] }),
@@ -58,7 +58,7 @@ describe('colour', () => {
       entry({ slotId: 'energy', supertype: 'Energy' }),
       entry({ slotId: 'fire', types: ['Fire'] }),
     ];
-    expect(order(entries, 'colour')).toEqual([
+    expect(order(entries, 'energy-type')).toEqual([
       'grass',
       'fire',
       'water',
@@ -72,7 +72,7 @@ describe('colour', () => {
       entry({ slotId: 'z', types: ['Fire'], cardName: 'Zebstrika' }),
       entry({ slotId: 'a', types: ['Fire'], cardName: 'Arcanine' }),
     ];
-    expect(order(entries, 'colour')).toEqual(['a', 'z']);
+    expect(order(entries, 'energy-type')).toEqual(['a', 'z']);
   });
 });
 
