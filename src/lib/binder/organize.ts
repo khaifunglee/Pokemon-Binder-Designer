@@ -161,3 +161,112 @@ export function planFromSequence(
   }
   return changes;
 }
+
+/**
+ * A re-sort worked out but not yet written: what each pocket holds now, what it will
+ * hold, and enough context to apply it later only if the binder hasn't changed.
+ * The preview, the move list and Apply all read this one shape.
+ */
+export interface OrganizePlan {
+  binderId: string;
+  strategy: Exclude<SortStrategy, 'custom'>;
+  /** The full group order used (grouped sorts only); null for ungrouped sorts. */
+  groupOrder: string[] | null;
+  /** pocketFingerprint(current): Apply refuses the plan when the binder no longer matches. */
+  fingerprint: string;
+  slotsPerPage: number;
+  pagesToAdd: number;
+  /** Contents per existing ordinal (page order), null = empty pocket. */
+  current: (PocketContents | null)[];
+  /** Contents per ordinal after the re-sort, including the pockets of added pages. */
+  target: (PocketContents | null)[];
+  /** For each target ordinal, the current ordinal its contents came from (null = empty). */
+  targetSource: (number | null)[];
+  groups: GroupSpan[];
+  /** Filled target pockets whose contents came from a different ordinal. */
+  movedCount: number;
+  /** Filled pockets still waiting for a colour reading (colour-gradient only, else 0). */
+  pendingColourCount: number;
+}
+
+export interface PlanTargets {
+  pagesToAdd: number;
+  target: (PocketContents | null)[];
+  targetSource: (number | null)[];
+  movedCount: number;
+}
+
+/**
+ * Lays a sequence onto the binder's pockets by ordinal (slot rows in page order),
+ * adding whole pages when the sequence runs past the last pocket. Every pocket past
+ * the end of the sequence is emptied.
+ */
+export function targetsFromSequence(
+  slots: readonly OrganizeSlot[],
+  sequence: readonly (SortableEntry | null)[],
+  slotsPerPage: number,
+): PlanTargets {
+  const ordinalBySlotId = new Map(slots.map((slot, ordinal) => [slot.slotId, ordinal] as const));
+  const pagesToAdd = Math.max(0, Math.ceil((sequence.length - slots.length) / slotsPerPage));
+  const pocketCount = slots.length + pagesToAdd * slotsPerPage;
+
+  const target: (PocketContents | null)[] = [];
+  const targetSource: (number | null)[] = [];
+  let movedCount = 0;
+  for (let ordinal = 0; ordinal < pocketCount; ordinal++) {
+    const entry = ordinal < sequence.length ? sequence[ordinal] : null;
+    if (entry === null) {
+      target.push(null);
+      targetSource.push(null);
+      continue;
+    }
+    const source = ordinalBySlotId.get(entry.slotId);
+    if (source === undefined) {
+      throw new Error('organize sequence names a pocket the binder does not have');
+    }
+    target.push(slots[source].contents);
+    targetSource.push(source);
+    if (source !== ordinal) movedCount++;
+  }
+  return { pagesToAdd, target, targetSource, movedCount };
+}
+
+function sameContents(a: PocketContents, b: PocketContents): boolean {
+  return a.cardId === b.cardId && a.variant === b.variant && a.condition === b.condition;
+}
+
+/**
+ * Data-loss guard: every filled current pocket must land in exactly one target pocket,
+ * holding exactly what it holds now. A plan that fails this would blank a pocket, so
+ * the caller throws before writing anything.
+ */
+export function assertPlanKeepsEveryCard(
+  current: readonly (PocketContents | null)[],
+  target: readonly (PocketContents | null)[],
+  targetSource: readonly (number | null)[],
+): void {
+  if (target.length !== targetSource.length) {
+    throw new Error('organize plan target and targetSource differ in length');
+  }
+  const placed = new Array<boolean>(current.length).fill(false);
+  for (let ordinal = 0; ordinal < target.length; ordinal++) {
+    const contents = target[ordinal];
+    const source = targetSource[ordinal];
+    if (source === null) {
+      if (contents !== null) throw new Error('organize plan fills a pocket with no source');
+      continue;
+    }
+    const sourceContents = source >= 0 && source < current.length ? current[source] : null;
+    if (sourceContents === null) {
+      throw new Error('organize plan takes a card from an empty or missing pocket');
+    }
+    if (placed[source]) throw new Error('organize plan places one pocket twice');
+    if (contents === null || !sameContents(contents, sourceContents)) {
+      throw new Error('organize plan target does not match its source pocket');
+    }
+    placed[source] = true;
+  }
+  current.forEach((contents, ordinal) => {
+    if (contents !== null && !placed[ordinal]) throw new Error('organize plan would drop a card');
+  });
+}

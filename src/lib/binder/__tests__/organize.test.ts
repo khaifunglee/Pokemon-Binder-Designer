@@ -1,5 +1,10 @@
-import { buildSequence, planFromSequence } from '../organize';
-import type { OrganizeSlot, SequenceContext } from '../organize';
+import {
+  assertPlanKeepsEveryCard,
+  buildSequence,
+  planFromSequence,
+  targetsFromSequence,
+} from '../organize';
+import type { OrganizeSlot, PocketContents, SequenceContext } from '../organize';
 import type { SortableEntry } from '../sort';
 
 function entry(
@@ -373,5 +378,101 @@ describe('buildSequence — group order and spans', () => {
 
   it('returns an empty sequence and groups for zero entries', () => {
     expect(buildSequence([], 'energy-type', ctx())).toEqual({ sequence: [], groups: [] });
+  });
+});
+
+describe('targetsFromSequence', () => {
+  const card = (cardId: string): PocketContents => ({ cardId, variant: 'normal', condition: null });
+  const filled = (slotId: string, cardId: string): OrganizeSlot => ({
+    slotId,
+    contents: card(cardId),
+    sortable: null,
+  });
+  const empty = (slotId: string): OrganizeSlot => ({ slotId, contents: null, sortable: null });
+
+  it('lays the sequence onto ordinals and records where each card came from', () => {
+    const slots = [filled('s0', 'b'), filled('s1', 'a'), empty('s2'), filled('s3', 'c')];
+    const sequence = [entry('s1', 'a'), entry('s0', 'b'), null, entry('s3', 'c')];
+    expect(targetsFromSequence(slots, sequence, 4)).toEqual({
+      pagesToAdd: 0,
+      target: [card('a'), card('b'), null, card('c')],
+      targetSource: [1, 0, null, 3],
+      // 'c' keeps its pocket, so only 'a' and 'b' move.
+      movedCount: 2,
+    });
+  });
+
+  it('adds whole pages when the sequence is longer than the binder', () => {
+    const slots = [filled('s0', 'a'), filled('s1', 'b')];
+    const sequence = [entry('s0', 'a'), null, entry('s1', 'b')];
+    const result = targetsFromSequence(slots, sequence, 2);
+    expect(result.pagesToAdd).toBe(1);
+    expect(result.target).toEqual([card('a'), null, card('b'), null]);
+    expect(result.targetSource).toEqual([0, null, 1, null]);
+    expect(result.movedCount).toBe(1);
+  });
+
+  it('empties pockets past the end of the sequence', () => {
+    const slots = [filled('s0', 'a'), filled('s1', 'b')];
+    const result = targetsFromSequence(slots, [entry('s1', 'b'), entry('s0', 'a')], 2);
+    expect(result.target).toEqual([card('b'), card('a')]);
+    expect(targetsFromSequence([empty('s0'), empty('s1')], [], 2)).toEqual({
+      pagesToAdd: 0,
+      target: [null, null],
+      targetSource: [null, null],
+      movedCount: 0,
+    });
+  });
+
+  it('throws when the sequence names a pocket the binder does not have', () => {
+    expect(() => targetsFromSequence([filled('s0', 'a')], [entry('ghost', 'a')], 1)).toThrow(
+      /pocket the binder does not have/,
+    );
+  });
+});
+
+describe('assertPlanKeepsEveryCard', () => {
+  const card = (cardId: string, variant: string | null = 'normal'): PocketContents => ({
+    cardId,
+    variant,
+    condition: null,
+  });
+  const current = [card('a'), null, card('b')];
+
+  it('accepts a plan that places every card exactly once', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('b'), card('a'), null, null], [2, 0, null, null])).not.toThrow();
+  });
+
+  it('throws when a filled pocket is left out of the target', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), null, null], [0, null, null])).toThrow(/drop a card/);
+  });
+
+  it('throws when one pocket is placed twice', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), card('a'), card('b')], [0, 0, 2])).toThrow(/twice/);
+  });
+
+  it('throws when a target pocket does not hold its source card', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a', 'holo'), null, card('b')], [0, null, 2])).toThrow(
+      /does not match/,
+    );
+  });
+
+  it('throws when a target pocket is filled without a source', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), card('x'), card('b')], [0, null, 2])).toThrow(
+      /no source/,
+    );
+  });
+
+  it('throws when a source is an empty or missing pocket', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), card('b'), card('b')], [0, 1, 2])).toThrow(
+      /empty or missing/,
+    );
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), null, card('b')], [0, null, 7])).toThrow(
+      /empty or missing/,
+    );
+  });
+
+  it('throws when target and targetSource lengths differ', () => {
+    expect(() => assertPlanKeepsEveryCard(current, [card('a'), null, card('b')], [0, null])).toThrow(/length/);
   });
 });

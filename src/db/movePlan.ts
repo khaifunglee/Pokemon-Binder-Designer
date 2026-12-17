@@ -1,8 +1,8 @@
 import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import type { DiffPocket, Instruction } from '../lib/binder/diff';
-import { layoutSpec } from '../lib/binder/layout';
 import type { Db } from './client';
-import { prepareOrganize } from './organize';
+import { prepareOrganizePlan } from './organize';
+import type { OrganizePlan } from './organize';
 import type { SortStrategy } from './schema';
 
 export interface MovePlan {
@@ -16,50 +16,38 @@ export interface MovePlan {
   movingCount: number;
 }
 
+/** A collection re-sort's move list, with the plan it follows so "Done" can apply exactly that. */
+export interface OrganizeMovePlan extends MovePlan {
+  plan: OrganizePlan;
+}
+
 /**
- * The physical re-sort plan for a binder: same target arrangement the
- * digital auto-organize would produce (buildSequence), diffed against
- * the current arrangement into batched, human-followable instructions.
- * Pinned pockets (merged/custom-image) neither move nor receive cards.
+ * The physical re-sort plan for a binder: the same organize plan the preview
+ * applies, diffed against the current arrangement into batched,
+ * human-followable instructions.
  */
 export async function computeMovePlan(
   db: Db,
   binderId: string,
   strategy: Exclude<SortStrategy, 'custom'>,
-): Promise<MovePlan> {
-  const prep = await prepareOrganize(db, binderId, strategy);
-  const { slotsPerPage } = layoutSpec(prep.binder.layout);
+): Promise<OrganizeMovePlan> {
+  const { plan, organizeSlots } = prepareOrganizePlan(db, binderId, strategy);
 
-  // Array index in organizeSlots IS the binder-wide ordinal (every page
-  // carries a full set of slot rows, ordered page-then-slot).
-  const ordinalBySlotId = new Map<string, number>(
-    prep.organizeSlots.map((s, i) => [s.slotId, i]),
-  );
+  // Every target ordinal is a usable pocket; ordinals past `current` are on pages the user will add.
+  const pockets: DiffPocket[] = plan.target.map((_, ordinal) => ({
+    ordinal,
+    occupied: ordinal < plan.current.length && plan.current[ordinal] !== null,
+  }));
 
-  const pockets: DiffPocket[] = prep.organizeSlots
-    .map((s, i) => ({ ordinal: i, occupied: s.contents !== null }));
-
-  // Pockets on pages the user will add: empty and usable.
-  const existingCount = prep.organizeSlots.length;
-  for (let i = 0; i < prep.pagesToAdd * slotsPerPage; i++) {
-    pockets.push({ ordinal: existingCount + i, occupied: false });
-  }
-
-  // sequence[i] belongs in the i-th pocket.
-  const movableOrdinals = pockets.map((p) => p.ordinal);
   const targetSources = new Map<number, number>();
-  prep.sequence.forEach((entry, i) => {
-    if (entry === null) return;
-    const target = movableOrdinals[i];
-    const source = ordinalBySlotId.get(entry.slotId);
-    if (target === undefined || source === undefined) return;
-    targetSources.set(target, source);
+  plan.targetSource.forEach((source, ordinal) => {
+    if (source !== null) targetSources.set(ordinal, source);
   });
 
   const nameByOrdinal = new Map<number, string>();
-  prep.organizeSlots.forEach((s, i) => {
+  organizeSlots.forEach((s, ordinal) => {
     if (s.contents === null || s.sortable === null) return;
-    nameByOrdinal.set(i, s.sortable.cardName);
+    nameByOrdinal.set(ordinal, s.sortable.cardName);
   });
 
   const steps = computeMoves(pockets, targetSources);
@@ -69,10 +57,11 @@ export async function computeMovePlan(
   );
 
   return {
-    instructions: batchInstructions(steps, slotsPerPage),
-    slotsPerPage,
-    pagesToAdd: prep.pagesToAdd,
+    instructions: batchInstructions(steps, plan.slotsPerPage),
+    slotsPerPage: plan.slotsPerPage,
+    pagesToAdd: plan.pagesToAdd,
     nameByOrdinal,
     movingCount,
+    plan,
   };
 }
