@@ -24,7 +24,7 @@ import { GROUPED_STRATEGIES, tailKeys } from '../../lib/binder/groupKeys';
 import type { GroupedStrategy } from '../../lib/binder/groupKeys';
 import { layoutSpec } from '../../lib/binder/layout';
 import { pageMoves } from '../../lib/binder/pageMoves';
-import { buildPreview } from '../../lib/binder/preview';
+import { buildPreview, pendingColourNote } from '../../lib/binder/preview';
 import type { PreviewPage, PreviewPocket, PreviewSection } from '../../lib/binder/preview';
 import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
@@ -109,10 +109,6 @@ function afterNextPaint(work: () => void): void {
   requestAnimationFrame(() => setTimeout(work, 0));
 }
 
-function pendingColourNote(count: number): string {
-  return `Working out colours for ${count} ${count === 1 ? 'card' : 'cards'}…`;
-}
-
 interface MiniPageProps {
   page: PreviewPage;
   cols: number;
@@ -189,6 +185,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
   /** Index into snapshot.pages of the page open full size; null = closed. */
   const [detailIndex, setDetailIndex] = useState<number | null>(null);
   const readingsVersion = useColourStore((s) => s.readingsVersion);
+  const colourRunning = useColourStore((s) => s.running);
 
   const mountedRef = useRef(false);
   const applyingRef = useRef(false);
@@ -305,6 +302,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
 
   // Thumbnails are a fixed size per layout: a third of the row, wrapped at the layout's columns.
   const { cols } = layoutSpec(snapshot?.layout ?? '3x3');
+  const pendingNote = snapshot ? pendingColourNote(snapshot.plan.pendingColourCount, colourRunning) : null;
   const miniWidth = Math.floor((windowWidth - LIST_PADDING * 2 - PAGE_GAP * (PAGES_PER_ROW - 1)) / PAGES_PER_ROW);
   const pocketWidth = Math.max(4, Math.floor((miniWidth - MINI_PADDING * 2 - MINI_GAP * (cols - 1)) / cols));
   const pocketHeight = Math.round(pocketWidth / CARD_ASPECT);
@@ -350,9 +348,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
         <>
           <View style={styles.summaryBlock}>
             <Text style={styles.summary}>{snapshot.summary}</Text>
-            {snapshot.plan.pendingColourCount > 0 && (
-              <Text style={styles.note}>{pendingColourNote(snapshot.plan.pendingColourCount)}</Text>
-            )}
+            {pendingNote !== null && <Text style={styles.note}>{pendingNote}</Text>}
             {showRefresh && (
               <Pressable onPress={rebuild} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.refresh}>Colours updated · Refresh</Text>

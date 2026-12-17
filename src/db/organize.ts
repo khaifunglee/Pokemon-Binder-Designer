@@ -110,7 +110,7 @@ function loadOrganizeSlotsSync(tx: Tx | Db, binderId: string): OrganizeSlot[] {
             };
     const measured = reading?.status === 'measured';
     const group = resolveColourGroup(
-      { supertype, rarity: r.rarity, types, hasImage: r.imageSmallUri != null },
+      { name: r.cardName ?? '', supertype, rarity: r.rarity, types, hasImage: r.imageSmallUri != null },
       reading,
       asColourGroupKey(r.colourOverride),
     );

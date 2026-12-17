@@ -5,6 +5,7 @@
 import type { ColourGroupKey } from '../binder/groupKeys';
 
 export interface ColourCardMeta {
+  name: string;
   supertype: string;
   rarity: string | null;
   types: string[];
@@ -49,6 +50,17 @@ function energyGroup(types: string[]): ColourGroupKey {
   return types.length > 0 ? (ENERGY_COLOUR[types[0]] ?? 'white') : 'white';
 }
 
+// About 280 basic Energy printings have no types, only a name like "Fire Energy".
+const BASIC_ENERGY_NAME =
+  /^(?:Basic )?(Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Fairy|Dragon|Colorless) Energy$/i;
+
+function basicEnergyTypeFromName(name: string): string | null {
+  const match = BASIC_ENERGY_NAME.exec(name.trim());
+  if (!match) return null;
+  const typed = match[1];
+  return typed.charAt(0).toUpperCase() + typed.slice(1).toLowerCase();
+}
+
 export function resolveColourGroup(
   meta: ColourCardMeta,
   reading: StoredReading | null,
@@ -58,7 +70,11 @@ export function resolveColourGroup(
   const rarity = (meta.rarity ?? '').toLowerCase();
 
   if (meta.supertype === 'Trainer' && !FULL_ART_RARITIES.has(rarity)) return 'trainer';
-  if (meta.supertype === 'Energy') return meta.types.length > 0 ? energyGroup(meta.types) : 'trainer';
+  if (meta.supertype === 'Energy') {
+    if (meta.types.length > 0) return energyGroup(meta.types);
+    const named = basicEnergyTypeFromName(meta.name);
+    return named ? energyGroup([named]) : 'trainer';
+  }
   if (FRAME_RARITIES.has(rarity)) return energyGroup(meta.types);
   if (rarity === 'hyper rare') return 'gold';
 

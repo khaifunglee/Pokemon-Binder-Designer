@@ -104,3 +104,10 @@ export function buildPreview(plan: OrganizePlan): { sections: PreviewSection[]; 
   if (sections.length === 0) sections.push({ key: null, label: '', pages: [] });
   return { sections, summary };
 }
+
+/** The line under the preview summary while cards still lack a colour reading; null when none do. */
+export function pendingColourNote(count: number, running: boolean): string | null {
+  if (count <= 0) return null;
+  const noun = count === 1 ? 'card' : 'cards';
+  return running ? `Working out colours for ${count} ${noun}…` : `${count} ${noun} not sorted yet`;
+}

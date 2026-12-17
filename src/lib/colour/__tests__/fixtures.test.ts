@@ -32,7 +32,7 @@ describe("the user's colour verdicts (spec 15)", () => {
     it(`${fixture.id} lands in ${fixture.expected.join(' or ')}`, () => {
       const reading = classifyArtworkWindow(rgbToRgba(fixture.rgb), fixture.width, fixture.height);
       const group = resolveColourGroup(
-        { supertype: fixture.supertype, rarity: fixture.rarity, types: fixture.types, hasImage: true },
+        { name: fixture.id, supertype: fixture.supertype, rarity: fixture.rarity, types: fixture.types, hasImage: true },
         { status: 'measured', ...reading },
         null,
       );

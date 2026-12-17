@@ -1,7 +1,7 @@
 import { ENERGY_COLOUR, resolveColourGroup, type ColourCardMeta, type StoredReading } from '../resolve';
 
 function meta(overrides: Partial<ColourCardMeta> = {}): ColourCardMeta {
-  return { supertype: 'Pokémon', rarity: 'Ultra Rare', types: ['Fire'], hasImage: true, ...overrides };
+  return { name: 'Charmander', supertype: 'Pokémon', rarity: 'Ultra Rare', types: ['Fire'], hasImage: true, ...overrides };
 }
 
 const reading = (artGroup: Extract<StoredReading, { status: 'measured' }>['artGroup']): StoredReading => ({
@@ -91,5 +91,24 @@ describe('resolveColourGroup', () => {
     it('falls back to white when there is no energy type', () => {
       expect(resolveColourGroup(meta({ types: [] }), reading(null), null)).toBe('white');
     });
+  });
+});
+
+describe('typeless basic Energy cards', () => {
+  const energy = (name: string, types: string[] = []) =>
+    meta({ name, supertype: 'Energy', rarity: 'Common', types });
+
+  it('takes the type from the name', () => {
+    expect(resolveColourGroup(energy('Fire Energy'), null, null)).toBe('red');
+    expect(resolveColourGroup(energy('Basic Water Energy'), null, null)).toBe('blue');
+    expect(resolveColourGroup(energy('basic LIGHTNING energy'), null, null)).toBe('yellow');
+  });
+
+  it('keeps a typeless special Energy under trainer', () => {
+    expect(resolveColourGroup(energy('Double Turbo Energy'), null, null)).toBe('trainer');
+  });
+
+  it('leaves a typed basic Energy on its stored type', () => {
+    expect(resolveColourGroup(energy('Fire Energy', ['Water']), null, null)).toBe('blue');
   });
 });

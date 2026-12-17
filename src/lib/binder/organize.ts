@@ -10,8 +10,8 @@ import type { SortableEntry } from './sort';
  * missing cards. The only intentional empties are page-break padding, so
  * each category (colour, rarity) or set (master-set) starts on a fresh
  * page; that's kept on purpose because real binders are laid out that
- * way. Pure; the DB layer applies the plan transactionally under the
- * shuffle overlay.
+ * way. Pure; the user previews the plan, then taps Apply and the DB layer
+ * writes it transactionally while the card-move animation plays.
  */
 
 export interface PocketContents {

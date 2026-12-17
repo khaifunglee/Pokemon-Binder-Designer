@@ -93,6 +93,7 @@ export function getResolvedColourGroup(
 ): { group: ResolvedGroup; override: ColourGroupKey | null } {
   const [row] = db
     .select({
+      name: cards.name,
       supertype: cards.supertype,
       rarity: cards.rarity,
       types: cards.types,
@@ -121,7 +122,7 @@ export function getResolvedColourGroup(
           };
   const override = asColourGroupKey(row.colourOverride);
   const group = resolveColourGroup(
-    { supertype: row.supertype, rarity: row.rarity, types: row.types, hasImage: row.imageSmallUri != null },
+    { name: row.name, supertype: row.supertype, rarity: row.rarity, types: row.types, hasImage: row.imageSmallUri != null },
     reading,
     override,
   );
