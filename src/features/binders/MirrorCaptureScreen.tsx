@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 
-import { addPages, touchBinder } from '../../db/binders';
+import { addPages } from '../../db/binders';
 import { searchCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
@@ -161,9 +161,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
             style={styles.controlBtn}
             // The physical pocket is empty: clear the digital one too.
             onPress={() => {
-              void clearSlot(db, currentPocket.slot.id).then(() =>
-                touchBinder(db, binderId),
-              );
+              void clearSlot(db, currentPocket.slot.id);
               void Haptics.selectionAsync();
               advance();
             }}

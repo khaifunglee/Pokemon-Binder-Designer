@@ -1,19 +1,30 @@
 import { eq } from 'drizzle-orm';
 
+import type { Tx } from './appendPages';
 import type { Db } from './client';
 import { markOwnedSync } from './collectionService';
-import { slots } from './schema';
+import { binders, pages, slots } from './schema';
 import type { SlotRow } from './schema';
 
+/** Marks the binder owning a page as modified. Call inside the write's own transaction. */
+function touchBinderOfPageSync(tx: Tx, pageId: string): void {
+  const [page] = tx.select({ binderId: pages.binderId }).from(pages).where(eq(pages.id, pageId)).all();
+  if (!page) return;
+  tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, page.binderId)).run();
+}
+
+/** Empties a pocket and bumps the binder's last-modified time in the same transaction. */
 export async function clearSlot(db: Db, slotId: string): Promise<void> {
-  await db
-    .update(slots)
-    .set({
-      cardId: null,
-      variant: null,
-      condition: null,
-    })
-    .where(eq(slots.id, slotId));
+  // Sync callback: expo-sqlite commits as soon as it returns, so nothing inside may await.
+  db.transaction((tx) => {
+    const [slot] = tx.select({ pageId: slots.pageId }).from(slots).where(eq(slots.id, slotId)).all();
+    if (!slot) return;
+    tx.update(slots)
+      .set({ cardId: null, variant: null, condition: null })
+      .where(eq(slots.id, slotId))
+      .run();
+    touchBinderOfPageSync(tx, slot.pageId);
+  });
 }
 
 /**
@@ -29,6 +40,8 @@ export function swapSlotContents(db: Db, a: SlotRow, b: SlotRow): void {
   db.transaction((tx) => {
     tx.update(slots).set(contents(b)).where(eq(slots.id, a.id)).run();
     tx.update(slots).set(contents(a)).where(eq(slots.id, b.id)).run();
+    touchBinderOfPageSync(tx, a.pageId);
+    if (b.pageId !== a.pageId) touchBinderOfPageSync(tx, b.pageId);
   });
 }
 
@@ -47,5 +60,6 @@ export function mergeSlotVariant(db: Db, source: SlotRow): void {
       .where(eq(slots.id, source.id))
       .run();
     markOwnedSync(tx, [{ cardId, variant, spares: false }]);
+    touchBinderOfPageSync(tx, source.pageId);
   });
 }

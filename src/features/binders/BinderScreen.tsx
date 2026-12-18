@@ -15,7 +15,7 @@ import {
 import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
-import { addPages, touchBinder } from '../../db/binders';
+import { addPages } from '../../db/binders';
 import { readCardFacesSync } from '../../db/cards';
 import { db } from '../../db/client';
 import { binders } from '../../db/schema';
@@ -293,10 +293,9 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         Alert.alert('Card not moved', 'Something went wrong. Your pockets were not changed.');
         return;
       }
-      void touchBinder(db, binderId);
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
-    [binderId],
+    [],
   );
 
   const beginDrag = useCallback(
@@ -468,8 +467,6 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     if (source) finishSwap(source, target);
   };
 
-  const touch = () => void touchBinder(db, binderId);
-
   const pageToolFailed = (e: unknown) => {
     if (!isUserFacingError(e)) console.warn('[pages] page change failed', errorSummary(e));
     Alert.alert('Page not changed', isUserFacingError(e) ? e.message : undefined);
@@ -556,7 +553,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         {
           label: 'Clear pocket',
           destructive: true,
-          onPress: () => void clearSlot(db, pocket.slot.id).then(touch),
+          onPress: () => void clearSlot(db, pocket.slot.id),
         },
       ],
     });

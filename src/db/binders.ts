@@ -68,14 +68,6 @@ export async function updateBinder(
     .where(eq(binders.id, binderId));
 }
 
-/** Mark a binder as modified (call when its pages/slots change). */
-export async function touchBinder(db: Db, binderId: string): Promise<void> {
-  await db
-    .update(binders)
-    .set({ updatedAt: new Date() })
-    .where(eq(binders.id, binderId));
-}
-
 export async function deleteBinder(db: Db, binderId: string): Promise<void> {
   // FK cascades (PRAGMA foreign_keys=ON) remove pages and slots.
   await db.delete(binders).where(eq(binders.id, binderId));
