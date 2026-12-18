@@ -15,6 +15,7 @@ import {
   SLOT_COLUMNS,
   parseBackup,
 } from '../validate';
+import { emptySlot, withFullPages } from './helpers/fullPages';
 
 const NOT_OURS = "This file isn't a PokéBinder backup.";
 const NEWER = 'This backup is from a newer version of the app. Update the app, then restore.';
@@ -84,8 +85,13 @@ function validBackup(): BackupFile {
   };
 }
 
+/** validBackup with every page full, for tests that edit the JSON text directly. */
+function fullValidBackup(): BackupFile {
+  return withFullPages(validBackup()) as BackupFile;
+}
+
 function parse(backup: unknown) {
-  return parseBackup(JSON.stringify(backup));
+  return parseBackup(JSON.stringify(withFullPages(backup)));
 }
 
 function expectReason(result: ReturnType<typeof parseBackup>, reason: string) {
@@ -230,8 +236,7 @@ describe('parseBackup', () => {
   });
 
   it('rejects a __proto__ column', () => {
-    const backup = validBackup();
-    const text = JSON.stringify(backup).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"page_index":0',
       '"page_index":0,"__proto__":{"x":1}',
     );
@@ -493,8 +498,13 @@ describe('template columns', () => {
     return parse(backup);
   }
 
+  // Pokedex pockets only exist in a Pokedex template, so the binder is one.
   function withEmptyPocket(overrides: Record<string, unknown>) {
     const backup = validBackup();
+    Object.assign(backup.data.binders[0], {
+      kind: 'template',
+      template_scope: JSON.stringify({ type: 'pokedex', from: 1, to: 151 }),
+    });
     Object.assign(backup.data.slots[1], overrides);
     return parse(backup);
   }
@@ -556,6 +566,7 @@ describe('template columns', () => {
 
   it('accepts seen_card_id on a pocket that holds a card', () => {
     const backup = validBackup();
+    Object.assign(backup.data.binders[0], { kind: 'template', template_scope: JSON.stringify(setScope) });
     backup.data.slots[0].seen_card_id = 'sv01-001';
     expect(parse(backup).ok).toBe(true);
   });
@@ -738,7 +749,7 @@ describe('parseBackup: duplicate JSON keys', () => {
   // that value, and restore writes the same parsed object, so there is no gap
   // between what is checked and what is stored.
   it('uses the last format value (accepts when the last one is ours)', () => {
-    const text = JSON.stringify(validBackup()).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"format":"pokebinder-backup"',
       '"format":"something-else","format":"pokebinder-backup"',
     );
@@ -746,7 +757,7 @@ describe('parseBackup: duplicate JSON keys', () => {
   });
 
   it('uses the last format value (rejects when the last one is not ours)', () => {
-    const text = JSON.stringify(validBackup()).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"format":"pokebinder-backup"',
       '"format":"pokebinder-backup","format":"something-else"',
     );
@@ -754,7 +765,7 @@ describe('parseBackup: duplicate JSON keys', () => {
   });
 
   it('validates the last value of a repeated column', () => {
-    const text = JSON.stringify(validBackup()).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"layout":"3x3"',
       '"layout":"3x3","layout":"5x5"',
     );
@@ -762,7 +773,7 @@ describe('parseBackup: duplicate JSON keys', () => {
   });
 
   it('restores the same last value it validated', () => {
-    const text = JSON.stringify(validBackup()).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"layout":"3x3"',
       '"layout":"5x5","layout":"2x2"',
     );
@@ -771,7 +782,7 @@ describe('parseBackup: duplicate JSON keys', () => {
   });
 
   it('does not count a repeated column as an unknown one', () => {
-    const text = JSON.stringify(validBackup()).replace(
+    const text = JSON.stringify(fullValidBackup()).replace(
       '"page_index":0',
       '"page_index":5,"page_index":0',
     );
@@ -819,7 +830,8 @@ function expectEveryStringKept(text: string, shownText = text) {
     [`${text}p1`, `${text}b`],
     [`${text}p2`, `${text}b`],
   ]);
-  expect(restore.slots.map((slot) => [slot.id, slot.pageId])).toEqual([
+  const listedSlots = restore.slots.filter((slot) => !slot.id.startsWith('fill-'));
+  expect(listedSlots.map((slot) => [slot.id, slot.pageId])).toEqual([
     [`${text}s0`, `${text}p1`],
     [`${text}s1`, `${text}p1`],
   ]);
@@ -979,7 +991,7 @@ describe('parseBackup: control and unusual characters', () => {
   });
 
   it('rejects a JSON file with a leading byte-order mark as not ours', () => {
-    expectReason(parseBackup(`﻿${JSON.stringify(validBackup())}`), NOT_OURS);
+    expectReason(parseBackup(`﻿${JSON.stringify(fullValidBackup())}`), NOT_OURS);
   });
 
   it('rejects an accentColor with a trailing newline', () => {
@@ -1108,7 +1120,7 @@ describe('parseBackup: length limits', () => {
 
 /** Replaces one exact JSON fragment of the valid backup with raw JSON text. */
 function rawReplace(fragment: string, replacement: string): string {
-  const text = JSON.stringify(validBackup());
+  const text = JSON.stringify(fullValidBackup());
   expect(text).toContain(fragment);
   return text.replace(fragment, replacement);
 }
@@ -1398,7 +1410,7 @@ describe('parseBackup: deep nesting and size caps', () => {
   });
 
   it('accepts text of exactly MAX_BACKUP_BYTES and rejects one more', () => {
-    const json = JSON.stringify(validBackup());
+    const json = JSON.stringify(fullValidBackup());
     const atCap = json + ' '.repeat(MAX_BACKUP_BYTES - json.length);
     expect(atCap.length).toBe(MAX_BACKUP_BYTES);
     expect(parseBackup(atCap).ok).toBe(true);
@@ -1406,7 +1418,7 @@ describe('parseBackup: deep nesting and size caps', () => {
   });
 
   it('checks the size cap before parsing (oversized valid JSON is still too large)', () => {
-    const json = JSON.stringify(validBackup());
+    const json = JSON.stringify(fullValidBackup());
     expectReason(parseBackup(json + ' '.repeat(MAX_BACKUP_BYTES)), TOO_LARGE);
   });
 
@@ -1702,5 +1714,69 @@ describe('step 7: group_order and colour overrides', () => {
     const result = ok(parse(backup));
     expect(result.restore.binders[0]).toMatchObject({ sortStrategy: 'energy-type', groupOrder: null });
     expect(result.restore.colourOverrides).toEqual([]);
+  });
+});
+
+describe('step 8a: backup hardening', () => {
+  const pokedexScope = JSON.stringify({ type: 'pokedex', from: 1, to: 151 });
+  const setScope = JSON.stringify({ type: 'set', setId: 'sv01', mode: 'complete' });
+  const artistScope = JSON.stringify({ type: 'artist', artist: 'Ken Sugimori' });
+
+  function withBinderKind(kind: string, templateScope: string | null) {
+    const backup = validBackup();
+    Object.assign(backup.data.binders[0], { kind, template_scope: templateScope });
+    return backup;
+  }
+
+  it('parseBackup refuses a file over 50 MB', () => {
+    expect(MAX_BACKUP_BYTES).toBe(50 * 1024 * 1024);
+    expectReason(parseBackup('x'.repeat(50 * 1024 * 1024 + 1)), TOO_LARGE);
+  });
+
+  it('parseBackup refuses a page with fewer pockets than its layout', () => {
+    const backup = validBackup();
+    // A 3x3 page with 8 slots: every index but 4.
+    backup.data.slots = [0, 1, 2, 3, 5, 6, 7, 8].map((slotIndex) => emptySlot('p1', slotIndex));
+    backup.data.pages = [backup.data.pages[0]];
+    expectReason(
+      parseBackup(JSON.stringify(backup)),
+      `${DAMAGED}pages: fewer pockets than the layout.`,
+    );
+  });
+
+  it('checkReferences refuses dex_number on a collection binder pocket', () => {
+    const backup = validBackup();
+    backup.data.slots[1].dex_number = 25;
+    expectReason(parse(backup), `${DAMAGED}slots: dex_number outside a pokedex template.`);
+  });
+
+  it('checkReferences refuses seen_card_id on a collection binder pocket', () => {
+    const backup = validBackup();
+    backup.data.slots[0].seen_card_id = 'sv01-001';
+    expectReason(parse(backup), `${DAMAGED}slots: seen_card_id on a collection binder.`);
+  });
+
+  it.each([
+    ['set', setScope],
+    ['artist', artistScope],
+  ])('checkReferences refuses dex_number on a %s template pocket', (_label, scope) => {
+    const backup = withBinderKind('template', scope);
+    backup.data.slots[1].dex_number = 25;
+    expectReason(parse(backup), `${DAMAGED}slots: dex_number outside a pokedex template.`);
+  });
+
+  it('accepts dex_number and seen_card_id on a pokedex template pocket', () => {
+    const backup = withBinderKind('template', pokedexScope);
+    Object.assign(backup.data.slots[1], { dex_number: 25, seen_card_id: 'sv01-002' });
+    expect(parse(backup).ok).toBe(true);
+  });
+
+  it.each([
+    ['set', setScope],
+    ['artist', artistScope],
+  ])('accepts seen_card_id on a %s template pocket (templateService writes it there)', (_label, scope) => {
+    const backup = withBinderKind('template', scope);
+    backup.data.slots[0].seen_card_id = 'sv01-001';
+    expect(parse(backup).ok).toBe(true);
   });
 });

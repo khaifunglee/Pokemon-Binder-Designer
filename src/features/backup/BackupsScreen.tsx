@@ -134,7 +134,11 @@ export function BackupsScreen({ navigation }: Props) {
                 // so a throw leaves the data as it was. The raw error holds the SQL and its
                 // bound values (user data), so only its class name is logged.
                 console.warn('Restore failed', errorSummary(e));
-                Alert.alert('Restore failed. Nothing was changed.');
+                // A UserFacingError (e.g. the pre-restore backup's self-check) says what to fix.
+                Alert.alert(
+                  'Restore failed. Nothing was changed.',
+                  isUserFacingError(e) ? e.message : undefined,
+                );
                 return;
               }
               const extra = missingCardsMessage(outcome.missing);
