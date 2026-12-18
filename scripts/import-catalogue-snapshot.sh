@@ -5,7 +5,8 @@
 #
 #   bash scripts/import-catalogue-snapshot.sh [path/to/pokebinder.db]
 #
-# Without an argument the booted Simulator's Expo Go container is searched.
+# Without an argument the booted Simulator's Expo Go container is searched, and the
+# script stops unless exactly one pokebinder.db is found (pass the path to pick one).
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,7 +17,14 @@ if [ $# -ge 1 ]; then
   source_db="$1"
 else
   container="$(xcrun simctl get_app_container booted host.exp.Exponent data)"
-  source_db="$(find "$container/Documents/ExponentExperienceData" -name pokebinder.db -path '*SQLite*' | head -n 1)"
+  matches="$(find "$container/Documents/ExponentExperienceData" -name pokebinder.db -path '*SQLite*')"
+  match_count="$(printf '%s' "$matches" | grep -c . || true)"
+  if [ "$match_count" -ne 1 ]; then
+    echo "expected exactly one pokebinder.db in the Simulator, found $match_count; pass the path as the first argument" >&2
+    if [ "$match_count" -gt 1 ]; then printf '%s\n' "$matches" >&2; fi
+    exit 1
+  fi
+  source_db="$matches"
 fi
 if [ ! -f "$source_db" ]; then
   echo "database not found: $source_db" >&2
