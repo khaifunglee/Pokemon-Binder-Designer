@@ -31,8 +31,8 @@ the iOS export are green; a Simulator checklist (8a section) passes.
 3. **#35 Lazy colour work.** The colour queue no longer runs at app start, after onboarding, after
    a placement or after an import. It starts when a collection binder's Colour preview opens, and
    only for that binder's cards (`listColourTodos` gains a binder filter that accepts any binder
-kind, so 8d can use it for flexible templates). Restore (D43) clears the
-   cache and does not start work. Runs on any network; the preview's existing "Working out
+kind, so 8d can use it for flexible templates). Restore starts no colour work;
+   saved readings stay valid because they're keyed on image URI and algorithm version. Runs on any network; the preview's existing "Working out
    colours…" line is the progress. If expo-image's disk cache already holds the small image, read
    it from there instead of downloading (builder: check `Image.getCachePathAsync`; if it isn't
    usable on SDK 54, keep downloading and note it).
