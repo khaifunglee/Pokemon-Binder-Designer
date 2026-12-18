@@ -1,0 +1,59 @@
+import { normalizeVariant, normalizeNumber } from '../../import/formats';
+import { KNOWN_VARIANTS } from '../../tcgdex/mappers';
+import { buildCollectionCsv, EXPORT_HEADER, formatCardNumber, printingForVariant } from '../collectionCsv';
+
+describe('printingForVariant', () => {
+  it.each(KNOWN_VARIANTS)('maps %s to a printing the import reads back', (variant) => {
+    expect(normalizeVariant(printingForVariant(variant))).toBe(variant);
+  });
+
+  it('throws for an unknown variant, including prototype names', () => {
+    expect(() => printingForVariant('mystery')).toThrow();
+    expect(() => printingForVariant('constructor')).toThrow();
+  });
+});
+
+describe('formatCardNumber', () => {
+  it('pads plain numbers and totals to three digits', () => {
+    expect(formatCardNumber('86', 86)).toBe('086/086');
+    expect(formatCardNumber('105', 86)).toBe('105/086');
+  });
+
+  it('keeps prefixed numbers and sets without a total as stored', () => {
+    expect(formatCardNumber('TG12', 30)).toBe('TG12');
+    expect(formatCardNumber('5', 0)).toBe('5');
+  });
+
+  it('is read back by the import as the plain number', () => {
+    expect(normalizeNumber(formatCardNumber('105', 86))).toBe('105');
+  });
+});
+
+describe('buildCollectionCsv', () => {
+  it('writes the TCGplayer header and one row per entry', () => {
+    const text = buildCollectionCsv([
+      {
+        setName: 'Black Bolt',
+        printedTotal: 86,
+        cardName: 'Seismitoad',
+        number: '105',
+        rarity: null,
+        variant: 'reverseHolofoil',
+        quantity: 2,
+      },
+    ]);
+    expect(text.split('\r\n')).toEqual([
+      EXPORT_HEADER.join(','),
+      'Pokemon,Black Bolt,Seismitoad,105/086,,Near Mint,Reverse Holofoil,2',
+      '',
+    ]);
+  });
+
+  it('fails the whole export on an unknown variant instead of dropping the row', () => {
+    expect(() =>
+      buildCollectionCsv([
+        { setName: 's', printedTotal: 1, cardName: 'c', number: '1', rarity: 'Common', variant: 'weird', quantity: 1 },
+      ]),
+    ).toThrow();
+  });
+});

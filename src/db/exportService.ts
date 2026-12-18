@@ -1,0 +1,128 @@
+import { asc, eq, inArray } from 'drizzle-orm';
+
+import type { ExportEntry } from '../lib/export/collectionCsv';
+import type { Db } from './client';
+import { binders, cards, collection, pages, sets, slots } from './schema';
+import { getTemplateState } from './templateService';
+import { chunk } from './variantSources';
+
+// Well under SQLite's bound-variable limit for one IN list.
+const READ_CHUNK_SIZE = 500;
+
+interface Print {
+  cardId: string;
+  variant: string | null;
+  quantity: number;
+}
+
+/**
+ * Turns prints into export entries, merging repeats of one print (quantities add up).
+ * A print whose card or set is not in the catalogue throws: an export never drops a row quietly.
+ */
+async function toEntries(db: Db, prints: readonly Print[]): Promise<ExportEntry[]> {
+  const cardIds = [...new Set(prints.map((print) => print.cardId))];
+  const cardById = new Map<string, typeof cards.$inferSelect>();
+  for (const ids of chunk(cardIds, READ_CHUNK_SIZE)) {
+    for (const card of await db.select().from(cards).where(inArray(cards.id, ids))) {
+      cardById.set(card.id, card);
+    }
+  }
+  const setIds = [...new Set([...cardById.values()].map((card) => card.setId))];
+  const setById = new Map<string, { name: string; printedTotal: number }>();
+  // Set names are read apart from cards: both tables have a `name` column.
+  for (const ids of chunk(setIds, READ_CHUNK_SIZE)) {
+    const rows = await db
+      .select({ id: sets.id, name: sets.name, printedTotal: sets.printedTotal })
+      .from(sets)
+      .where(inArray(sets.id, ids));
+    for (const row of rows) setById.set(row.id, row);
+  }
+
+  const merged = new Map<string, ExportEntry>();
+  for (const print of prints) {
+    const card = cardById.get(print.cardId);
+    if (!card) throw new Error(`export: card ${print.cardId} is not in the catalogue`);
+    const set = setById.get(card.setId);
+    if (!set) throw new Error(`export: set ${card.setId} is not in the catalogue`);
+    const variant = print.variant ?? card.variants[0] ?? 'normal';
+    const key = `${card.id}::${variant}`;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.quantity += print.quantity;
+      continue;
+    }
+    merged.set(key, {
+      setName: set.name,
+      printedTotal: set.printedTotal,
+      cardName: card.name,
+      number: card.number,
+      rarity: card.rarity,
+      variant,
+      quantity: print.quantity,
+    });
+  }
+  return [...merged.values()];
+}
+
+/** The whole collection: one entry per collection row, 2 copies when it has spares. */
+export async function exportCollectionEntries(db: Db): Promise<ExportEntry[]> {
+  const rows = await db
+    .select()
+    .from(collection)
+    .orderBy(asc(collection.cardId), asc(collection.variant));
+  return toEntries(
+    db,
+    rows.map((row) => ({ cardId: row.cardId, variant: row.variant, quantity: row.hasSpares ? 2 : 1 })),
+  );
+}
+
+/**
+ * One binder. A collection binder exports each placed card + variant, with the number of pockets
+ * holding it as the quantity. A template binder exports its owned pockets, one copy each.
+ */
+export async function exportBinderEntries(db: Db, binderId: string): Promise<ExportEntry[]> {
+  const [binderRow] = await db.select({ kind: binders.kind }).from(binders).where(eq(binders.id, binderId));
+  if (!binderRow) throw new Error(`export: binder ${binderId} not found`);
+  if (binderRow.kind === 'template') return exportTemplateEntries(db, binderId);
+
+  const pockets = await db
+    .select({ cardId: slots.cardId, variant: slots.variant })
+    .from(slots)
+    .innerJoin(pages, eq(slots.pageId, pages.id))
+    .where(eq(pages.binderId, binderId))
+    .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
+  const prints: Print[] = [];
+  for (const pocket of pockets) {
+    if (pocket.cardId !== null) prints.push({ cardId: pocket.cardId, variant: pocket.variant, quantity: 1 });
+  }
+  return toEntries(db, prints);
+}
+
+async function exportTemplateEntries(db: Db, binderId: string): Promise<ExportEntry[]> {
+  const state = await getTemplateState(db, binderId);
+  const ownedRows = await db.select().from(collection);
+  const ownedVariants = new Map<string, Set<string>>();
+  for (const row of ownedRows) {
+    const variants = ownedVariants.get(row.cardId) ?? new Set<string>();
+    variants.add(row.variant);
+    ownedVariants.set(row.cardId, variants);
+  }
+
+  const prints: Print[] = [];
+  for (const pocket of state.pockets) {
+    if (pocket.key.kind === 'none' || state.outOfScope.has(pocket.slotId)) continue;
+    const cardId = pocket.key.kind === 'card' ? pocket.key.cardId : (state.shownCardId.get(pocket.slotId) ?? null);
+    if (cardId === null) continue;
+    const owned = ownedVariants.get(cardId);
+    if (!owned || owned.size === 0) continue;
+    // A pocket keyed to one variant exports that variant; otherwise the first variant owned.
+    const wanted = pocket.key.kind === 'card' ? pocket.key.variant : null;
+    if (wanted !== null) {
+      if (owned.has(wanted)) prints.push({ cardId, variant: wanted, quantity: 1 });
+      continue;
+    }
+    const [firstOwned] = [...owned].sort();
+    prints.push({ cardId, variant: firstOwned, quantity: 1 });
+  }
+  return toEntries(db, prints);
+}
