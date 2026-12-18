@@ -66,6 +66,7 @@ src/
     colourService.ts    card_colours readings, colour to-do list, colour overrides
     restoreWrites.ts    The restore's table writes (shared by restore and its tests)
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
+    pickedFileCopy.ts   Guarded delete of the document picker's cache copy (import CSV, restored backup)
     stackingService.ts statsService.ts      Variant (un)stacking; statsService.loadOwnedList (collection binder owned list)
     priceService.ts     Per-card REST price refresh (24h TTL, missing cards only), replaces stored prices
     templateStatsService.ts  Loads template stats from pockets + stored prices

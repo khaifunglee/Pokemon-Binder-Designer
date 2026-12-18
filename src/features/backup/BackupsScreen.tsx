@@ -1,7 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -17,6 +16,7 @@ import {
   shareBackup,
 } from '../../db/backupService';
 import type { BackupListItem, RestoreOutcome } from '../../db/backupService';
+import { deletePickedFileCopy } from '../../db/pickedFileCopy';
 import { summarize } from '../../lib/backup/build';
 import type { BackupReason } from '../../lib/backup/format';
 import { missingCardsMessage } from '../../lib/backup/missing';
@@ -169,10 +169,9 @@ export function BackupsScreen({ navigation }: Props) {
         text = await readBackupText(pickedUri);
       } finally {
         // The picker copied the file into our cache; don't leave a copy of the backup behind.
-        // A failed cleanup must not hide the read's own result or error.
-        await FileSystem.deleteAsync(pickedUri, { idempotent: true }).catch((caught: unknown) => {
-          console.warn('Could not delete the picked backup copy', errorSummary(caught));
-        });
+        // The guarded helper deletes only cache copies and never throws, so a failed cleanup
+        // can't hide the read's own result or error.
+        await deletePickedFileCopy(pickedUri);
       }
       await restoreFromText(text);
     });

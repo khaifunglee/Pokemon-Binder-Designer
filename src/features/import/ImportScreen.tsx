@@ -16,11 +16,11 @@ import { db } from '../../db/client';
 import {
   applyImport,
   applyImportOwnedOnly,
-  deletePickedFileCopy,
   readImportText,
   resolveImport,
 } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
+import { deletePickedFileCopy } from '../../db/pickedFileCopy';
 import { errorSummary } from '../../lib/errorSummary';
 import {
   countText,
