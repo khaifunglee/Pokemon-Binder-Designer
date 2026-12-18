@@ -16,6 +16,8 @@ import { getTemplateState } from '../../db/templateService';
 import type { BinderRow } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { BinderFormModal } from './BinderFormModal';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
@@ -28,6 +30,7 @@ export function BinderListScreen() {
   );
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<BinderRow | null>(null);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
 
   const chooseKind = useCallback(() => {
     Alert.alert('New binder', 'What kind of binder?', [
@@ -84,14 +87,28 @@ export function BinderListScreen() {
     }
   };
 
+  // OptionSheet, not Alert: Android drops alert buttons past the third. Options that open
+  // another modal (rename form, strategy sheet) wait a tick for the sheet to close, as in ChecklistScreen.
   const showTemplateActions = (binder: BinderRow) => {
-    Alert.alert(binder.name, undefined, [
-      { text: 'Rename', onPress: () => setRenaming(binder) },
-      { text: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
-      { text: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
-      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(binder) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setSheet({
+      title: binder.name,
+      options: [
+        { label: 'Rename', onPress: () => setTimeout(() => setRenaming(binder), 0) },
+        { label: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
+        { label: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
+        { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
+      ],
+    });
+  };
+
+  const showResortStrategies = (binder: BinderRow) => {
+    setSheet({
+      title: 'Re-sort your physical binder by',
+      options: STRATEGY_LABELS.map(([strategy, label]) => ({
+        label,
+        onPress: () => navigation.navigate('ResortMoves', { binderId: binder.id, strategy }),
+      })),
+    });
   };
 
   const showActions = (binder: BinderRow) => {
@@ -99,35 +116,29 @@ export function BinderListScreen() {
       showTemplateActions(binder);
       return;
     }
-    Alert.alert(binder.name, undefined, [
-      { text: 'Rename', onPress: () => setRenaming(binder) },
-      {
-        text: 'Import CSV…',
-        onPress: () => navigation.navigate('Import', { binderId: binder.id }),
-      },
-      {
-        text: 'Mirror capture…',
-        onPress: () => navigation.navigate('MirrorCapture', { binderId: binder.id }),
-      },
-      {
-        text: 'Physical re-sort…',
-        onPress: () =>
-          Alert.alert('Re-sort your physical binder by', undefined, [
-            ...STRATEGY_LABELS.map(([strategy, label]) => ({
-              text: label,
-              onPress: () =>
-                navigation.navigate('ResortMoves', { binderId: binder.id, strategy }),
-            })),
-            { text: 'Cancel', style: 'cancel' as const },
-          ]),
-      },
-      {
-        text: 'Duplicate',
-        onPress: () => void duplicateBinder(db, binder.id),
-      },
-      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(binder) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setSheet({
+      title: binder.name,
+      options: [
+        { label: 'Rename', onPress: () => setTimeout(() => setRenaming(binder), 0) },
+        {
+          label: 'Import CSV…',
+          onPress: () => navigation.navigate('Import', { binderId: binder.id }),
+        },
+        {
+          label: 'Mirror capture…',
+          onPress: () => navigation.navigate('MirrorCapture', { binderId: binder.id }),
+        },
+        {
+          label: 'Physical re-sort…',
+          onPress: () => setTimeout(() => showResortStrategies(binder), 0),
+        },
+        {
+          label: 'Duplicate',
+          onPress: () => void duplicateBinder(db, binder.id),
+        },
+        { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
+      ],
+    });
   };
 
   return (
@@ -193,6 +204,7 @@ export function BinderListScreen() {
           }
         }}
       />
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </View>
   );
 }

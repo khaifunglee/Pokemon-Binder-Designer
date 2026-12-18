@@ -4,7 +4,6 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -19,6 +18,8 @@ import { sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
 import { likePattern } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { CARD_IMAGE_CACHE_POLICY } from './images';
 import { placeIntoSlot } from './placement';
 import { variantLabel } from './variantLabels';
@@ -32,6 +33,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   );
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CardRow[]>([]);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const searching = likePattern(query) !== null;
 
   useEffect(() => {
@@ -58,13 +60,15 @@ export function PickerSetsScreen({ route, navigation }: Props) {
 
   const pickVariant = (card: CardRow) => {
     if (card.variants.length < 2) return;
-    Alert.alert(card.name, 'Choose a variant', [
-      ...card.variants.map((variant) => ({
-        text: variantLabel(variant),
+    // OptionSheet, not Alert: Android drops alert buttons past the third.
+    setSheet({
+      title: card.name,
+      message: 'Choose a variant',
+      options: card.variants.map((variant) => ({
+        label: variantLabel(variant),
         onPress: () => pick(card, variant),
       })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+    });
   };
 
   return (
@@ -142,6 +146,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
           )}
         />
       )}
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </View>
   );
 }

@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
-
 import { db } from '../../db/client';
 import { refreshCardPrices, type PriceRefreshResult } from '../../db/priceService';
 import {
@@ -14,6 +12,7 @@ import { loadTemplateStats, type TemplateStatsData } from '../../db/templateStat
 import { errorSummary } from '../../lib/errorSummary';
 import { createSerialQueue } from '../../lib/serialQueue';
 import { createThrottle } from '../../lib/throttle';
+import type { SheetSpec } from '../checklist/OptionSheet';
 
 export interface PriceProgress {
   done: number;
@@ -33,6 +32,9 @@ export interface TemplateStatsView {
   /** Null when no rate is cached for `currency`: costs then show in USD. */
   rate: number | null;
   pickCurrency: () => void;
+  /** The currency picker; the screen renders it in an OptionSheet. */
+  currencySheet: SheetSpec | null;
+  closeCurrencySheet: () => void;
 }
 
 const RELOAD_INTERVAL_MS = 2000;
@@ -58,6 +60,7 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
   const [progress, setProgress] = useState<PriceProgress | null>(null);
   const [failed, setFailed] = useState(false);
   const [currency, setCurrency] = useState('USD');
+  const [currencySheet, setCurrencySheet] = useState<SheetSpec | null>(null);
   const [rate, setRate] = useState<number | null>(1);
 
   const loadCurrency = useCallback(async () => {
@@ -158,18 +161,32 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
   }, [binderId, loadCurrency]);
 
   const pickCurrency = useCallback(() => {
-    Alert.alert('Show prices in', undefined, [
-      ...SUPPORTED_CURRENCIES.map((code) => ({
-        text: code,
+    // OptionSheet, not Alert: Android drops alert buttons past the third.
+    setCurrencySheet({
+      title: 'Show prices in',
+      options: SUPPORTED_CURRENCIES.map((code) => ({
+        label: code,
         onPress: () => {
           void setDisplayCurrency(db, code)
             .then(loadCurrency)
             .catch((e: unknown) => console.warn('[template] currency save failed', errorSummary(e)));
         },
       })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+    });
   }, [loadCurrency]);
 
-  return { data, loadFailed, updatingPrices, progress, failed, currency, rate, pickCurrency };
+  const closeCurrencySheet = useCallback(() => setCurrencySheet(null), []);
+
+  return {
+    data,
+    loadFailed,
+    updatingPrices,
+    progress,
+    failed,
+    currency,
+    rate,
+    pickCurrency,
+    currencySheet,
+    closeCurrencySheet,
+  };
 }

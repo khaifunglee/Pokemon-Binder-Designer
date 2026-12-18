@@ -7,6 +7,7 @@ import { displayCost } from '../../lib/currency';
 import type { MissingPocket, UnpricedReason } from '../../lib/template/stats';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
+import { OptionSheet } from '../checklist/OptionSheet';
 import { useTemplateStats, type TemplateStatsView } from './useTemplateStats';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BinderStats'>;
@@ -126,45 +127,49 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
         ) : (
           <ActivityIndicator />
         )}
+        <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
       </View>
     );
   }
 
   return (
-    <FlatList
-      style={styles.list}
-      data={data.stats.missing}
-      keyExtractor={(entry) => entry.slotId}
-      ListHeaderComponent={
-        <>
-          <StatsHeader view={view} data={data} />
-          {data.stats.missing.length > 0 && <Text style={styles.sectionTitle}>Missing</Text>}
-        </>
-      }
-      renderItem={({ item }) => {
-        const { title, detail } = rowText(item, data);
-        const priced = item.priceUsd !== null;
-        return (
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle} numberOfLines={1}>
-                {title}
-              </Text>
-              {detail !== null && (
-                <Text style={styles.rowDetail} numberOfLines={1}>
-                  {detail}
+    <>
+      <FlatList
+        style={styles.list}
+        data={data.stats.missing}
+        keyExtractor={(entry) => entry.slotId}
+        ListHeaderComponent={
+          <>
+            <StatsHeader view={view} data={data} />
+            {data.stats.missing.length > 0 && <Text style={styles.sectionTitle}>Missing</Text>}
+          </>
+        }
+        renderItem={({ item }) => {
+          const { title, detail } = rowText(item, data);
+          const priced = item.priceUsd !== null;
+          return (
+            <View style={styles.row}>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {title}
                 </Text>
-              )}
+                {detail !== null && (
+                  <Text style={styles.rowDetail} numberOfLines={1}>
+                    {detail}
+                  </Text>
+                )}
+              </View>
+              <Text style={priced ? styles.rowPrice : styles.rowUnpriced}>
+                {item.priceUsd !== null
+                  ? displayCost(item.priceUsd, currency, rate)
+                  : UNPRICED_TEXT[item.unpricedReason ?? 'noPrice']}
+              </Text>
             </View>
-            <Text style={priced ? styles.rowPrice : styles.rowUnpriced}>
-              {item.priceUsd !== null
-                ? displayCost(item.priceUsd, currency, rate)
-                : UNPRICED_TEXT[item.unpricedReason ?? 'noPrice']}
-            </Text>
-          </View>
-        );
-      }}
-    />
+          );
+        }}
+      />
+      <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
+    </>
   );
 }
 

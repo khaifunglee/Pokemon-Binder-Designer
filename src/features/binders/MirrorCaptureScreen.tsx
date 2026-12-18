@@ -2,7 +2,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -23,6 +22,8 @@ import type { RootStackParamList } from '../../navigation/types';
 import { CardFace } from '../cards/CardFace';
 import { placeIntoSlot } from '../cards/placement';
 import { variantLabel } from '../cards/variantLabels';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { CARD_ASPECT, PageGrid } from './PageGrid';
 import { useBinderSpread } from './useBinderSpread';
 
@@ -41,6 +42,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
   const [pointer, setPointer] = useState(0);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CardRow[]>([]);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
 
   const layout = binder?.layout ?? '3x3';
   const { rows, cols, slotsPerPage } = layoutSpec(layout);
@@ -101,13 +103,15 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
 
   const pickVariant = (card: CardRow) => {
     if (card.variants.length < 2) return;
-    Alert.alert(card.name, 'Choose a variant', [
-      ...card.variants.map((variant) => ({
-        text: variantLabel(variant),
+    // OptionSheet, not Alert: Android drops alert buttons past the third.
+    setSheet({
+      title: card.name,
+      message: 'Choose a variant',
+      options: card.variants.map((variant) => ({
+        label: variantLabel(variant),
         onPress: () => pick(card, variant),
       })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+    });
   };
 
   // Compact grid preview: fits the top ~40% of the screen.
@@ -213,6 +217,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
           </Pressable>
         )}
       />
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </View>
   );
 }

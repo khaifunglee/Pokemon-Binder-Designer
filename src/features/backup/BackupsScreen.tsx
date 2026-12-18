@@ -22,6 +22,8 @@ import { summarize } from '../../lib/backup/build';
 import type { BackupReason } from '../../lib/backup/format';
 import { missingCardsMessage } from '../../lib/backup/missing';
 import { parseBackup } from '../../lib/backup/validate';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { requestColourWork } from '../colour/colourQueue';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
@@ -59,6 +61,7 @@ function errorMessage(error: unknown): string {
 export function BackupsScreen({ navigation }: Props) {
   const [items, setItems] = useState<BackupListItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
   // State updates are async, so a second tap on an Alert button could slip in before
   // `busy` re-renders; the ref is set synchronously and blocks overlapping actions.
   const busyRef = useRef(false);
@@ -193,12 +196,16 @@ export function BackupsScreen({ navigation }: Props) {
   };
 
   const showRowMenu = (item: BackupListItem) => {
-    Alert.alert(formatDate(item.createdAt), REASON_LABELS[item.reason], [
-      { text: 'Restore…', onPress: () => void restoreFromList(item) },
-      { text: 'Export…', onPress: () => void exportBackup(item) },
-      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(item) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    // OptionSheet, not Alert: Android drops alert buttons past the third.
+    setSheet({
+      title: formatDate(item.createdAt),
+      message: REASON_LABELS[item.reason],
+      options: [
+        { label: 'Restore…', onPress: () => void restoreFromList(item) },
+        { label: 'Export…', onPress: () => void exportBackup(item) },
+        { label: 'Delete', destructive: true, onPress: () => confirmDelete(item) },
+      ],
+    });
   };
 
   return (
@@ -252,6 +259,7 @@ export function BackupsScreen({ navigation }: Props) {
           </View>
         )}
       />
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
     </View>
   );
 }
