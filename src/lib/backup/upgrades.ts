@@ -53,6 +53,8 @@ export const UPGRADES: Readonly<Record<number, Upgrade>> = {
   8: addTemplateColumns,
   // Migration 0009: 'colour' sort becomes 'energy-type'; binders gain group_order; cards gain colour_override.
   9: addStep7Columns,
+  // Migration 0010: the 4x3 layout. No schema change, so backup data is untouched.
+  10: (data) => data,
 };
 
 export function upgradeData(

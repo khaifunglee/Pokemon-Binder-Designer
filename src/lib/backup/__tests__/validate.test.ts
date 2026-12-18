@@ -259,6 +259,22 @@ describe('parseBackup', () => {
     expectDamaged(parse(backup));
   });
 
+  it('accepts a 4x3 binder with 12 pockets per page and rejects pocket 12', () => {
+    const accepted = validBackup();
+    accepted.data.binders[0].layout = '4x3';
+    accepted.data.slots[1].slot_index = 11;
+    const result = parse(accepted);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.restore.binders[0].layout).toBe('4x3');
+    // Every page is filled to 12 pockets (a 3x3 backup would fill only 9).
+    if (result.ok) expect(result.restore.slots.filter((slot) => slot.pageId === 'p1')).toHaveLength(12);
+
+    const rejected = validBackup();
+    rejected.data.binders[0].layout = '4x3';
+    rejected.data.slots[1].slot_index = 12;
+    expectReason(parse(rejected), `${DAMAGED}slots: slot_index out of range.`);
+  });
+
   it('rejects a current-version slot that still has a quantity column', () => {
     const backup = validBackup();
     backup.data.slots[0].quantity = 1;

@@ -19,7 +19,7 @@ describe('backup upgrade chain', () => {
     );
     // Failing here means a migration was added without a backup upgrade step:
     // add UPGRADES[n] (identity if it doesn't touch backed-up tables). See CLAUDE.md.
-    expect(Object.keys(UPGRADES).sort()).toEqual(expected);
+    expect(Object.keys(UPGRADES).sort((a, b) => Number(a) - Number(b))).toEqual(expected);
   });
 
   it('current-version data is returned unchanged', () => {
@@ -139,5 +139,11 @@ describe('UPGRADES[9] (migration 0009)', () => {
     const before = structuredClone(v9);
     upgradeData(v9, 9);
     expect(v9).toEqual(before);
+  });
+});
+
+describe('UPGRADES[10]: 4x3 layout', () => {
+  it('leaves backup data untouched (the migration only moves the schema version)', () => {
+    expect(upgradeData(data, 10, 11)).toEqual(data);
   });
 });

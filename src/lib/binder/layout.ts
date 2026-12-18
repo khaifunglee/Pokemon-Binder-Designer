@@ -10,6 +10,7 @@ const SPECS: Record<BinderLayout, LayoutSpec> = {
   '2x2': { rows: 2, cols: 2, slotsPerPage: 4 },
   '3x3': { rows: 3, cols: 3, slotsPerPage: 9 },
   '3x4': { rows: 4, cols: 3, slotsPerPage: 12 }, // named cols x rows, like binder products
+  '4x3': { rows: 3, cols: 4, slotsPerPage: 12 }, // 4 columns, 3 rows
   '4x4': { rows: 4, cols: 4, slotsPerPage: 16 },
 };
 

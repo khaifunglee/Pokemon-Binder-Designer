@@ -1,5 +1,5 @@
 // Test-only helper (not matched by testMatch, which needs *.test.ts).
-const SLOTS_PER_PAGE: Record<string, number> = { '2x2': 4, '3x3': 9, '3x4': 12, '4x4': 16 };
+const SLOTS_PER_PAGE: Record<string, number> = { '2x2': 4, '3x3': 9, '3x4': 12, '4x3': 12, '4x4': 16 };
 
 export function emptySlot(pageId: string, slotIndex: number, id = `fill-${pageId}-${slotIndex}`) {
   return {
