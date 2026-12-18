@@ -5,7 +5,7 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 
 ## 8a: fixes (`chore/step8a-fixes`)
 
-1. **Binder list menus (bottom sheets).** Tap ⋯ on "4b test". A bottom sheet lists Rename, Import CSV…, Mirror capture…, Physical re-sort…, Duplicate, Delete. Tap Physical re-sort… → a second sheet lists the six strategies; pick Energy type → the move list opens. Go back.
+1. **Binder list menus (bottom sheets).** Tap ⋯ on "4b test". A bottom sheet lists Rename, Import CSV…, Mirror capture…, Physical re-sort…, Duplicate, Delete. Tap Physical re-sort… → a second sheet lists the five strategies; pick Energy type → the move list opens. Go back.
 2. **Delete from a sheet.** Create a throwaway collection binder, tap ⋯ → Delete → the "Delete binder?" alert appears (not swallowed) → Delete. It's gone.
 3. **Rename from a sheet.** ⋯ on any binder → Rename → the rename dialog opens → Cancel.
 4. **Template menu.** ⋯ on "me06 complete" → sheet with Rename, Import to collection only…, Restore order, Delete. Tap Restore order → move list (or "already in order") → if a list shows, tap Done → it applies.

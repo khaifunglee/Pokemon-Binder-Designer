@@ -29,7 +29,8 @@ the iOS export are green; a Simulator checklist (8a section) passes.
    duplicate this binder. Please try again." (log `errorSummary(e)` only). Test: duplicating a
    binder of 5,000 pockets succeeds.
 3. **#35 Lazy colour work.** The colour queue no longer runs at app start, after onboarding, after
-   a placement or after an import. It starts when a collection binder's Colour preview opens, and
+   a placement or after an import. It starts when a collection binder's Colour preview opens or a Colour physical re-sort opens,
+   keeps running after either screen closes, and
    only for that binder's cards (`listColourTodos` gains a binder filter that accepts any binder
 kind, so 8d can use it for flexible templates). Restore starts no colour work;
    saved readings stay valid because they're keyed on image URI and algorithm version. Runs on any network; the preview's existing "Working out
