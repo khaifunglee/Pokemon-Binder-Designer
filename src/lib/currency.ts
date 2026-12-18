@@ -52,7 +52,7 @@ export function displayCost(usd: number, currency: string, ratePerUsd: number | 
 }
 
 /**
- * Validate an exchange-rate API body. Returns null unless `rates` is an object
+ * Validate an exchange-rate API body. Returns null unless `rates` is a non-empty object
  * whose keys are ISO-style codes and whose values are finite numbers > 0, so a
  * malformed response can never reach the rates cache.
  */
@@ -68,5 +68,8 @@ export function parseRatesResponse(
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return null;
     parsed.push({ currency, ratePerUsd: value });
   }
+  // No rates at all is as useless as a malformed body: refreshing with it would mark the
+  // cache fresh while leaving every non-USD currency without a rate.
+  if (parsed.length === 0) return null;
   return parsed;
 }

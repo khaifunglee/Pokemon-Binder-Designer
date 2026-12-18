@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { db } from '../../db/client';
-import { refreshCardPrices, type PriceRefreshResult } from '../../db/priceService';
+import {
+  DEFAULT_BATCH_SIZE,
+  findStalePriceIds,
+  priceRequestsInFlight,
+  refreshPriceBatch,
+} from '../../db/priceService';
 import {
   getDisplayCurrency,
   getRate,
@@ -10,8 +15,8 @@ import {
 } from '../../db/ratesService';
 import { loadTemplateStats, type TemplateStatsData } from '../../db/templateStatsService';
 import { errorSummary } from '../../lib/errorSummary';
+import { createPriceRefreshRunner } from '../../lib/prices/refreshRunner';
 import { createSerialQueue } from '../../lib/serialQueue';
-import { createThrottle } from '../../lib/throttle';
 import type { SheetSpec } from '../checklist/OptionSheet';
 
 export interface PriceProgress {
@@ -73,10 +78,8 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
 
   useEffect(() => {
     let cancelled = false;
-    const isCancelled = () => cancelled;
     // Reloads also sync pockets (a write), so they run one at a time and in order.
     const enqueue = createSerialQueue();
-    const shouldReload = createThrottle(RELOAD_INTERVAL_MS);
 
     // At most one reload waits in the queue: it reads the latest state when it runs, so a
     // second queued one would repeat the same work.
@@ -95,6 +98,23 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
       });
       return queuedReload;
     };
+
+    const runner = createPriceRefreshRunner({
+      refresh: (ids) => refreshPriceBatch(db, ids),
+      reload,
+      batchSize: DEFAULT_BATCH_SIZE,
+      coalesceMs: RELOAD_INTERVAL_MS,
+      selectStale: (ids) => findStalePriceIds(db, ids),
+      inFlight: priceRequestsInFlight,
+      onChange: (state) => {
+        if (cancelled) return;
+        setUpdatingPrices(state.running);
+        // No progress line until the first batch lands, and none once the run has ended.
+        setProgress(state.running && state.done > 0 ? { done: state.done, total: state.total } : null);
+        setFailed(state.failed);
+      },
+      onError: (e) => console.warn('[template] price refresh failed', errorSummary(e)),
+    });
 
     void (async () => {
       let initial: TemplateStatsData;
@@ -124,39 +144,13 @@ export function useTemplateStats(binderId: string): TemplateStatsView {
         })
         .catch((e: unknown) => console.warn('[template] rates refresh failed', errorSummary(e)));
 
-      if (cancelled || initial.priceTargets.length === 0) return;
-      setUpdatingPrices(true);
-      let refreshed: PriceRefreshResult | null = null;
-      try {
-        refreshed = await refreshCardPrices(db, initial.priceTargets, {
-          isCancelled,
-          onProgress: (done, total) => {
-            if (!cancelled) setProgress({ done, total });
-          },
-          onBatchWritten: () => {
-            if (shouldReload()) void reload();
-          },
-        });
-        if (refreshed.status === 'stopped' && !cancelled) setFailed(true);
-      } catch (e) {
-        console.warn('[template] price refresh failed', errorSummary(e));
-        if (!cancelled) setFailed(true);
-      }
       if (cancelled) return;
-      // The throttle may have skipped the last batch's reload. With nothing fetched
-      // (total 0) the initial load is already current.
-      if (refreshed?.total !== 0) {
-        shouldReload(true);
-        await reload();
-      }
-      if (!cancelled) {
-        setUpdatingPrices(false);
-        setProgress(null);
-      }
+      await runner.start(initial.priceTargets);
     })();
 
     return () => {
       cancelled = true;
+      runner.cancel();
     };
   }, [binderId, loadCurrency]);
 
