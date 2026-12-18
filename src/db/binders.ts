@@ -1,13 +1,35 @@
 import { asc, desc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
+import { layoutSpec } from '../lib/binder/layout';
 import { copyName } from '../lib/binder/names';
 import { buildBinder, buildPages } from '../lib/binder/provision';
 import type { NewBinderInput } from '../lib/binder/provision';
 import { assertCollectionBinder } from './binderGuards';
+import type { Tx } from './appendPages';
 import type { Db } from './client';
 import { binders, pages, slots } from './schema';
 import type { BinderRow, PageRow, SlotRow, VisualTheme } from './schema';
+
+/** Pages have 3 columns, so 500 rows bind 1,500 parameters. */
+const PAGE_INSERT_CHUNK_SIZE = 500;
+
+/**
+ * One multi-row INSERT binds rows x columns parameters, and SQLite refuses a
+ * statement past its bound-parameter limit (a 5,000-pocket binder's slots would
+ * need 40,000). Insert in chunks inside the caller's synchronous transaction,
+ * so a failure in any chunk still rolls back the whole write.
+ */
+function insertInChunks<T extends typeof pages | typeof slots>(
+  tx: Tx,
+  table: T,
+  rows: T['$inferInsert'][],
+  chunkSize: number,
+): void {
+  for (let start = 0; start < rows.length; start += chunkSize) {
+    tx.insert(table).values(rows.slice(start, start + chunkSize)).run();
+  }
+}
 
 export async function createBinder(
   db: Db,
@@ -17,8 +39,9 @@ export async function createBinder(
   // Sync callback: expo-sqlite commits as soon as the callback returns, so nothing inside may await.
   db.transaction((tx) => {
     tx.insert(binders).values(provision.binder).run();
-    tx.insert(pages).values(provision.pages).run();
-    tx.insert(slots).values(provision.slots).run();
+    insertInChunks(tx, pages, provision.pages, PAGE_INSERT_CHUNK_SIZE);
+    // One page of slots per insert.
+    insertInChunks(tx, slots, provision.slots, layoutSpec(input.layout).slotsPerPage);
   });
   return provision.binder as BinderRow;
 }
@@ -125,8 +148,9 @@ export async function duplicateBinder(
 
   db.transaction((tx) => {
     tx.insert(binders).values(copy).run();
-    if (copiedPages.length) tx.insert(pages).values(copiedPages).run();
-    if (copiedSlots.length) tx.insert(slots).values(copiedSlots).run();
+    insertInChunks(tx, pages, copiedPages, PAGE_INSERT_CHUNK_SIZE);
+    // One page of slots per insert.
+    insertInChunks(tx, slots, copiedSlots, layoutSpec(copy.layout).slotsPerPage);
   });
   return copy;
 }

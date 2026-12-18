@@ -134,7 +134,14 @@ export function BinderListScreen() {
         },
         {
           label: 'Duplicate',
-          onPress: () => void duplicateBinder(db, binder.id),
+          onPress: async () => {
+            try {
+              await duplicateBinder(db, binder.id);
+            } catch (e: unknown) {
+              console.warn('duplicate failed', errorSummary(e));
+              Alert.alert("Couldn't duplicate this binder. Please try again.");
+            }
+          },
         },
         { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
       ],
