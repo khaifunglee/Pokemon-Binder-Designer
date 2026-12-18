@@ -116,6 +116,8 @@ export async function duplicateBinder(
 ): Promise<BinderRow> {
   const [source] = db.select().from(binders).where(eq(binders.id, binderId)).all();
   if (!source) throw new Error(`binder ${binderId} not found`);
+  // Templates have no Duplicate option (D29); a copy would be a second view of the same scope.
+  assertCollectionBinder(source);
 
   const sourcePages = db.select().from(pages).where(eq(pages.binderId, binderId)).all();
   const sourceSlots = sourcePages.length

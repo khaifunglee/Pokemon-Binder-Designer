@@ -16,6 +16,11 @@ export interface MovePlan {
   movingCount: number;
 }
 
+/** Restore order's move list, with the fingerprint "Done" hands back so only this plan is applied. */
+export interface TemplateMovePlan extends MovePlan {
+  fingerprint: string;
+}
+
 /** A collection re-sort's move list, with the plan it follows so "Done" can apply exactly that. */
 export interface OrganizeMovePlan extends MovePlan {
   plan: OrganizePlan;

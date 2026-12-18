@@ -13,7 +13,7 @@ import {
 
 import { db } from '../../db/client';
 import { computeMovePlan } from '../../db/movePlan';
-import type { MovePlan, OrganizeMovePlan } from '../../db/movePlan';
+import type { OrganizeMovePlan, TemplateMovePlan } from '../../db/movePlan';
 import { applyOrganizePlan, autoOrganize } from '../../db/organize';
 import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
 import { errorSummary } from '../../lib/errorSummary';
@@ -41,8 +41,9 @@ interface StepVM extends InstructionText {
 export function MoveListScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const strategy = 'strategy' in route.params ? route.params.strategy : null;
-  // Strategy plans also carry the organize plan snapshot that Done applies; template restore has none.
-  const [plan, setPlan] = useState<MovePlan | OrganizeMovePlan | null>(null);
+  // Each plan carries what Done needs to apply exactly it: the organize plan snapshot for a
+  // strategy, the pockets' fingerprint for template restore.
+  const [plan, setPlan] = useState<TemplateMovePlan | OrganizeMovePlan | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
 
@@ -98,14 +99,51 @@ export function MoveListScreen({ route, navigation }: Props) {
       });
   };
 
+  /** The binder changed since the list was made; let the user update to a fresh plan or back out. */
+  const confirmStale = (updateAnyway: () => Promise<unknown>) => {
+    Alert.alert(
+      'Binder changed',
+      'This binder changed after the move list was made. Your real binder may not match.',
+      [
+        {
+          text: 'Update anyway',
+          onPress: () => finishCommit(updateAnyway(), 'Update failed', 'The app binder could not be updated.'),
+        },
+        { text: 'Cancel', style: 'cancel', onPress: () => setCommitting(false) },
+      ],
+      { cancelable: true, onDismiss: () => setCommitting(false) },
+    );
+  };
+
   const commit = () => {
-    if (committing) return;
+    if (committing || !plan) return;
     setCommitting(true);
     if (strategy === null) {
-      finishCommit(applyTemplateRestore(db, binderId), 'Update failed', 'The app binder could not be updated.');
+      if (!('fingerprint' in plan)) return;
+      // Apply the restore the user followed: refused if any pocket changed since it was planned.
+      void applyTemplateRestore(db, binderId, plan.fingerprint)
+        .then((result) => {
+          if (result === 'applied') {
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            navigation.goBack();
+            return;
+          }
+          confirmStale(async () => {
+            const fresh = await computeTemplateRestorePlan(db, binderId);
+            // A second change in this short window is reported as a failure rather than re-asked.
+            if ((await applyTemplateRestore(db, binderId, fresh.fingerprint)) === 'stale') {
+              throw new Error('restore plan went stale while applying');
+            }
+          });
+        })
+        .catch((e) => {
+          console.warn('[movelist] restore failed', errorSummary(e));
+          setCommitting(false);
+          Alert.alert('Update failed', failureMessage(e, 'The app binder could not be updated.'));
+        });
       return;
     }
-    if (!plan || !('plan' in plan)) return;
+    if (!('plan' in plan)) return;
     // Apply the plan the user followed, not a fresh sort: colour readings that arrived meanwhile must not change it.
     let result: ReturnType<typeof applyOrganizePlan>;
     try {
@@ -121,19 +159,7 @@ export function MoveListScreen({ route, navigation }: Props) {
       navigation.goBack();
       return;
     }
-    Alert.alert(
-      'Binder changed',
-      'This binder changed after the move list was made. Your real binder may not match.',
-      [
-        {
-          text: 'Update anyway',
-          onPress: () =>
-            finishCommit(autoOrganize(db, binderId, strategy), 'Update failed', 'The app binder could not be updated.'),
-        },
-        { text: 'Cancel', style: 'cancel', onPress: () => setCommitting(false) },
-      ],
-      { cancelable: true, onDismiss: () => setCommitting(false) },
-    );
+    confirmStale(() => autoOrganize(db, binderId, strategy));
   };
 
   if (!plan) {

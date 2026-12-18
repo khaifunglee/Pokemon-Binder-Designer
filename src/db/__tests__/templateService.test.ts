@@ -620,7 +620,7 @@ describe('restore order', () => {
     const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
     const before = binderPockets(t.raw, id);
     own(t.raw, 's1-001', 'normal');
-    await expect(applyTemplateRestore(t.db, id)).rejects.toThrow('Put away your new cards first.');
+    await expect(applyTemplateRestore(t.db, id, 'any')).rejects.toThrow('Put away your new cards first.');
     expect(binderPockets(t.raw, id)).toEqual(before);
   });
 
@@ -695,12 +695,103 @@ describe('restore order', () => {
     expect(plan.movingCount).toBeGreaterThan(0);
     expect(plan.nameByOrdinal.get(2)).toBe('B');
 
-    await applyTemplateRestore(t.db, id);
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('applied');
     const after = binderPockets(t.raw, id);
     expect(after.map((p) => p.id)).toEqual(before.map((p) => p.id));
     expect(after.slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-002', 's1-003']);
     const state = await getTemplateState(t.db, id);
     expect(state.pending).toEqual([]);
     expect((await computeTemplateRestorePlan(t.db, id)).movingCount).toBe(0);
+  });
+  /** Card 2 joins the catalogue late, so its pocket lands after card 3: one restore move. */
+  async function outOfOrderBinder(): Promise<string> {
+    seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
+      { id: 's1-001', setId: 's1', number: '001', name: 'A', variants: ['normal'] },
+      { id: 's1-003', setId: 's1', number: '003', name: 'C', variants: ['normal'] },
+    ]);
+    const id = await createTemplateBinder(t.db, { name: 'S', layout: '3x3', scope });
+    seedCatalogue(t.raw, [], [{ id: 's1-002', setId: 's1', number: '002', name: 'B', variants: ['normal'] }]);
+    for (const cardId of ['s1-001', 's1-002', 's1-003']) own(t.raw, cardId, 'normal');
+    await syncTemplatePockets(t.db, id);
+    await acknowledgePending(t.db, id);
+    return id;
+  }
+
+  it("applyTemplateRestore returns 'stale' when a pocket changed after the plan was computed, and writes nothing", async () => {
+    const id = await outOfOrderBinder();
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    expect(plan.movingCount).toBeGreaterThan(0);
+    // Another screen swaps the first two pockets (card and acknowledged card move together).
+    const [first, second] = binderPockets(t.raw, id);
+    const swap = t.raw.prepare('UPDATE slots SET card_id = ?, seen_card_id = ? WHERE id = ?');
+    swap.run(second.card_id, second.card_id, first.id);
+    swap.run(first.card_id, first.card_id, second.id);
+    const changed = binderPockets(t.raw, id);
+    const updatedAt = () => (t.raw.prepare('SELECT updated_at FROM binders WHERE id = ?').get(id) as { updated_at: number }).updated_at;
+    const updatedBefore = updatedAt();
+
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('stale');
+
+    expect(binderPockets(t.raw, id)).toEqual(changed);
+    expect(updatedAt()).toBe(updatedBefore);
+  });
+
+  it("returns 'stale' when a pocket changes just before the apply transaction starts", async () => {
+    const id = await outOfOrderBinder();
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    const [first, second] = binderPockets(t.raw, id);
+    // Stands in for a write landing after apply's own pocket read. Apply opens two transactions:
+    // the pocket sync, then the restore write; the swap lands just before the second.
+    const transaction = t.db.transaction.bind(t.db);
+    let calls = 0;
+    jest.spyOn(t.db, 'transaction').mockImplementation(((callback: Parameters<typeof transaction>[0]) => {
+      if (++calls === 2) {
+        const swap = t.raw.prepare('UPDATE slots SET card_id = ?, seen_card_id = ? WHERE id = ?');
+        swap.run(second.card_id, second.card_id, first.id);
+        swap.run(first.card_id, first.card_id, second.id);
+      }
+      return transaction(callback);
+    }) as typeof t.db.transaction);
+
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('stale');
+
+    expect(calls).toBe(2);
+    expect(binderPockets(t.raw, id).slice(0, 3).map((p) => p.card_id)).toEqual(['s1-003', 's1-001', 's1-002']);
+  });
+
+  it("returns 'stale' when the plan it re-read differs, even if the pockets match again by the write", async () => {
+    const id = await outOfOrderBinder();
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    const [first, second] = binderPockets(t.raw, id);
+    const put = (slotId: string, cardId: string | null) =>
+      t.raw.prepare('UPDATE slots SET card_id = ?, seen_card_id = ? WHERE id = ?').run(cardId, cardId, slotId);
+    put(first.id, second.card_id);
+    put(second.id, first.card_id);
+    // The swap is undone just before the restore write, after apply planned over the swapped pockets.
+    const transaction = t.db.transaction.bind(t.db);
+    let calls = 0;
+    jest.spyOn(t.db, 'transaction').mockImplementation(((callback: Parameters<typeof transaction>[0]) => {
+      if (++calls === 2) {
+        put(first.id, first.card_id);
+        put(second.id, second.card_id);
+      }
+      return transaction(callback);
+    }) as typeof t.db.transaction);
+
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('stale');
+
+    // Refused before the restore write's transaction opens, so the swap is never undone.
+    expect(calls).toBe(1);
+    expect(binderPockets(t.raw, id).slice(0, 3).map((p) => p.card_id)).toEqual(['s1-003', 's1-001', 's1-002']);
+  });
+
+  it("applyTemplateRestore returns 'applied' with the matching fingerprint", async () => {
+    const id = await outOfOrderBinder();
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    expect(plan.fingerprint).toMatch(/^\d+:[0-9a-f]{8}$/);
+
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('applied');
+
+    expect(binderPockets(t.raw, id).slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-002', 's1-003']);
   });
 });

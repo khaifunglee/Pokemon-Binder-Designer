@@ -13,6 +13,7 @@ import type {
   MatchedImportRow,
 } from '../lib/import/types';
 import { appendPagesForSlotsSync } from './appendPages';
+import { assertCollectionBinder } from './binderGuards';
 import { listSetCards } from './cards';
 import type { Db } from './client';
 import { markOwnedSync } from './collectionService';
@@ -120,6 +121,8 @@ export function applyImport(
   return db.transaction((tx) => {
     const [binder] = tx.select().from(binders).where(eq(binders.id, binderId)).all();
     if (!binder) throw new Error(`binder ${binderId} not found`);
+    // Templates take imports through applyImportOwnedOnly and their put-in list instead.
+    assertCollectionBinder(binder);
 
     const pockets = tx
       .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })
