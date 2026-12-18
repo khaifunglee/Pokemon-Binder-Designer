@@ -35,6 +35,15 @@ describe('deletePickedFileCopy', () => {
     expect(deleteAsync).not.toHaveBeenCalled();
   });
 
+  it('never deletes the cache directory itself', async () => {
+    await deletePickedFileCopy('file:///app/Library/Caches/');
+    await deletePickedFileCopy('file:///app/Library/Caches//');
+    await deletePickedFileCopy('file:///app/Library/Caches/.');
+    await deletePickedFileCopy('file:///app/Library/Caches/./');
+    await deletePickedFileCopy('file:///app/Library/Caches/%2e');
+    expect(deleteAsync).not.toHaveBeenCalled();
+  });
+
   it('does not throw when the delete fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     deleteAsync.mockRejectedValue(new Error('EACCES /app/Library/Caches/x.csv'));

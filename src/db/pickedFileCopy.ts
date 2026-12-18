@@ -2,17 +2,21 @@ import * as FileSystem from 'expo-file-system/legacy';
 
 import { errorSummary } from '../lib/errorSummary';
 
-/** Whether a URI points inside the app cache, with no ".." segment to climb out. */
+/**
+ * Whether a URI points strictly inside the app cache: never the cache directory itself
+ * (deleting that would wipe every cached image), and no "." or ".." segment to step out.
+ */
 function isInsideCacheDirectory(uri: string): boolean {
   const cacheDirectory = FileSystem.cacheDirectory;
   if (!cacheDirectory || !uri.startsWith(cacheDirectory)) return false;
-  let decoded: string;
+  let decodedRest: string;
   try {
-    decoded = decodeURIComponent(uri);
+    decodedRest = decodeURIComponent(uri.slice(cacheDirectory.length));
   } catch {
     return false;
   }
-  return !decoded.split('/').includes('..');
+  const segments = decodedRest.split('/').filter((segment) => segment !== '');
+  return segments.length > 0 && !segments.some((segment) => segment === '.' || segment === '..');
 }
 
 /**
