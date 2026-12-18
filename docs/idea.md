@@ -327,8 +327,7 @@ Each step gets its own plan → approval → tested commits.
    `feat/step6-template-stats` (D30–D33); merged as PR #7 (2026-12-15).*
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
-   *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D41); final review and Simulator
-   check pending.*
+   *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
 8. **Device test pass** (D1): mirror capture and physical re-sort on my two real
    binders, plus the 60fps pass using a synthetic 3,000-row import (D17).
 9. **Release track**, unchanged:

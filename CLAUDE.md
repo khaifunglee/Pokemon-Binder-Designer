@@ -125,7 +125,7 @@ plan → approval → tested commits:
    - split colour into energy type + colour gradient (hue from card image, cached)
    - preview → Apply with the per-page card-move animation
    - page deletion, the rarity ladder fix, and the stale re-sort plan warning
-   - Status: built on `feat/step7-collection-binders` (2026-12-17); final review and Simulator check pending
+   - Status: merged as PR #8 (2026-12-17)
 8. Device test pass: mirror capture + physical re-sort on real binders, and the 60fps
    pass with imported Collectr data.
 

@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-17): step 7 (collection binders) is built on `feat/step7-collection-binders`; final review and Simulator check pending. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 (device test pass) is next. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 7: collection binders (2026-12-17) — built, final review pending
+## Roadmap step 7: collection binders (2026-12-17) — merged as PR #8
 
 Spec: docs/superpowers/specs/2026-12-17-step7-collection-binders-design.md. Plan: docs/superpowers/plans/2026-12-17-step7-collection-binders.md. Decisions: docs/idea.md D34–D41.
 
