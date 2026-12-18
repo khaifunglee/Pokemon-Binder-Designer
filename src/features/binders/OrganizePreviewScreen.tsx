@@ -243,12 +243,14 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     mountedRef.current = true;
-    requestColourWork(db);
+    // Colour work (small image downloads) runs only here, for this binder, so users who never
+    // sort by colour download nothing.
+    if (strategy === 'colour-gradient') requestColourWork(db, binderId);
     scheduleBuild(undefined);
     return () => {
       mountedRef.current = false;
     };
-  }, [scheduleBuild]);
+  }, [scheduleBuild, strategy, binderId]);
 
   const rebuild = useCallback(() => scheduleBuild(groupOrderRef.current ?? undefined), [scheduleBuild]);
 

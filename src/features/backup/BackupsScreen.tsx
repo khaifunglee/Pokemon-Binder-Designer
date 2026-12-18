@@ -16,7 +16,6 @@ import {
   restoreBackup,
   shareBackup,
 } from '../../db/backupService';
-import { db } from '../../db/client';
 import type { BackupListItem, RestoreOutcome } from '../../db/backupService';
 import { summarize } from '../../lib/backup/build';
 import type { BackupReason } from '../../lib/backup/format';
@@ -24,7 +23,6 @@ import { missingCardsMessage } from '../../lib/backup/missing';
 import { parseBackup } from '../../lib/backup/validate';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
-import { requestColourWork } from '../colour/colourQueue';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
@@ -139,8 +137,6 @@ export function BackupsScreen({ navigation }: Props) {
                 Alert.alert('Restore failed. Nothing was changed.');
                 return;
               }
-              // Restored cards may have no colour readings; spec 16 has the queue recompute them.
-              requestColourWork(db);
               const extra = missingCardsMessage(outcome.missing);
               navigation.popToTop();
               Alert.alert('Backup restored.', extra ?? undefined);

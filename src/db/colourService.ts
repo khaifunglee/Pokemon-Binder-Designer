@@ -7,7 +7,7 @@ import { resolveColourGroup } from '../lib/colour/resolve';
 import type { ResolvedGroup, StoredReading } from '../lib/colour/resolve';
 import type { Db } from './client';
 import { asColourGroupKey } from './organize';
-import { binders, cardColours, cards, pages, slots } from './schema';
+import { cardColours, cards, pages, slots } from './schema';
 
 export interface ColourTodo {
   cardId: string;
@@ -17,39 +17,42 @@ export interface ColourTodo {
 // A card with no image is stored with this uri, so a later-arriving image still differs from it.
 const NO_IMAGE_URI = '';
 
-// Only cards in collection binders are worked on: template pockets and catalogue-only cards
-// would make a first run measure thousands of cards nobody is sorting.
-const needsReading = and(
-  eq(binders.kind, 'collection'),
-  or(
-    isNull(cardColours.cardId),
-    sql`${cardColours.imageUri} != coalesce(${cards.imageSmallUri}, ${NO_IMAGE_URI})`,
-    sql`${cardColours.algorithmVersion} != ${ALGORITHM_VERSION}`,
-  ),
-);
+function needsReading(binderId: string) {
+  return and(
+    eq(pages.binderId, binderId),
+    or(
+      isNull(cardColours.cardId),
+      sql`${cardColours.imageUri} != coalesce(${cards.imageSmallUri}, ${NO_IMAGE_URI})`,
+      sql`${cardColours.algorithmVersion} != ${ALGORITHM_VERSION}`,
+    ),
+  );
+}
 
-export function listColourTodos(db: Db, limit?: number): ColourTodo[] {
-  const query = db
+/**
+ * Cards in one binder that have no current colour reading. Scoped to a binder so work only
+ * runs for the binder whose Colour preview is open; any binder kind is accepted.
+ */
+export function listColourTodos(db: Db, opts: { binderId: string; limit: number }): ColourTodo[] {
+  return db
     .selectDistinct({ cardId: cards.id, imageUri: cards.imageSmallUri })
     .from(slots)
     .innerJoin(pages, eq(slots.pageId, pages.id))
-    .innerJoin(binders, eq(pages.binderId, binders.id))
     .innerJoin(cards, eq(slots.cardId, cards.id))
     .leftJoin(cardColours, eq(cardColours.cardId, cards.id))
-    .where(needsReading)
-    .orderBy(cards.id);
-  return (limit === undefined ? query : query.limit(limit)).all();
+    .where(needsReading(opts.binderId))
+    .orderBy(cards.id)
+    .limit(opts.limit)
+    .all();
 }
 
-export function countColourTodos(db: Db): number {
+export function countColourTodos(db: Db, binderId: string): number {
   const [row] = db
     .select({ total: sql<number>`count(distinct ${cards.id})` })
     .from(slots)
     .innerJoin(pages, eq(slots.pageId, pages.id))
-    .innerJoin(binders, eq(pages.binderId, binders.id))
     .innerJoin(cards, eq(slots.cardId, cards.id))
     .leftJoin(cardColours, eq(cardColours.cardId, cards.id))
-    .where(needsReading)
+    .where(needsReading(binderId))
     .all();
   return row?.total ?? 0;
 }

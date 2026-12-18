@@ -89,4 +89,36 @@ describe('fetchImageBytes', () => {
     const fetched = await fetchImageBytes('https://img/x');
     expect(fetched.bytes.byteLength).toBe(MAX_IMAGE_BYTES);
   });
+
+  it('uses cached bytes without a download when the reader has them', async () => {
+    global.fetch = jest.fn() as unknown as typeof fetch;
+    const fetched = await fetchImageBytes('https://img/x', { readCached: async () => new Uint8Array([7, 8]) });
+    expect(fetched).toMatchObject({ status: 200, ok: true, fromCache: true });
+    expect(Array.from(fetched.bytes)).toEqual([7, 8]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('downloads when the image is not cached', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new Uint8Array([1]).buffer,
+    })) as unknown as typeof fetch;
+    const fetched = await fetchImageBytes('https://img/x', { readCached: async () => null });
+    expect(fetched.fromCache).toBe(false);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores cached bytes over the cap and downloads instead', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new Uint8Array([1]).buffer,
+    })) as unknown as typeof fetch;
+    const fetched = await fetchImageBytes('https://img/x', {
+      readCached: async () => new Uint8Array(MAX_IMAGE_BYTES + 1),
+    });
+    expect(fetched.fromCache).toBe(false);
+    expect(fetched.bytes.byteLength).toBe(1);
+  });
 });

@@ -6,7 +6,6 @@ import type { Db } from '../../db/client';
 import { markOwnedSync } from '../../db/collectionService';
 import { binders, pages, slots } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
-import { requestColourWork } from '../colour/colourQueue';
 import { resolvePlacement } from '../../lib/binder/stacking';
 import type { PlacementResolution } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
@@ -99,6 +98,5 @@ export function placeIntoSlot(
   }
   // Flash only after the commit, so a rolled-back write never looks placed.
   useUiStore.getState().notePlacement(resolution.slotId);
-  requestColourWork(db);
   return true;
 }

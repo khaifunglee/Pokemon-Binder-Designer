@@ -477,41 +477,40 @@ describe('colour todos when an image changes and changes back', () => {
 
   it('needs a fresh reading for the new image and accepts the old reading again when the old image returns', () => {
     saveColourReading(t.db, 'c1', A, { artGroup: 'blue', hue: 210, lightness: 0.4 });
-    expect(countColourTodos(t.db)).toBe(0);
+    expect(countColourTodos(t.db, 'col')).toBe(0);
     setImage(B);
-    expect(listColourTodos(t.db)).toEqual([{ cardId: 'c1', imageUri: B }]);
+    expect(listColourTodos(t.db, { binderId: 'col', limit: 100 })).toEqual([{ cardId: 'c1', imageUri: B }]);
     setImage(A);
-    expect(countColourTodos(t.db)).toBe(0);
+    expect(countColourTodos(t.db, 'col')).toBe(0);
   });
 
   it('asks again for the original image once the reading was replaced by one for the new image', () => {
     saveColourReading(t.db, 'c1', A, { artGroup: 'blue', hue: 210, lightness: 0.4 });
     setImage(B);
     saveColourReading(t.db, 'c1', B, { artGroup: 'red', hue: 5, lightness: 0.5 });
-    expect(countColourTodos(t.db)).toBe(0);
+    expect(countColourTodos(t.db, 'col')).toBe(0);
     setImage(A);
-    expect(listColourTodos(t.db)).toEqual([{ cardId: 'c1', imageUri: A }]);
+    expect(listColourTodos(t.db, { binderId: 'col', limit: 100 })).toEqual([{ cardId: 'c1', imageUri: A }]);
   });
 
   it('retries a no-image card when an image arrives and settles again if it disappears', () => {
     setImage(null);
     saveColourReading(t.db, 'c1', '', 'no-image');
-    expect(countColourTodos(t.db)).toBe(0);
+    expect(countColourTodos(t.db, 'col')).toBe(0);
     setImage(A);
-    expect(listColourTodos(t.db)).toEqual([{ cardId: 'c1', imageUri: A }]);
+    expect(listColourTodos(t.db, { binderId: 'col', limit: 100 })).toEqual([{ cardId: 'c1', imageUri: A }]);
     setImage(null);
-    expect(countColourTodos(t.db)).toBe(0);
+    expect(countColourTodos(t.db, 'col')).toBe(0);
   });
 
-  it('counts a card that sits in two collection binders once', () => {
-    seedBinder(t.raw, 'col2', 1, false);
-    fillSlot(t.raw, 'col2-p0-s0', 'c1', 'normal');
-    expect(listColourTodos(t.db)).toHaveLength(1);
-    expect(countColourTodos(t.db)).toBe(1);
+  it('counts a card that sits twice in one binder once', () => {
+    fillSlot(t.raw, 'col-p0-s1', 'c1', 'normal');
+    expect(listColourTodos(t.db, { binderId: 'col', limit: 100 })).toHaveLength(1);
+    expect(countColourTodos(t.db, 'col')).toBe(1);
   });
 
   it('returns nothing for a limit of zero', () => {
-    expect(listColourTodos(t.db, 0)).toEqual([]);
+    expect(listColourTodos(t.db, { binderId: 'col', limit: 0 })).toEqual([]);
   });
 });
 
@@ -535,7 +534,7 @@ describe('colour overrides holding unknown values', () => {
     seedBinder(t.raw, 'col', 1, false);
     fillSlot(t.raw, 'col-p0-s0', 'c1', 'normal');
     t.raw.prepare("UPDATE cards SET colour_override = 'nonsense' WHERE id = 'c1'").run();
-    expect(countColourTodos(t.db)).toBe(1);
+    expect(countColourTodos(t.db, 'col')).toBe(1);
   });
 
   it('keeps a card with an unknown override in the plan (pending, not dropped)', () => {
