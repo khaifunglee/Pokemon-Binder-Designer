@@ -21,6 +21,7 @@ import { isUserFacingError } from '../../lib/userFacingError';
 import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
+import { requestColourWork } from '../colour/colourQueue';
 import { STRATEGY_LABELS } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ResortMoves'>;
@@ -46,6 +47,12 @@ export function MoveListScreen({ route, navigation }: Props) {
   const [plan, setPlan] = useState<TemplateMovePlan | OrganizeMovePlan | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
+
+  useEffect(() => {
+    // Cards without a colour reading go under "Not sorted yet"; start working them out so the
+    // note below is true. Not cancelled on leave, like the Colour preview.
+    if (strategy === 'colour-gradient') requestColourWork(db, binderId);
+  }, [binderId, strategy]);
 
   useEffect(() => {
     navigation.setOptions({
