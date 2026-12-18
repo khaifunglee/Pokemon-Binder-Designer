@@ -9,7 +9,6 @@ export type { DecodeResult } from './skiaDecode';
 
 const BATCH_SIZE = 10;
 const BATCH_PAUSE_MS = 50;
-const REQUEST_DEBOUNCE_MS = 3000;
 // Saved for a card with no image; any later image differs from it, so the card is re-read.
 const NO_IMAGE_URI = '';
 
@@ -25,7 +24,6 @@ let currentRun: Promise<void> | null = null;
 let runAgain = false;
 // The binder whose cards are being worked on; a request for another binder replaces it.
 let targetBinderId: string | null = null;
-let requestTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function workThroughTodos(db: Db, decode: (uri: string) => Promise<DecodeResult>): Promise<void> {
   // Cards that failed in this run are skipped, so one broken image can't keep every batch busy.
@@ -36,6 +34,7 @@ async function workThroughTodos(db: Db, decode: (uri: string) => Promise<DecodeR
     if (targetBinderId !== binderId) {
       binderId = targetBinderId;
       failedThisRun.clear();
+      useColourStore.setState({ targetBinderId: binderId, pending: binderId === null ? 0 : countColourTodos(db, binderId) });
     }
     if (binderId === null) return;
     const todos = listColourTodos(db, { binderId, limit: BATCH_SIZE + failedThisRun.size })
@@ -98,7 +97,7 @@ export function runColourQueue(
   }
   currentRun = (async () => {
     try {
-      useColourStore.setState({ running: true, pending: countTargetTodos(db) });
+      useColourStore.setState({ running: true, targetBinderId, pending: countTargetTodos(db) });
       do {
         runAgain = false;
         await workThroughTodos(db, decode);
@@ -112,7 +111,7 @@ export function runColourQueue(
       } catch (e) {
         console.warn('[colour] count failed', errorSummary(e));
       }
-      useColourStore.setState({ running: false, pending });
+      useColourStore.setState({ running: false, targetBinderId, pending });
       currentRun = null;
     }
   })();
@@ -120,17 +119,23 @@ export function runColourQueue(
 }
 
 /**
- * Asks for a colour pass over one binder's cards soon; repeated calls within 3 s collapse
- * into one, and the last binder asked for wins. Called only when a Colour preview opens.
+ * Starts a colour pass over one binder's cards now: opening a Colour preview is a user action,
+ * so there is no delay. Called only from the organize preview.
  */
 export function requestColourWork(
   db: Db,
   binderId: string,
   decode: (uri: string) => Promise<DecodeResult> = decodeWithSkia,
 ): void {
-  if (requestTimer) clearTimeout(requestTimer);
-  requestTimer = setTimeout(() => {
-    requestTimer = null;
-    void runColourQueue(db, binderId, decode);
-  }, REQUEST_DEBOUNCE_MS);
+  void runColourQueue(db, binderId, decode);
+}
+
+/**
+ * Called when a binder's Colour preview closes. If the queue is (or is about to start) working
+ * on that binder, it stops after the batch in flight; a request for another binder is untouched.
+ */
+export function cancelColourWork(binderId: string): void {
+  if (targetBinderId !== binderId) return;
+  targetBinderId = null;
+  useColourStore.setState({ targetBinderId: null, pending: 0 });
 }

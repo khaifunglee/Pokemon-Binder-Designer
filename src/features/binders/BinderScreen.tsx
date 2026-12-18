@@ -708,7 +708,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         )}
       </View>
 
-      <ColourStatusLine />
+      <ColourStatusLine binderId={binderId} />
       <View style={styles.footer}>
         <View style={styles.pageNav}>
           <Pressable

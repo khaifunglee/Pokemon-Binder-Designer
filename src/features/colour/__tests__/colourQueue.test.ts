@@ -7,7 +7,7 @@ import {
 } from '../../../db/__tests__/helpers/nodeSqliteDb';
 import { countColourTodos } from '../../../db/colourService';
 import { useColourStore } from '../../../state/colourStore';
-import { requestColourWork, runColourQueue } from '../colourQueue';
+import { cancelColourWork, requestColourWork, runColourQueue } from '../colourQueue';
 import type { DecodeResult } from '../skiaDecode';
 
 // Skia doesn't load in Jest; the queue takes `decode` as a parameter anyway.
@@ -40,7 +40,7 @@ const readingRows = () =>
 
 beforeEach(() => {
   t = openTestDb();
-  useColourStore.setState({ running: false, pending: 0, readingsVersion: 0 });
+  useColourStore.setState({ running: false, pending: 0, readingsVersion: 0, targetBinderId: null });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -114,19 +114,14 @@ describe('runColourQueue', () => {
 });
 
 describe('requestColourWork', () => {
-  it('waits 3 seconds and restarts the wait on each call', async () => {
+  it('starts at once, because opening a Colour preview is a user action', async () => {
     jest.useFakeTimers();
     seedCollectionCards(1);
-    requestColourWork(t.db, 'b');
-    jest.advanceTimersByTime(2000);
-    requestColourWork(t.db, 'b');
-    jest.advanceTimersByTime(2000);
-    expect(useColourStore.getState().running).toBe(false);
-    jest.advanceTimersByTime(1000);
-    expect(useColourStore.getState().running).toBe(true);
-    // The mocked default decoder returns undefined, which fails the card and ends the run.
+    const decode = jest.fn(async (_uri: string): Promise<DecodeResult> => BLUE_PIXELS);
+    requestColourWork(t.db, 'b', decode);
+    expect(useColourStore.getState()).toMatchObject({ running: true, targetBinderId: 'b' });
     await jest.runAllTimersAsync();
-    expect(useColourStore.getState().running).toBe(false);
+    expect(decode).toHaveBeenCalledTimes(1);
   });
 
   it("requestColourWork(db, 'b1') processes only b1's todos", async () => {
@@ -167,5 +162,42 @@ describe('switching binders', () => {
     expect(countColourTodos(t.db, 'b1')).toBe(5);
     expect(countColourTodos(t.db, 'b2')).toBe(0);
     expect(useColourStore.getState().pending).toBe(0);
+  });
+});
+
+describe('cancelColourWork', () => {
+  it('drops a request queued behind another binder before it starts; the current batch finishes', async () => {
+    seedCollectionCards(15, 'b1', 'x');
+    seedCollectionCards(2, 'b2', 'y');
+    let switched = false;
+    const decode = jest.fn(async (_uri: string): Promise<DecodeResult> => {
+      await Promise.resolve();
+      if (!switched) {
+        switched = true;
+        // b2's preview opens and closes again while b1's first batch is still running.
+        requestColourWork(t.db, 'b2', decode);
+        cancelColourWork('b2');
+      }
+      return BLUE_PIXELS;
+    });
+    await runColourQueue(t.db, 'b1', decode);
+    const uris = decode.mock.calls.map(([uri]) => uri);
+    expect(uris).toHaveLength(10);
+    expect(uris.every((uri) => uri.includes('/x'))).toBe(true);
+    expect(countColourTodos(t.db, 'b2')).toBe(2);
+    expect(useColourStore.getState()).toMatchObject({ running: false, targetBinderId: null });
+  });
+
+  it('leaves the queue alone when another binder is the target', async () => {
+    seedCollectionCards(15, 'b1', 'x');
+    const decode = jest.fn(async (_uri: string): Promise<DecodeResult> => {
+      await Promise.resolve();
+      cancelColourWork('b2');
+      return BLUE_PIXELS;
+    });
+    await runColourQueue(t.db, 'b1', decode);
+    // More than one batch, so a wrongly stopped queue would leave cards behind.
+    expect(decode).toHaveBeenCalledTimes(15);
+    expect(countColourTodos(t.db, 'b1')).toBe(0);
   });
 });

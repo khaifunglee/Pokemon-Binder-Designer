@@ -30,7 +30,7 @@ import { errorSummary } from '../../lib/errorSummary';
 import type { RootStackParamList } from '../../navigation/types';
 import { useColourStore } from '../../state/colourStore';
 import { CardFace } from '../cards/CardFace';
-import { requestColourWork } from '../colour/colourQueue';
+import { cancelColourWork, requestColourWork } from '../colour/colourQueue';
 import { GroupChipStrip } from './GroupChipStrip';
 import { CARD_ASPECT } from './PageGrid';
 import { PreviewPageDetail } from './PreviewPageDetail';
@@ -185,7 +185,8 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
   /** Index into snapshot.pages of the page open full size; null = closed. */
   const [detailIndex, setDetailIndex] = useState<number | null>(null);
   const readingsVersion = useColourStore((s) => s.readingsVersion);
-  const colourRunning = useColourStore((s) => s.running);
+  // "Working out colours…" only while the queue is working on this binder.
+  const colourRunning = useColourStore((s) => s.running && s.targetBinderId === binderId);
 
   const mountedRef = useRef(false);
   const applyingRef = useRef(false);
@@ -245,10 +246,13 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
     mountedRef.current = true;
     // Colour work (small image downloads) runs only here, for this binder, so users who never
     // sort by colour download nothing.
-    if (strategy === 'colour-gradient') requestColourWork(db, binderId);
+    const wantsColour = strategy === 'colour-gradient';
+    if (wantsColour) requestColourWork(db, binderId);
     scheduleBuild(undefined);
     return () => {
       mountedRef.current = false;
+      // Leaving the preview stops this binder's colour work after the batch in flight.
+      if (wantsColour) cancelColourWork(binderId);
     };
   }, [scheduleBuild, strategy, binderId]);
 
