@@ -1,8 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
-import { desc } from 'drizzle-orm';
+import { count } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useCallback, useLayoutEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import {
   createBinder,
@@ -10,12 +10,21 @@ import {
   duplicateBinder,
   updateBinder,
 } from '../../db/binders';
+import { getSetting, setSetting } from '../../db/appSettings';
 import { db } from '../../db/client';
-import { binders } from '../../db/schema';
+import { binders, collection } from '../../db/schema';
 import { getTemplateState } from '../../db/templateService';
 import type { BinderRow } from '../../db/schema';
+import { listForHome, summaryLine } from '../../lib/binder/homeList';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
+import {
+  HOME_FILTER_KEY,
+  HOME_SORT_KEY,
+  parseHomeFilter,
+  parseHomeSort,
+} from '../../lib/settings';
+import type { HomeFilter, HomeSort } from '../../lib/settings';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { BinderFormModal } from './BinderFormModal';
@@ -23,10 +32,67 @@ import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
 import { showFailure } from '../template/showFailure';
 
+const FILTER_CHOICES: readonly (readonly [HomeFilter, string])[] = [
+  ['all', 'All'],
+  ['template', 'Template'],
+  ['collection', 'Collection'],
+];
+
+const SORT_CHOICES: readonly (readonly [HomeSort, string])[] = [
+  ['modified', 'Last modified'],
+  ['created', 'Date created'],
+  ['name', 'Name (A–Z)'],
+];
+
 export function BinderListScreen() {
   const navigation = useNavigation();
-  const { data } = useLiveQuery(
-    db.select().from(binders).orderBy(desc(binders.updatedAt)),
+  // Sorting happens in memory (listForHome), so a sort change needs no new query.
+  const { data } = useLiveQuery(db.select().from(binders));
+  // One COUNT over the collection; a card + variant is one row.
+  const { data: ownedCountRows } = useLiveQuery(db.select({ owned: count() }).from(collection));
+  const ownedCount = ownedCountRows?.[0]?.owned ?? 0;
+  const [filter, setFilter] = useState<HomeFilter>('all');
+  const [sort, setSort] = useState<HomeSort>('modified');
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [savedFilter, savedSort] = await Promise.all([
+          getSetting(db, HOME_FILTER_KEY),
+          getSetting(db, HOME_SORT_KEY),
+        ]);
+        if (cancelled) return;
+        setFilter(parseHomeFilter(savedFilter));
+        setSort(parseHomeSort(savedSort));
+      } catch (e) {
+        // Defaults are fine; the preference just isn't restored.
+        console.warn('[home] could not read list preferences', errorSummary(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const savePreference = (key: string, value: string) => {
+    setSetting(db, key, value).catch((e: unknown) => {
+      console.warn('[home] could not save list preference', errorSummary(e));
+      Alert.alert("Couldn't remember this choice. Please try again.");
+    });
+  };
+  const chooseFilter = (next: HomeFilter) => {
+    setFilter(next);
+    savePreference(HOME_FILTER_KEY, next);
+  };
+  const chooseSort = (next: HomeSort) => {
+    setSort(next);
+    savePreference(HOME_SORT_KEY, next);
+  };
+  const shownBinders = useMemo(
+    () => listForHome(data ?? [], { filter, sort, query }),
+    [data, filter, sort, query],
   );
   const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<BinderRow | null>(null);
@@ -151,15 +217,59 @@ export function BinderListScreen() {
   return (
     <View style={styles.container}>
       <SyncStatusLine />
+      <Text style={styles.summary}>{summaryLine((data ?? []).length, ownedCount)}</Text>
+      <TextInput
+        style={styles.search}
+        placeholder="Search binders by name"
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+      />
+      <View style={styles.controls}>
+        <View style={styles.segments}>
+          {FILTER_CHOICES.map(([value, label]) => (
+            <Pressable
+              key={value}
+              style={[styles.segment, filter === value && styles.segmentOn]}
+              onPress={() => chooseFilter(value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === value }}
+            >
+              <Text style={[styles.segmentText, filter === value && styles.segmentTextOn]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable
+          onPress={() =>
+            setSheet({
+              title: 'Sort binders by',
+              options: SORT_CHOICES.map(([value, label]) => ({ label, onPress: () => chooseSort(value) })),
+            })
+          }
+          hitSlop={8}
+          accessibilityRole="button"
+        >
+          <Text style={styles.sortButton}>Sort: {SORT_CHOICES.find(([value]) => value === sort)?.[1]} ▾</Text>
+        </Pressable>
+      </View>
       <FlatList
-        data={data ?? []}
+        data={shownBinders}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(b) => b.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No binders yet</Text>
-            <Text style={styles.emptyBody}>Tap ＋ to create your first binder.</Text>
-          </View>
+          (data ?? []).length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No binders yet</Text>
+              <Text style={styles.emptyBody}>Tap ＋ to create your first binder.</Text>
+            </View>
+          ) : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No binders match</Text>
+              <Text style={styles.emptyBody}>Change the filter or the search.</Text>
+            </View>
+          )
         }
         renderItem={({ item }) => (
           <Pressable
@@ -170,7 +280,7 @@ export function BinderListScreen() {
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{item.name}</Text>
               <Text style={styles.rowSub}>
-                {item.layout} · {layoutSpec(item.layout).slotsPerPage} pockets/page
+                {item.kind === 'template' ? 'Template' : 'Collection'} · {item.layout} · {layoutSpec(item.layout).slotsPerPage} pockets/page
               </Text>
             </View>
             <Text style={styles.chevron}>›</Text>
@@ -222,6 +332,31 @@ const styles = StyleSheet.create({
   headerAction: { fontSize: 15, color: '#e3350d', fontWeight: '600' },
   gearIcon: { fontSize: 22, color: '#e3350d' },
   addButton: { fontSize: 22, color: '#e3350d' },
+  summary: { fontSize: 13, color: '#666', paddingHorizontal: 16, paddingTop: 10 },
+  search: {
+    marginHorizontal: 12,
+    marginTop: 8,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 15,
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
+  segments: { flexDirection: 'row', borderRadius: 8, borderWidth: 1, borderColor: '#ddd', overflow: 'hidden' },
+  segment: { paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#fff' },
+  segmentOn: { backgroundColor: '#e3350d' },
+  segmentText: { fontSize: 13, color: '#555' },
+  segmentTextOn: { color: '#fff', fontWeight: '600' },
+  sortButton: { fontSize: 13, color: '#e3350d', fontWeight: '600' },
   list: { padding: 12, gap: 8 },
   row: {
     flexDirection: 'row',
