@@ -66,3 +66,15 @@ export function buildCollectionCsv(entries: readonly ExportEntry[]): string {
     ]),
   );
 }
+
+/** A safe file name stem from a binder name: lowercase letters, digits and dashes only. */
+export function csvFileStem(name: string): string {
+  const stem = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return stem === '' ? 'binder' : stem;
+}

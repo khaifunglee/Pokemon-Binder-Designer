@@ -31,6 +31,7 @@ import { BinderFormModal } from './BinderFormModal';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
 import { showFailure } from '../template/showFailure';
+import { exportBinderCsv } from '../export/exportCsv';
 
 const FILTER_CHOICES: readonly (readonly [HomeFilter, string])[] = [
   ['all', 'All'],
@@ -162,6 +163,7 @@ export function BinderListScreen() {
         { label: 'Rename', onPress: () => setRenaming(binder) },
         { label: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
         { label: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
+        { label: 'Export as CSV', onPress: () => void exportBinderCsv(binder) },
         { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
       ],
     });
@@ -198,6 +200,7 @@ export function BinderListScreen() {
           label: 'Physical re-sort…',
           onPress: () => showResortStrategies(binder),
         },
+        { label: 'Export as CSV', onPress: () => void exportBinderCsv(binder) },
         {
           label: 'Duplicate',
           onPress: async () => {

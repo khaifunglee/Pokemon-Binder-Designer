@@ -1,6 +1,6 @@
 import { normalizeVariant, normalizeNumber } from '../../import/formats';
 import { KNOWN_VARIANTS } from '../../tcgdex/mappers';
-import { buildCollectionCsv, EXPORT_HEADER, formatCardNumber, printingForVariant } from '../collectionCsv';
+import { buildCollectionCsv, csvFileStem, EXPORT_HEADER, formatCardNumber, printingForVariant } from '../collectionCsv';
 
 describe('printingForVariant', () => {
   it.each(KNOWN_VARIANTS)('maps %s to a printing the import reads back', (variant) => {
@@ -55,5 +55,18 @@ describe('buildCollectionCsv', () => {
         { setName: 's', printedTotal: 1, cardName: 'c', number: '1', rarity: 'Common', variant: 'weird', quantity: 1 },
       ]),
     ).toThrow();
+  });
+});
+
+describe('csvFileStem', () => {
+  it('keeps letters and digits and turns the rest into single dashes', () => {
+    expect(csvFileStem('Kanto & Johto #1')).toBe('kanto-johto-1');
+    expect(csvFileStem('Élan')).toBe('elan');
+  });
+
+  it('cannot escape the directory and never comes out empty', () => {
+    expect(csvFileStem('../../etc/passwd')).toBe('etc-passwd');
+    expect(csvFileStem('???')).toBe('binder');
+    expect(csvFileStem('a'.repeat(100))).toHaveLength(40);
   });
 });
