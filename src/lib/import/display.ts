@@ -1,4 +1,4 @@
-import { stripSpoofingCharacters, truncateText } from '../text';
+import { stripInvisible, stripSpoofingCharacters, truncateText } from '../text';
 import type { ImportFormat, ParsedImport, SkipKind } from './types';
 
 const MAX_SHOWN_COUNT = 999;
@@ -25,12 +25,12 @@ export function countText(
 export const MAX_SHOWN_CSV_TEXT_LENGTH = 200;
 
 /**
- * CSV text shown on screen, without control, separator or bidi characters
- * that could disguise it, and cut short so one huge cell can't make a huge
+ * CSV text shown on screen, without control, separator, bidi or zero-width
+ * characters that could disguise it, and cut short so one huge cell can't make a huge
  * Text node.
  */
 export function displayCsvText(text: string): string {
-  const clean = stripSpoofingCharacters(text);
+  const clean = stripInvisible(stripSpoofingCharacters(text));
   return clean.length > MAX_SHOWN_CSV_TEXT_LENGTH
     ? `${truncateText(clean, MAX_SHOWN_CSV_TEXT_LENGTH)}…`
     : clean;

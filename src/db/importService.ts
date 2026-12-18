@@ -1,6 +1,7 @@
 import { asc, count, eq, max } from 'drizzle-orm';
 import * as FileSystem from 'expo-file-system/legacy';
 
+import { errorSummary } from '../lib/errorSummary';
 import { findImportBlock } from '../lib/import/block';
 import { assertImportFileFits, growthFitsBackup } from '../lib/import/limits';
 import { planImport, resolveRowSets, resolveRows } from '../lib/import/resolve';
@@ -22,21 +23,42 @@ import { binders, pages, sets, slots } from './schema';
 export type { ImportProblem, ImportResolution, MatchedImportRow };
 
 /**
- * Read a picked CSV, checking its size first so a huge file is never read
- * into memory. Uses the picker's size when it gave one, else the size on disk.
+ * Read a picked CSV, checking its size on disk first so a huge file is never
+ * read into memory. The picker's own size isn't trusted: it can be missing or
+ * differ from the copy actually read.
  */
-export async function readImportText(
-  uri: string,
-  pickerSize: number | null | undefined,
-): Promise<string> {
-  if (pickerSize !== null && pickerSize !== undefined) {
-    assertImportFileFits(pickerSize);
-  } else {
-    const info = await FileSystem.getInfoAsync(uri);
-    // A missing file fails in the read below, with the screen's generic message.
-    if (info.exists) assertImportFileFits(info.size);
-  }
+export async function readImportText(uri: string): Promise<string> {
+  const info = await FileSystem.getInfoAsync(uri);
+  // A missing file fails in the read below, with the screen's generic message.
+  if (info.exists) assertImportFileFits(info.size);
   return FileSystem.readAsStringAsync(uri);
+}
+
+/** Whether a URI points inside the app cache, with no ".." segment to climb out. */
+function isInsideCacheDirectory(uri: string): boolean {
+  const cacheDirectory = FileSystem.cacheDirectory;
+  if (!cacheDirectory || !uri.startsWith(cacheDirectory)) return false;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(uri);
+  } catch {
+    return false;
+  }
+  return !decoded.split('/').includes('..');
+}
+
+/**
+ * Delete the picker's cached copy of an imported CSV, so a collection export
+ * doesn't stay on disk after the import. Only cache copies are deleted, never
+ * the user's own file; a failed delete is logged and otherwise ignored.
+ */
+export async function deletePickedFileCopy(uri: string): Promise<void> {
+  if (!isInsideCacheDirectory(uri)) return;
+  try {
+    await FileSystem.deleteAsync(uri, { idempotent: true });
+  } catch (e) {
+    console.warn('Could not delete the imported file copy', errorSummary(e));
+  }
 }
 
 /**

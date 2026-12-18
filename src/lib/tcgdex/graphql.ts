@@ -1,9 +1,14 @@
+import { truncateText } from '../text';
+import { readCappedJson } from './api';
 import { SET_CARDS_QUERY } from './queries';
 import type { GqlCard } from './types';
 
 export const GRAPHQL_URL = 'https://api.tcgdex.net/v2/graphql';
 
 const TIMEOUT_MS = 30_000;
+
+/** A server error message can be any length; only this much goes into the thrown error. */
+const MAX_ERROR_MESSAGE_LENGTH = 200;
 
 interface GraphqlResponse<T> {
   data?: T | null;
@@ -28,9 +33,11 @@ export async function postGraphql<T>(
       signal: controller.signal,
     });
     if (!res.ok) throw new Error(`TCGdex GraphQL failed: ${res.status}`);
-    const body = (await res.json()) as GraphqlResponse<T> | null;
+    const body = await readCappedJson<GraphqlResponse<T> | null>(res, 'TCGdex GraphQL');
     if (body?.errors && body.errors.length > 0) {
-      throw new Error(`TCGdex GraphQL error: ${body.errors[0]?.message ?? 'unknown'}`);
+      const message = body.errors[0]?.message;
+      const shown = typeof message === 'string' ? truncateText(message, MAX_ERROR_MESSAGE_LENGTH) : 'unknown';
+      throw new Error(`TCGdex GraphQL error: ${shown}`);
     }
     if (body?.data == null) throw new Error('TCGdex GraphQL returned no data');
     return body.data;

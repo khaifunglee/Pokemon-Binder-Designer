@@ -2,6 +2,7 @@ import {
   fetchCardDetailsSettled,
   fetchSeriesSetIds,
   fetchSetDetailsSettled,
+  MAX_TCGDEX_RESPONSE_BYTES,
   pooledSettled,
 } from '../api';
 import { POCKET_SERIES_ID } from '../filter';
@@ -18,7 +19,7 @@ describe('fetchSeriesSetIds', () => {
   it('returns the series set ids', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [brief('A1'), brief('P-A')] }),
+      text: async () => JSON.stringify({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [brief('A1'), brief('P-A')] }),
     }) as jest.Mock;
     await expect(fetchSeriesSetIds('tcgp')).resolves.toEqual(['A1', 'P-A']);
     expect(global.fetch).toHaveBeenCalledWith('https://api.tcgdex.net/v2/en/series/tcgp', expect.objectContaining({ signal: expect.anything() }));
@@ -32,7 +33,7 @@ describe('fetchSeriesSetIds', () => {
   it('throws when the series lists no sets, so nothing can slip past the filter', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [] }),
+      text: async () => JSON.stringify({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [] }),
     }) as jest.Mock;
     await expect(fetchSeriesSetIds('tcgp')).rejects.toThrow('no sets');
   });
@@ -40,7 +41,7 @@ describe('fetchSeriesSetIds', () => {
   it('throws when the response has no usable set list', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [{ name: 'A1' }] }),
+      text: async () => JSON.stringify({ id: 'tcgp', name: 'Pokémon TCG Pocket', sets: [{ name: 'A1' }] }),
     }) as jest.Mock;
     await expect(fetchSeriesSetIds('tcgp')).rejects.toThrow('no sets');
   });
@@ -48,7 +49,7 @@ describe('fetchSeriesSetIds', () => {
 
 describe('fetchSeriesSetIds — malformed and failed lookups', () => {
   const respondWith = (body: unknown) => {
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => body }) as jest.Mock;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify(body) }) as jest.Mock;
   };
 
   it('keeps the valid ids from a mixed list', async () => {
@@ -87,9 +88,7 @@ describe('fetchSeriesSetIds — malformed and failed lookups', () => {
   it('propagates an unparseable body', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => {
-        throw new SyntaxError('Unexpected token <');
-      },
+      text: async () => '<html>Bad gateway</html>',
     }) as jest.Mock;
     await expect(fetchSeriesSetIds('tcgp')).rejects.toThrow('Unexpected token');
   });
@@ -170,7 +169,7 @@ describe('fetchSetDetailsSettled / fetchCardDetailsSettled', () => {
     global.fetch = jest.fn(async (url: string) =>
       url.endsWith('/sets/bad')
         ? { ok: false, status: 500 }
-        : { ok: true, json: async () => ({ id: url.split('/').pop() }) },
+        : { ok: true, text: async () => JSON.stringify({ id: url.split('/').pop() }) },
     ) as unknown as typeof fetch;
     const sets = await fetchSetDetailsSettled(['a', 'bad', 'b']);
     expect(sets.details.map((d) => d.id)).toEqual(['a', 'b']);
@@ -180,10 +179,47 @@ describe('fetchSetDetailsSettled / fetchCardDetailsSettled', () => {
   it('rejects a card detail whose id is not the one requested', async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,
-      json: async () => ({ id: 'other-001' }),
+      text: async () => JSON.stringify({ id: 'other-001' }),
     })) as unknown as typeof fetch;
     const result = await fetchCardDetailsSettled(['sm1-1']);
     expect(result.details).toEqual([]);
     expect(result.failedIds).toEqual(['sm1-1']);
+  });
+});
+
+describe('response size cap', () => {
+  it('is 2 MB', () => {
+    expect(MAX_TCGDEX_RESPONSE_BYTES).toBe(2 * 1024 * 1024);
+  });
+
+  it('api rejects a response body larger than 2 MB (declared content-length)', async () => {
+    const text = jest.fn(async () => JSON.stringify({ id: 'tcgp', sets: [brief('A1')] }));
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: (name: string) => (name === 'content-length' ? String(MAX_TCGDEX_RESPONSE_BYTES + 1) : null) },
+      text,
+    }) as jest.Mock;
+    await expect(fetchSeriesSetIds('tcgp')).rejects.toThrow('too large');
+    // Refused from the header alone, before the body is read into memory.
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  it('api rejects a response body larger than 2 MB (no content-length header)', async () => {
+    const padding = 'x'.repeat(MAX_TCGDEX_RESPONSE_BYTES);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({ id: 'tcgp', sets: [brief('A1')], padding }),
+    }) as jest.Mock;
+    await expect(fetchSeriesSetIds('tcgp')).rejects.toThrow('too large');
+  });
+
+  it('accepts a body just under the cap', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => String(1000) },
+      text: async () => JSON.stringify({ id: 'tcgp', sets: [brief('A1')] }),
+    }) as jest.Mock;
+    await expect(fetchSeriesSetIds('tcgp')).resolves.toEqual(['A1']);
   });
 });

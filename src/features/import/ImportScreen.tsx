@@ -13,7 +13,13 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { applyImport, applyImportOwnedOnly, readImportText, resolveImport } from '../../db/importService';
+import {
+  applyImport,
+  applyImportOwnedOnly,
+  deletePickedFileCopy,
+  readImportText,
+  resolveImport,
+} from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { errorSummary } from '../../lib/errorSummary';
 import {
@@ -74,7 +80,13 @@ export function ImportScreen({ route, navigation }: Props) {
     setPhase({ kind: 'resolving' });
     try {
       const asset = result.assets[0];
-      const text = await readImportText(asset.uri, asset.size);
+      let text: string;
+      try {
+        text = await readImportText(asset.uri);
+      } finally {
+        // The copy is only needed for the read; delete it whether or not that worked.
+        await deletePickedFileCopy(asset.uri);
+      }
       const parsed = parseImportCsv(text);
       const resolution = await resolveImport(db, parsed.rows);
       setPhase({
