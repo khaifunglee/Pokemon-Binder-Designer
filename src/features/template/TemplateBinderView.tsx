@@ -4,14 +4,12 @@ import * as Haptics from 'expo-haptics';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { db } from '../../db/client';
 import {
@@ -29,10 +27,9 @@ import { createSerialQueue } from '../../lib/serialQueue';
 import { pendingEntryText } from '../../lib/template/ownership';
 import { pocketTapAction, toggleToastText } from '../../lib/template/pocketView';
 import type { RootStackParamList } from '../../navigation/types';
-import { exportPageAsPng } from '../binders/exportPage';
+import { BinderPager, useBinderPager } from '../binders/BinderPager';
 import { PageGrid } from '../binders/PageGrid';
-import { PageTurnOverlay } from '../binders/PageTurnOverlay';
-import { GRID_GAP, PAGE_PADDING, pocketSize } from '../binders/spreadLayout';
+import { GRID_GAP, pocketSize } from '../binders/spreadLayout';
 import { variantLabel } from '../cards/variantLabels';
 import { OptionSheet, type SheetSpec } from '../checklist/OptionSheet';
 import { PendingSheet } from './PendingSheet';
@@ -47,6 +44,7 @@ import {
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
 
 const GENERIC_FAILURE = 'Something went wrong. Please try again.';
+const TEMPLATE_RENDER_WINDOW = { windowSize: 3, initialNumToRender: 1, maxToRenderPerBatch: 1 };
 
 /**
  * A template binder: pockets show what the collection owns. Tapping a pocket toggles owned;
@@ -54,10 +52,10 @@ const GENERIC_FAILURE = 'Something went wrong. Please try again.';
  */
 export function TemplateBinderView({ route, navigation }: Props) {
   const { binderId, restoreOrder } = route.params;
-  const [currentPage, setCurrentPage] = useState(0);
+  const pager = useBinderPager<TemplatePageVM>();
   const { state, pages, loadFailed, reload, cardInfo, owned } = useTemplateSpread(
     binderId,
-    currentPage,
+    pager.currentPage,
   );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
@@ -71,17 +69,6 @@ export function TemplateBinderView({ route, navigation }: Props) {
   const [enqueueWrite] = useState(() => createSerialQueue());
   /** Dex pocket whose SpeciesCards screen is open; acknowledged when the binder regains focus. */
   const speciesSlotRef = useRef<string | null>(null);
-
-  const listRef = useRef<FlatList<TemplatePageVM>>(null);
-  const pagerRef = useRef<View>(null);
-  const currentPageRef = useRef(0);
-  /** Target of an in-flight programmatic scroll; guards rapid taps. */
-  const pendingTargetRef = useRef<number | null>(null);
-  const pageCountRef = useRef(0);
-  pageCountRef.current = pages.length;
-  const turnProgress = useSharedValue(0);
-  const turnDirection = useSharedValue(1);
-  const [pagerHeight, setPagerHeight] = useState(0);
 
   const goToRestoreOrder = useCallback(
     () => navigation.navigate('ResortMoves', { binderId, template: true }),
@@ -189,22 +176,6 @@ export function TemplateBinderView({ route, navigation }: Props) {
     });
   }, [navigation, state?.binder.name, requestRestoreOrder, binderId]);
 
-  const goToPage = useCallback(
-    (index: number) => {
-      const clamped = Math.max(0, Math.min(index, pageCountRef.current - 1));
-      if (clamped === currentPageRef.current) return;
-      turnDirection.value = clamped > currentPageRef.current ? 1 : -1;
-      turnProgress.value = 0;
-      turnProgress.value = withTiming(1, { duration: 380 });
-      currentPageRef.current = clamped;
-      pendingTargetRef.current = clamped;
-      setCurrentPage(clamped);
-      listRef.current?.scrollToIndex({ index: clamped, animated: true });
-      void Haptics.selectionAsync();
-    },
-    [turnDirection, turnProgress],
-  );
-
   const runUndo = useCallback(
     (undo: PocketToggleUndo) =>
       enqueueWrite(async () => {
@@ -284,91 +255,21 @@ export function TemplateBinderView({ route, navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <View
-        ref={pagerRef}
-        // PNG export captures this view natively; keep the New Architecture from flattening it.
-        collapsable={false}
-        style={styles.pager}
-        onLayout={(e) => setPagerHeight(e.nativeEvent.layout.height)}
-      >
-        <FlatList
-          ref={listRef}
-          data={pages}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(p) => p.pageId}
-          // Only the visible spread has view models, so render no further than that.
-          windowSize={3}
-          initialNumToRender={1}
-          maxToRenderPerBatch={1}
-          getItemLayout={(_, index) => ({
-            length: windowWidth,
-            offset: windowWidth * index,
-            index,
-          })}
-          onScrollBeginDrag={() => {
-            pendingTargetRef.current = null;
-          }}
-          onMomentumScrollEnd={(e) => {
-            const index = Math.round(e.nativeEvent.contentOffset.x / windowWidth);
-            if (pendingTargetRef.current !== null) {
-              if (index !== pendingTargetRef.current) return;
-              pendingTargetRef.current = null;
-            }
-            currentPageRef.current = index;
-            setCurrentPage(index);
-          }}
-          renderItem={({ item }) => (
-            <View style={[styles.pageContainer, { width: windowWidth }]}>
-              <PageGrid
-                layout={state.binder.layout}
-                pockets={item.pockets}
-                pocketWidth={pocketWidth}
-                gap={GRID_GAP}
-                onPocketPress={onPocketPress}
-              />
-            </View>
-          )}
-        />
-        {pagerHeight > 0 && (
-          <PageTurnOverlay
-            progress={turnProgress}
-            direction={turnDirection}
-            width={windowWidth}
-            height={pagerHeight}
+      <BinderPager
+        pager={pager}
+        pages={pages}
+        // Only the visible spread has view models, so render no further than that.
+        renderWindow={TEMPLATE_RENDER_WINDOW}
+        renderPage={(page) => (
+          <PageGrid
+            layout={state.binder.layout}
+            pockets={page.pockets}
+            pocketWidth={pocketWidth}
+            gap={GRID_GAP}
+            onPocketPress={onPocketPress}
           />
         )}
-      </View>
-
-      <View style={styles.footer}>
-        <View style={styles.pageNav}>
-          <Pressable hitSlop={12} onPress={() => void exportPageAsPng(pagerRef)}>
-            <Text style={styles.shareBtn}>⇪</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => goToPage(currentPageRef.current - 1)}
-            hitSlop={12}
-            disabled={currentPage === 0}
-          >
-            <Text style={[styles.pageArrow, currentPage === 0 && styles.pageArrowOff]}>‹</Text>
-          </Pressable>
-          <Text style={styles.pageIndicator}>
-            Page {Math.min(currentPage + 1, pages.length)} / {pages.length}
-          </Text>
-          <Pressable
-            onPress={() => goToPage(currentPageRef.current + 1)}
-            hitSlop={12}
-            disabled={currentPage >= pages.length - 1}
-          >
-            <Text
-              style={[styles.pageArrow, currentPage >= pages.length - 1 && styles.pageArrowOff]}
-            >
-              ›
-            </Text>
-          </Pressable>
-        </View>
-      </View>
+      />
 
       <UndoToast toast={toast} onHide={hideToast} />
       <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
@@ -390,17 +291,4 @@ const styles = StyleSheet.create({
   failed: { color: '#546e7a', textAlign: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   headerText: { color: '#e3350d', fontSize: 15, fontWeight: '600' },
-  pager: { flex: 1 },
-  pageContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: PAGE_PADDING,
-  },
-  footer: { alignItems: 'center', paddingBottom: 16, gap: 8 },
-  pageNav: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  shareBtn: { fontSize: 18, color: '#78909c' },
-  pageArrow: { fontSize: 26, color: '#e3350d', lineHeight: 28 },
-  pageArrowOff: { color: '#cfd8dc' },
-  pageIndicator: { color: '#78909c', fontSize: 13 },
 });
