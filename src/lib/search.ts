@@ -54,7 +54,7 @@ export function parseSearchQuery(raw: string): ParsedSearch {
   let number: NumberToken | null = null;
   for (const part of normalizeQuery(raw).split(' ')) {
     if (part === '') continue;
-    const match = number === null ? NUMBER_TOKEN.exec(part) : null;
+    const match: RegExpExecArray | null = number === null ? NUMBER_TOKEN.exec(part) : null;
     if (match) {
       number = {
         prefix: match[1].toUpperCase(),

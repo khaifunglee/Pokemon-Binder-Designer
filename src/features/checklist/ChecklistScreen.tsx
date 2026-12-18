@@ -3,7 +3,6 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import {
-  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,6 +17,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -26,24 +26,18 @@ import { setOwnedState } from '../../db/collectionService';
 import { resyncSet } from '../../db/catalogueSync';
 import { cards, collection, sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
-import {
-  addManualVariant,
-  removeManualVariant,
-  VariantInUseError,
-} from '../../db/variantService';
+import { filterByTextAndNumber } from '../../lib/search';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import { TapBursts, nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
 import { isIncompleteSet } from '../../lib/tcgdex/syncPlan';
-import { addableVariants } from '../../lib/tcgdex/variants';
 import { useSetBusy } from '../../state/syncStore';
 import type { RootStackParamList } from '../../navigation/types';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
 import { OptionSheet } from './OptionSheet';
-import type { SheetSpec } from './OptionSheet';
-import { CardFace } from '../cards/CardFace';
-import { variantLabel } from '../cards/variantLabels';
+import { ChecklistRow } from './ChecklistRow';
+import { useVariantMenu } from './useVariantMenu';
 
 /** Quiet time after a row's last tap before its state is written. */
 const TAP_SETTLE_MS = 300;
@@ -55,67 +49,6 @@ interface ChecklistEntry {
   card: CardRow;
   variant: string;
 }
-
-interface RowProps {
-  card: CardRow;
-  variant: string;
-  owned: boolean;
-  /** Has more than one copy; only meaningful when owned. */
-  spares: boolean;
-  onToggle: (cardId: string, variant: string) => void;
-  onToggleSpares: (cardId: string, variant: string) => void;
-  onVariantMenu: (card: CardRow) => void;
-}
-
-/** Memoized: a toggle re-renders only the row it changed. */
-const ChecklistRow = memo(function ChecklistRow({
-  card,
-  variant,
-  owned,
-  spares,
-  onToggle,
-  onToggleSpares,
-  onVariantMenu,
-}: RowProps) {
-  return (
-    <Pressable
-      style={[styles.row, owned && styles.rowOwned]}
-      onPress={() => onToggle(card.id, variant)}
-      onLongPress={() => onVariantMenu(card)}
-    >
-      <CardFace
-        name={card.name}
-        number={card.number}
-        imageUri={card.imageSmallUri ?? card.imageLargeUri}
-        style={styles.thumb}
-        contentFit="contain"
-      />
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle} numberOfLines={1}>
-          #{card.number} {card.name}
-        </Text>
-        <Text style={styles.rowSub}>
-          {variantLabel(variant)}
-          {card.rarity ? ` · ${card.rarity}` : ''}
-          {card.manualVariants.includes(variant) ? ' · added by you' : ''}
-        </Text>
-      </View>
-      {owned ? (
-        <Pressable
-          hitSlop={8}
-          onPress={() => onToggleSpares(card.id, variant)}
-          accessibilityLabel="Has spares"
-          accessibilityState={{ selected: spares }}
-          style={[styles.sparesChip, spares && styles.sparesChipOn]}
-        >
-          <Text style={[styles.sparesText, spares && styles.sparesTextOn]}>{'>1'}</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.checkbox} />
-      )}
-    </Pressable>
-  );
-});
 
 /**
  * Rapid multi-tap checklist. Taps update optimistic overrides
@@ -164,6 +97,13 @@ export function ChecklistScreen({ route, navigation }: Props) {
         })),
       ),
     [cardRows],
+  );
+
+  // Filters what is shown only; the header count and the toggles still cover the whole set.
+  const [query, setQuery] = useState('');
+  const shownEntries = useMemo(
+    () => filterByTextAndNumber(entries, query, (e) => ({ name: e.card.name, number: e.card.number })),
+    [entries, query],
   );
 
   const dbOwnedByKey = useMemo(() => {
@@ -268,43 +208,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
     [tapRow],
   );
 
-  // Long-press: add a variant TCGdex doesn't list, or remove one you added.
-  // Three steps to add: long-press → Add variant → pick.
-  const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  const onVariantMenu = useCallback((card: CardRow) => {
-    const fail = (e: unknown) => {
-      if (e instanceof VariantInUseError) {
-        Alert.alert(
-          "Can't remove variant",
-          'You own or have placed this variant. Remove it from your collection and binders first.',
-        );
-        return;
-      }
-      // Other errors can carry SQL with bound values; show fixed text, log the class only.
-      console.warn('[checklist] variant change failed', errorSummary(e));
-      Alert.alert('Variant not changed', 'Something went wrong. Please try again.');
-    };
-    const addSheet: SheetSpec = {
-      title: 'Add variant',
-      message: "For variants TCGdex doesn't list.",
-      options: addableVariants(card.variants).map((variant) => ({
-        label: variantLabel(variant),
-        onPress: () => void addManualVariant(db, card.id, variant).catch(fail),
-      })),
-    };
-    setSheet({
-      title: `#${card.number} ${card.name}`,
-      options: [
-        // OptionSheet runs this after the first sheet has closed, so the next one opens cleanly.
-        { label: 'Add variant', onPress: () => setSheet(addSheet) },
-        ...card.manualVariants.map((variant) => ({
-          label: `Remove ${variantLabel(variant)}`,
-          destructive: true,
-          onPress: () => void removeManualVariant(db, card.id, variant).catch(fail),
-        })),
-      ],
-    });
-  }, []);
+  const { sheet, closeSheet, onVariantMenu } = useVariantMenu();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -384,9 +288,19 @@ export function ChecklistScreen({ route, navigation }: Props) {
           </Text>
         </View>
       )}
+      <TextInput
+        style={styles.search}
+        placeholder="Search this set by name or number"
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+      />
       <FlatList
         style={styles.list}
-        data={entries}
+        keyboardShouldPersistTaps="handled"
+        data={shownEntries}
+        ListEmptyComponent={<Text style={styles.noMatches}>No cards match.</Text>}
       keyExtractor={(e) => `${e.card.id}::${e.variant}`}
       renderItem={({ item }) => {
         const state = stateFor(`${item.card.id}::${item.variant}`);
@@ -403,7 +317,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
         );
       }}
       />
-      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
+      <OptionSheet sheet={sheet} onClose={closeSheet} />
     </View>
   );
 }
@@ -420,39 +334,21 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1, fontSize: 12, color: '#6d5d00' },
   list: { backgroundColor: '#fff' },
+  search: {
+    marginHorizontal: 12,
+    marginVertical: 8,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 15,
+  },
+  noMatches: { textAlign: 'center', color: '#999', marginTop: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   hint: { color: '#999', textAlign: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   headerCount: { color: '#66bb6a', fontWeight: '700', fontSize: 15 },
   headerRefresh: { color: '#e3350d', fontSize: 19, fontWeight: '600' },
   headerRefreshOff: { color: '#cfd8dc' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 12,
-  },
-  rowOwned: { backgroundColor: '#f1f8e9' },
-  thumb: { width: 36, height: 50 },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 14, fontWeight: '500' },
-  rowSub: { fontSize: 12, color: '#999' },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: '#cfd8dc',
-  },
-  sparesChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#cfd8dc',
-  },
-  sparesChipOn: { backgroundColor: '#66bb6a', borderColor: '#66bb6a' },
-  sparesText: { fontSize: 13, fontWeight: '700', color: '#90a4ae' },
-  sparesTextOn: { color: '#fff' },
 });

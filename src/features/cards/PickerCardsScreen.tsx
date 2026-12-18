@@ -1,11 +1,12 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -13,6 +14,7 @@ import {
 import { listSetCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
+import { filterByTextAndNumber } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
@@ -31,6 +33,11 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
+  const [query, setQuery] = useState('');
+  const shownCards = useMemo(
+    () => filterByTextAndNumber(cards, query, (card) => card),
+    [cards, query],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -68,8 +75,18 @@ export function PickerCardsScreen({ route, navigation }: Props) {
 
   return (
     <>
+      <TextInput
+        style={styles.search}
+        placeholder="Search this set by name or number"
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+      />
       <FlatList
-        data={cards}
+        data={shownCards}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={<Text style={styles.hint}>No cards match.</Text>}
         keyExtractor={(c) => c.id}
         numColumns={COLUMNS}
         contentContainerStyle={styles.grid}
@@ -120,6 +137,16 @@ export function PickerCardsScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   hint: { color: '#999', textAlign: 'center' },
+  search: {
+    margin: 12,
+    marginBottom: 0,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
   grid: { padding: 12, gap: 8 },
   gridRow: { gap: 8 },
   card: { borderRadius: 6, backgroundColor: '#f0f0f0' },
