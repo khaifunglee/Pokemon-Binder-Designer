@@ -1,4 +1,13 @@
-import { escapeLike, likePattern, normalizeQuery } from '../search';
+import {
+  escapeLike,
+  filterByTextAndNumber,
+  foldText,
+  likePattern,
+  normalizeQuery,
+  numberForms,
+  numberMatches,
+  parseSearchQuery,
+} from '../search';
 
 describe('normalizeQuery', () => {
   it('trims and collapses whitespace', () => {
@@ -28,5 +37,83 @@ describe('likePattern', () => {
 
   it('escapes user wildcards', () => {
     expect(likePattern(' 50% _off ')).toBe('%50\\% \\_off%');
+  });
+});
+
+describe('parseSearchQuery', () => {
+  it('splits words from a number with a total', () => {
+    expect(parseSearchQuery('seismitoad 105/086')).toEqual({
+      words: ['seismitoad'],
+      number: { prefix: '', digits: '105', total: 86 },
+    });
+  });
+
+  it('reads prefixed numbers without a total', () => {
+    expect(parseSearchQuery('TG12').number).toEqual({ prefix: 'TG', digits: '12', total: null });
+    expect(parseSearchQuery('swsh050').number).toEqual({ prefix: 'SWSH', digits: '50', total: null });
+    expect(parseSearchQuery('GG01').number).toEqual({ prefix: 'GG', digits: '1', total: null });
+  });
+
+  it('keeps an all-zero number as 0', () => {
+    expect(parseSearchQuery('000').number?.digits).toBe('0');
+  });
+
+  it('returns nothing for a blank query', () => {
+    expect(parseSearchQuery('   ')).toEqual({ words: [], number: null });
+  });
+
+  it('treats a long-prefixed token as a word', () => {
+    expect(parseSearchQuery('Porygon2')).toEqual({ words: ['porygon2'], number: null });
+  });
+
+  it('folds accents and case in words', () => {
+    expect(parseSearchQuery('POKÉMON center').words).toEqual(['pokemon', 'center']);
+    expect(foldText('Flabébé')).toBe('flabebe');
+  });
+});
+
+describe('numberMatches', () => {
+  it('ignores leading zeros', () => {
+    expect(numberMatches('005', { prefix: '', digits: '5', total: null })).toBe(true);
+    expect(numberMatches('15', { prefix: '', digits: '5', total: null })).toBe(false);
+  });
+
+  it('requires the prefix to match', () => {
+    expect(numberMatches('TG12', { prefix: '', digits: '12', total: null })).toBe(false);
+    expect(numberMatches('tg012', { prefix: 'TG', digits: '12', total: null })).toBe(true);
+  });
+
+  it('does not match a number with a suffix', () => {
+    expect(numberMatches('25a', { prefix: '', digits: '25', total: null })).toBe(false);
+  });
+});
+
+describe('numberForms', () => {
+  it('lists padded stored forms', () => {
+    expect(numberForms({ prefix: 'TG', digits: '12', total: null })).toEqual(
+      expect.arrayContaining(['TG12', 'TG012']),
+    );
+    expect(numberForms({ prefix: '', digits: '5', total: null })).toEqual(
+      expect.arrayContaining(['5', '05', '005']),
+    );
+  });
+});
+
+describe('filterByTextAndNumber', () => {
+  const cards = [
+    { name: 'Pikachu', number: '025' },
+    { name: 'Raichu', number: '026' },
+    { name: 'Pikachu ex', number: '57' },
+  ];
+  const read = (c: { name: string; number: string }) => c;
+
+  it('returns everything for an empty query', () => {
+    expect(filterByTextAndNumber(cards, '  ', read)).toEqual(cards);
+  });
+
+  it('filters by words and number together', () => {
+    expect(filterByTextAndNumber(cards, 'pika', read)).toHaveLength(2);
+    expect(filterByTextAndNumber(cards, 'pika 25', read)).toEqual([cards[0]]);
+    expect(filterByTextAndNumber(cards, '26', read)).toEqual([cards[1]]);
   });
 });

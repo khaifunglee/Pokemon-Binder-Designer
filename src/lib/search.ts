@@ -19,3 +19,83 @@ export function likePattern(raw: string): string | null {
   if (normalized === '') return null;
   return `%${escapeLike(normalized)}%`;
 }
+
+/** A collector-number search term such as `105`, `105/086`, `TG12` or `SWSH050`. */
+export interface NumberToken {
+  /** Uppercase letter prefix, '' when the number is plain digits. */
+  prefix: string;
+  /** Digits without leading zeros ('0' when the digits were all zeros). */
+  digits: string;
+  /** Printed set total from `/total`, or null when none was typed. */
+  total: number | null;
+}
+
+export interface ParsedSearch {
+  /** Folded (lowercase, accent-free) words that must appear in the card name, set name or set code. */
+  words: string[];
+  number: NumberToken | null;
+}
+
+/** Lowercase and strip accents so "Pokémon" and "pokemon" compare equal. */
+export function foldText(raw: string): string {
+  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+// At most 4 prefix letters: real prefixes are TG, GG, SWSH, SVP; longer tokens are names ("Porygon2").
+const NUMBER_TOKEN = /^([A-Za-z]{0,4})(\d{1,4})(?:\/(\d{1,4}))?$/;
+
+function stripZeros(digits: string): string {
+  return digits.replace(/^0+(?=.)/, '');
+}
+
+/** Splits a query into one optional number token and the remaining words. */
+export function parseSearchQuery(raw: string): ParsedSearch {
+  const words: string[] = [];
+  let number: NumberToken | null = null;
+  for (const part of normalizeQuery(raw).split(' ')) {
+    if (part === '') continue;
+    const match = number === null ? NUMBER_TOKEN.exec(part) : null;
+    if (match) {
+      number = {
+        prefix: match[1].toUpperCase(),
+        digits: stripZeros(match[2]),
+        total: match[3] === undefined ? null : Number(match[3]),
+      };
+    } else {
+      words.push(foldText(part));
+    }
+  }
+  return { words, number };
+}
+
+/** Does a stored collector number equal the token (leading zeros ignored, prefix must match)? */
+export function numberMatches(cardNumber: string, token: NumberToken): boolean {
+  const match = /^([A-Za-z]*)(\d+)$/.exec(cardNumber.trim());
+  if (!match) return false;
+  return match[1].toUpperCase() === token.prefix && stripZeros(match[2]) === token.digits;
+}
+
+/** Uppercase stored forms a number can take (zero-padded up to 4 digits), for a SQL `IN` list. */
+export function numberForms(token: NumberToken): string[] {
+  const forms: string[] = [];
+  for (let width = token.digits.length; width <= 4; width++) {
+    forms.push(`${token.prefix}${token.digits.padStart(width, '0')}`);
+  }
+  return forms;
+}
+
+/** In-memory filter for one already-loaded set; an empty query keeps everything. */
+export function filterByTextAndNumber<T>(
+  items: readonly T[],
+  raw: string,
+  read: (item: T) => { name: string; number: string },
+): T[] {
+  const { words, number } = parseSearchQuery(raw);
+  if (words.length === 0 && number === null) return [...items];
+  return items.filter((item) => {
+    const { name, number: cardNumber } = read(item);
+    const folded = foldText(name);
+    if (!words.every((word) => folded.includes(word))) return false;
+    return number === null || numberMatches(cardNumber, number);
+  });
+}
