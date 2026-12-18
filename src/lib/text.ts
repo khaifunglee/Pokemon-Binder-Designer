@@ -55,6 +55,17 @@ export function stripSpoofingCharacters(text: string): string {
   return result;
 }
 
+/**
+ * Zero-width characters that hide inside shown text, so "Pi\u200Bkachu" looks
+ * like "Pikachu" but isn't: zero-width space, word joiner and the BOM / zero-width
+ * no-break space. U+200D stays: emoji sequences need it.
+ */
+const INVISIBLE_CHARACTERS = /[\u200B\u2060\uFEFF]/g;
+
+export function stripInvisible(text: string): string {
+  return text.replace(INVISIBLE_CHARACTERS, '');
+}
+
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
 }

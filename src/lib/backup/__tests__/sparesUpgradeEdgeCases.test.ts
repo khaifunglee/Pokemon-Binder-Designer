@@ -1,6 +1,7 @@
 import { BACKUP_FORMAT, type BackupData, type RawRow } from '../format';
 import { upgradeToSpares } from '../sparesUpgrade';
 import { parseBackup } from '../validate';
+import { withFullPages } from './helpers/fullPages';
 import { parseBoolSetting } from '../../settings';
 
 /**
@@ -113,7 +114,7 @@ describe('upgradeToSpares with odd v6 values', () => {
 
 describe('parseBackup on an odd v6 file', () => {
   function fileFor(data: BackupData) {
-    return {
+    return withFullPages({
       format: BACKUP_FORMAT,
       schemaVersion: 6,
       createdAt: '2026-11-25T10:00:00.000Z',
@@ -122,7 +123,7 @@ describe('parseBackup on an odd v6 file', () => {
       summary: { binders: 1, cards: 1 },
       sets: [{ id: 'sv01', name: 'Set', cardIds: ['c1'] }],
       data,
-    };
+    });
   }
 
   // The validator only sees the upgraded shape, where quantity is already

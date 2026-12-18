@@ -280,6 +280,35 @@ The per-set **checklist** screen and a set template binder are two views of the 
   their colour from the name; the preview says "Working out colours…" only while the queue runs,
   else "N cards not sorted yet"; colour work restarts after a restore.
 
+### Step 8 shape and backlog verdicts (2026-12-18)
+- **D44. Step 8 splits into 8a–8e plus the device pass.** 8a fixes (Tier A fixes + Tier C
+  hardening), 8b quick improvements, 8c collection-binder prices, 8d flexible templates, then the
+  device pass (iPhone 17 + Android emulator in Expo Go; no low-end Android, D17 still open), then
+  8e onboarding tour. Each is its own spec, plan and PR, stacked; the user merges after a Simulator
+  checklist (`docs/superpowers/plans/2026-12-18-step8-simulator-checklist.md`).
+- **D45. Colour sort: full art before framed.** Inside each colour group, rarity buckets 3–6
+  (Ultra / IR / SIR / Hyper-Secret) come first, then everything else (a full-art promo lands with
+  the framed cards; accepted). Energy type, Pokédex and Rarity orders stay as they are.
+- **D46. Prices on collection binders (amends D19, D32).** The owned list shows per-card prices,
+  an estimated total and a sort; same fetch rules as template stats (24h, on open). Built in 8c.
+- **D47. Flexible templates.** Artist and a new "master set by Pokémon" template (one species,
+  all forms, complete/master) can be sorted (preview → Apply), dragged, and given hand-added
+  cards (cameos). Set and Pokédex-range templates stay fixed. Built in 8d; amends D24/D25.
+- **D48. Search** matches name, set name/code and number ("seismitoad 105/086") in the picker
+  and checklists (8b). **Home page** gets kind labels, counts, filter, sort and search (8b).
+  **4x3 layout** (4 columns × 3 rows) and **CSV export** (TCGplayer columns; PNG export kept) in 8b.
+- **D49. Lazy colour work (8a, #35).** Colour work starts when a binder's Colour preview opens,
+  for that binder only, straight away; nothing runs at app start, after placement, import or
+  restore. Small images are read from expo-image's cache first.
+- **D50. Onboarding tour (8e).** A swipe-through tour on first launch while the catalogue
+  downloads, replayable from Settings. Topics: template vs collection binders, checklists, import,
+  sorting, mirror capture, physical re-sort, backup, settings, and the binder UI (stack variants,
+  add card, export, move/delete page, stats/owned list, colour groups).
+- **Pushed to Phase 2+:** foreign-language cards (TCGdex on 2026-12-18: Japanese 13,361 cards /
+  204 sets, Chinese (Trad.) 7,436, Thai 2,921, Indonesian 2,788, Chinese (Simpl.) 877, Korean 239,
+  vs 21,804 English non-Pocket), landscape orientation, #6–#9.
+- **Physical re-sort:** whether it's practical is judged in the device pass on the user's real binders.
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -327,10 +356,11 @@ Each step gets its own plan → approval → tested commits.
    `feat/step6-template-stats` (D30–D33); merged as PR #7 (2026-12-15).*
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
-   *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D41); final review and Simulator
-   check pending.*
-8. **Device test pass** (D1): mirror capture and physical re-sort on my two real
-   binders, plus the 60fps pass using a synthetic 3,000-row import (D17).
+   *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
+8. **Backlog sweep + device test pass** (D44): 8a fixes, 8b quick improvements, 8c
+   collection-binder prices, 8d flexible templates, then the device pass (D1: mirror capture and
+   physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row import,
+   D17), then 8e onboarding tour.
 9. **Release track**, unchanged:
    1. EAS dev build, then SDK upgrade branch (D11, D12).
    2. Branding (D13).
@@ -405,37 +435,44 @@ Each step gets its own plan → approval → tested commits.
 20. **Import off the JS thread, with a virtualised preview** (added 2026-12-10). Parsing and
     matching run on the JS thread, the 20,000-row cap is checked only after a full parse, and
     the preview renders every row without a FlatList. Step 8's 60fps pass should cover these.
-21. **Import hardening leftovers** (added 2026-12-10, step 4b security review, all Low):
+21. ~~**Import hardening leftovers** (added 2026-12-10, step 4b security review, all Low):
     trust the on-disk size over the picker's reported size for the 5 MB cap; delete the
     cached CSV copy after import; strip zero-width characters (U+200B, U+2060, U+FEFF) from
-    shown text; add a byte-size limit to backup restore.
-22. **Snapshot script picks the first DB it finds** (added 2026-12-10).
+    shown text; add a byte-size limit to backup restore.~~
+    *Done 2026-12-18, 8a (on-disk size, cached copy deleted, zero-width stripped, restore cap kept at 20 MB).*
+22. ~~**Snapshot script picks the first DB it finds** (added 2026-12-10).
     `scripts/import-catalogue-snapshot.sh` uses `find | head`; pass the Simulator path
-    explicitly or fail when more than one DB matches.
+    explicitly or fail when more than one DB matches.~~
+    *Done 2026-12-18, 8a.*
 23. **Retest the post-Simulator import fixes** (added 2026-12-10). The name check and the
     "with 0 copies" skip label landed after the step 4b Simulator check. Rerun checks 3–7 on the
     Simulator with the corrected files in `.superpowers/sim-fixtures-2026-12-10/` (gitignored):
     Toedscool replaces the wrong "Pikachu", Charizard/Gym Heroes #2 should be in "Won't be
     imported", and the quantity-0 rows should read "with 0 copies".
-24. **Validator ties template columns to template binders** (added 2026-12-13, step 5 final
+24. ~~**Validator ties template columns to template binders** (added 2026-12-13, step 5 final
     review L2/M2-2). `dex_number` and `seen_card_id` are checked per slot but not against the
     binder's kind and scope. Inert today; build a page → binder kind/scope map in
-    `checkReferences`.
-25. **`assertCollectionBinder` in collection-only services** (added 2026-12-13, L3). Binder kind
+    `checkReferences`.~~
+    *Done 2026-12-18, 8a.*
+25. ~~**`assertCollectionBinder` in collection-only services** (added 2026-12-13, L3). Binder kind
     is enforced only by UI routing; `applyImport`, `autoOrganize`, `computeMovePlan`,
     `duplicateBinder`, `addPages`, mirror and stacking accept template ids.
     *2026-12-17: step 7 added `assertCollectionBinder` (`src/db/binderGuards.ts`) to organize
     plans and apply (so `autoOrganize` and `computeMovePlan`), `addPages` and the page tools.
-    The rest stays open.*
-26. **Restore order applies the shown plan** (added 2026-12-13, L4/M9-2). Apply recomputes the
-    plan; pass a fingerprint of the shown plan and refuse if it changed.
+    The rest stays open.*~~
+    *Done 2026-12-18, 8a (import, duplicate, mirror placement, stacking).*
+26. ~~**Restore order applies the shown plan** (added 2026-12-13, L4/M9-2). Apply recomputes the
+    plan; pass a fingerprint of the shown plan and refuse if it changed.~~
+    *Done 2026-12-18, 8a (fingerprint-guarded `applyTemplateRestore`).*
 27. ~~**Validate chase and toggle targets** (added 2026-12-13, L5/M9-3). `setChaseCard` and the
     pocket toggle don't check that the card belongs to the pocket or its species.~~
     Done 2026-12-14 on `chore/pre-step6-cleanup`.
-28. **Setup section grouping into a tested lib helper** (added 2026-12-13, M12-2). The set
-    sections on the template setup screen are built inline in the screen.
-29. **Shared pager component for the two binder screens** (added 2026-12-13, M13-7).
-    `BinderScreen` and `TemplateBinderView` each carry their own pager and page-turn code.
+28. ~~**Setup section grouping into a tested lib helper** (added 2026-12-13, M12-2). The set
+    sections on the template setup screen are built inline in the screen.~~
+    *Done 2026-12-18, 8a (`buildSetupSections`).*
+29. ~~**Shared pager component for the two binder screens** (added 2026-12-13, M13-7).
+    `BinderScreen` and `TemplateBinderView` each carry their own pager and page-turn code.~~
+    *Done 2026-12-18, 8a (`BinderPager`).*
 30. ~~**MoveList shows `UserFacingError` text** (added 2026-12-13, M9-1). It shows the generic
     message where the service's readable reason (e.g. "Put away your new cards first.") fits.~~
     Done 2026-12-14 on `chore/pre-step6-cleanup`.
@@ -445,59 +482,71 @@ Each step gets its own plan → approval → tested commits.
 32. **Longer price cache for big template binders** (added 2026-12-15, step 6). The first stats
     open of a ~1,700-card artist binder downloads for about 1–2 minutes (D30). If the step 8 device
     pass finds it too slow, keep prices 7 days for binders with more than ~300 missing cards.
-33. **Tests for the template stats hook** (added 2026-12-15, step 6 reviews). `useTemplateStats`
+33. ~~**Tests for the template stats hook** (added 2026-12-15, step 6 reviews). `useTemplateStats`
     (cancel, coalesced reloads, the final reload, the failure line) has no unit tests; the
-    Simulator check covers it today.
-34. **Step 6 low-risk leftovers** (added 2026-12-15, reviews): an exchange-rate response with no
+    Simulator check covers it today.~~
+    *Done 2026-12-18, 8a (`createPriceRefreshRunner` tests).*
+34. ~~**Step 6 low-risk leftovers** (added 2026-12-15, reviews): an exchange-rate response with no
     rates passes validation and marks the cache fresh for a day; leaving and reopening stats
     mid-download can fetch one batch (≤ 12 cards) twice; a template with nothing in scope reads
-    "0 / 0 pockets"; the Stats route shows a blank view for a missing binder.
-35. **Start colour work lazily** (added 2026-12-17, step 7 review). The queue downloads a small
+    "0 / 0 pockets"; the Stats route shows a blank view for a missing binder.~~
+    *Done 2026-12-18, 8a.*
+35. ~~**Start colour work lazily** (added 2026-12-17, step 7 review). The queue downloads a small
     image for every collection-binder card at app start (about 3,000 for "4b test", 60–120 MB),
     even on cellular and even if Colour is never used. Start a binder's colour work when its Colour
-    preview first opens, and consider reusing expo-image's disk cache. Step 8.
-36. **Duplicate very large binders** (added 2026-12-17, pre-existing). `createBinder` and
+    preview first opens, and consider reusing expo-image's disk cache. Step 8.~~
+    *Done 2026-12-18, 8a (D49).*
+36. ~~**Duplicate very large binders** (added 2026-12-17, pre-existing). `createBinder` and
     `duplicateBinder` insert every pocket in one statement, so a binder above about 4,095 pockets
     hits SQLite's bound-parameter limit; `BinderListScreen` calls `duplicateBinder` with no catch,
-    so the failure is silent. Insert per page (like `appendPagesForSlotsSync`) and show an alert.
-37. **Binder list menus → bottom sheet** (added 2026-12-17, pre-existing). The collection actions
+    so the failure is silent. Insert per page (like `appendPagesForSlotsSync`) and show an alert.~~
+    *Done 2026-12-18, 8a.*
+37. ~~**Binder list menus → bottom sheet** (added 2026-12-17, pre-existing). The collection actions
     menu (7 buttons), the strategy picker (6) and the template menu (5) are Alerts, so Android
-    can't reach the later options. Convert all three to `OptionSheet` before the Android pass.
+    can't reach the later options. Convert all three to `OptionSheet` before the Android pass.~~
+    *Done 2026-12-18, 8a (all >3-button alerts).*
 38. **Card-move animation on huge binders** (added 2026-12-17, step 7 Simulator). After applying a
     sort to the 3,000-card binder the slide-out and fade-in are laggy and hard to see, likely because
     the binder's re-render lands during the animation. Profile in step 8's 60fps pass; options: start
     the animation after the refreshed page renders, or defer the re-render until `onDone`.
+39. **Star / wishlist in the catalogue** (added 2026-12-18; replaces #3's want list for now). A
+    star on cards in the picker and checklists, shown as a wishlist.
+40. **Catalogue image speed and missing set images** (added 2026-12-18). Images can load slowly in
+    the picker and checklists, and some sets show no images (e.g. Pitch Black, MEP promos). Revisit
+    the image source with #10 and #15.
+41. **Cameo cards data** stays backlog (#9); 8d's hand-added cards cover it manually.
 
 ### Deferred minors (low risk, from reviews)
 
 From roadmap step 1 (both settled 2026-11-23: undated sets now sort **last** in
 master-set; `planFromSequence` can't run out of room because callers always add pages
 first, so no guard):
-- Older services use `db.transaction(async …)`, which drizzle's expo-sqlite driver commits
+- ~~Older services use `db.transaction(async …)`, which drizzle's expo-sqlite driver commits
   before the awaited queries run, so their multi-step writes aren't atomic: `binders`,
   `organize`, `slots`, `collectionService`, `importService`, `stackingService`
   (`ratesService` writes rates in one atomic transaction, fixed in step 6). Found in the step 2 review; step 2's own write paths are fixed.
-  *Step 7 made `organize` and `binders` synchronous.*
+  *Step 7 made `organize` and `binders` synchronous.*~~ *Closed 2026-12-18 (8a): none left;
+  rollback tests in `atomicWrites.test.ts`.*
 
 From roadmap step 2 (2026-11-23):
 - "Price keys beat bare-normal flags" applies to any card, not only placeholder-flag sets.
 - Cards cached before migration 0005 whose set never re-synced lose REST-derived
   variants on a manual add (moot once onboarding has run).
 - No named `me06-001` test in `mergeVariants`.
-- No response-size cap before `res.json()` (TCGdex responses are ≤ ~300 KB per set today).
-- Upstream GraphQL error text is logged untruncated.
+- ~~No response-size cap before `res.json()`~~ *Done 2026-12-18 (8a): 2 MB cap.*
+- ~~Upstream GraphQL error text is logged untruncated.~~ *Done 2026-12-18 (8a): 200 chars.*
 - In-use variants read/write can still race against the older async services above.
 
 From roadmap step 3 (2026-11-26 to 2026-11-30):
 - ~~Repair message plurals read "1 pockets … were split".~~ Fixed 2026-12-02.
-- A failed restore shows the generic text even when the pre-restore backup's self-check
-  gave a readable reason.
+- ~~A failed restore shows the generic text even when the pre-restore backup's self-check
+  gave a readable reason.~~ *Done 2026-12-18 (8a).*
 - ~~Raw error text still reaches the screen in the checklist (variant and re-sync errors)
   and the PNG export.~~ *Checked 2026-12-14: already fixed; both show fixed text and log only
   the error class (the checklist shows `UserFacingError` text only).*
-- The startup repair has no upper bound for absurd pre-cap quantities (about 1e8 copies
+- ~~The startup repair has no upper bound for absurd pre-cap quantities (about 1e8 copies
   would build that many pockets in one transaction).
-- Pages with fewer pockets than their layout are accepted on restore.
+- ~~Pages with fewer pockets than their layout are accepted on restore.~~ *Done 2026-12-18 (8a).*
 - Restore and parsing run on the JS thread (a few seconds near the 20 MB cap).
 - Set names shown after a restore come from the file when the set isn't on the device
   (cleaned and cut to 40 characters).

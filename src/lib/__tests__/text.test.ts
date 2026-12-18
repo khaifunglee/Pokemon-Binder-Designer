@@ -1,6 +1,7 @@
 import {
   hasDeceptiveCharacters,
   stripDeceptiveCharacters,
+  stripInvisible,
   stripSpoofingCharacters,
   truncateText,
 } from '../text';
@@ -97,6 +98,16 @@ describe('stripSpoofingCharacters', () => {
     expect(stripSpoofingCharacters('line 2: a\u2028line 3: b\u0085c\u200fd')).toBe(
       'line 2: aline 3: bcd',
     );
+  });
+});
+
+describe('stripInvisible', () => {
+  it('stripInvisible removes zero-width characters', () => {
+    expect(stripInvisible('Pi\u200Bka\u2060chu\uFEFF')).toBe('Pikachu');
+  });
+
+  it('keeps the zero-width joiner that emoji sequences need', () => {
+    expect(stripInvisible('👨\u200D👩')).toBe('👨\u200D👩');
   });
 });
 

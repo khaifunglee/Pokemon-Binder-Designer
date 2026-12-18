@@ -6,9 +6,22 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-17): step 7 (collection binders) is built on `feat/step7-collection-binders`; final review and Simulator check pending. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 7: collection binders (2026-12-17) — built, final review pending
+## Roadmap step 8a: fixes and hardening (2026-12-18) — built, PR pending
+
+Spec: docs/superpowers/specs/2026-12-18-step8a-fixes-design.md. Plan: docs/superpowers/plans/2026-12-18-step8a-fixes.md. Decisions: D44–D50.
+
+- #37: every alert with more than three buttons is an `OptionSheet` (binder list menus, Backups row menu, currency picker, variant pickers).
+- #36: `createBinder`/`duplicateBinder` insert per page in one transaction; duplicate failure alerts.
+- #35 (D49): `requestColourWork(db, binderId)` only from the Colour preview, no delay, cancelled on leave; `listColourTodos` filters by binder (any kind); cache-first image read via `Image.getCachePathAsync`; status lines show only the binder being worked on.
+- Atomic writes: none non-atomic left; `atomicWrites.test.ts` proves rollback.
+- Hardening: import uses on-disk size and deletes the cached copy; `stripInvisible`; TCGdex responses capped at 2 MB; GraphQL errors truncated; restore refuses short pages and misplaced template columns, keeps the 20 MB cap, shows the self-check's readable reason.
+- #25/#26: `assertCollectionBinder` in import, duplicate, placement, stacking; `applyTemplateRestore(db, id, fingerprint)` returns 'applied' | 'stale' (`slotFingerprint`).
+- #33/#34: `createPriceRefreshRunner` (`src/lib/prices/refreshRunner.ts`) drives template stats (8c reuses it with `priceRequestsInFlight`); empty rates refused; "Nothing in this scope yet"; "This binder no longer exists."
+- #28 `buildSetupSections`; #22 snapshot script needs exactly one DB; #29 `BinderPager` (`useBinderPager` + `<BinderPager>`) shared by both binder screens.
+
+## Roadmap step 7: collection binders (2026-12-17) — merged as PR #8
 
 Spec: docs/superpowers/specs/2026-12-17-step7-collection-binders-design.md. Plan: docs/superpowers/plans/2026-12-17-step7-collection-binders.md. Decisions: docs/idea.md D34–D41.
 

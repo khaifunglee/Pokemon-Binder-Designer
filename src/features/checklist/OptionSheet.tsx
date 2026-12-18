@@ -1,4 +1,5 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export interface SheetOption {
   label: string;
@@ -18,8 +19,36 @@ export interface SheetSpec {
  * variant menu can list up to seven variants.
  */
 export function OptionSheet({ sheet, onClose }: { sheet: SheetSpec | null; onClose: () => void }) {
+  // The chosen option runs only once the sheet has fully closed, so an option that opens another
+  // modal (a second sheet, a rename form, an Alert) or navigates isn't presented over, or lost
+  // behind, a sheet that is still animating away. iOS: Modal's onDismiss fires when the dismiss
+  // animation completes (Android never calls it). Android: the native dialog is removed as soon
+  // as the Modal renders hidden, so the effect below, which runs after that commit, is enough.
+  const pendingOption = useRef<SheetOption | null>(null);
+
+  const runPendingOption = useCallback(() => {
+    const option = pendingOption.current;
+    pendingOption.current = null;
+    option?.onPress();
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' && sheet === null) runPendingOption();
+  }, [sheet, runPendingOption]);
+
+  const choose = (option: SheetOption) => {
+    pendingOption.current = option;
+    onClose();
+  };
+
   return (
-    <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={sheet !== null}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      onDismiss={Platform.OS === 'ios' ? runPendingOption : undefined}
+    >
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
         <Pressable style={styles.sheet} onPress={() => {}}>
           {sheet && (
@@ -32,10 +61,7 @@ export function OptionSheet({ sheet, onClose }: { sheet: SheetSpec | null; onClo
                     key={option.label}
                     style={styles.option}
                     accessibilityRole="button"
-                    onPress={() => {
-                      onClose();
-                      option.onPress();
-                    }}
+                    onPress={() => choose(option)}
                   >
                     <Text style={[styles.optionText, option.destructive && styles.destructive]}>
                       {option.label}

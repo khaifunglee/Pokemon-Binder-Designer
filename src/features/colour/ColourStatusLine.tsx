@@ -1,12 +1,14 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { useColourStore } from '../../state/colourStore';
+import { pendingForBinder, useColourStore } from '../../state/colourStore';
 
-/** Slim, non-blocking line shown while card colours are worked out in the background. */
-export function ColourStatusLine() {
-  const running = useColourStore((s) => s.running);
-  const pending = useColourStore((s) => s.pending);
-  if (!running || pending <= 0) return null;
+/**
+ * Slim, non-blocking line shown while card colours are worked out in the background,
+ * only on the binder the queue is working on.
+ */
+export function ColourStatusLine({ binderId }: { binderId: string }) {
+  const pending = useColourStore((s) => pendingForBinder(s, binderId));
+  if (pending <= 0) return null;
   const message = `Working out colours for ${pending} ${pending === 1 ? 'card' : 'cards'}…`;
   return (
     <View style={styles.line} accessibilityRole="progressbar" accessibilityLabel={message}>

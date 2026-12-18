@@ -1,6 +1,12 @@
 import { inArray } from 'drizzle-orm';
 
 import { stalePriceIds } from '../lib/prices/freshness';
+import {
+  FAILED_BATCH_STREAK,
+  isFailedBatch,
+  type InFlightPriceIds,
+  type PriceBatchResult,
+} from '../lib/prices/refreshRunner';
 import { fetchCardDetailsSettled, type SettledDetails } from '../lib/tcgdex/api';
 import type { DexCardDetail } from '../lib/tcgdex/types';
 import { createFailureStreak } from '../lib/throttle';
@@ -9,9 +15,7 @@ import { applyRestDetails, PRICE_TTL_MS } from './ingest';
 import { cards } from './schema';
 import { chunk } from './variantSources';
 
-const DEFAULT_BATCH_SIZE = 12;
-/** A batch with at least this share of failed ids counts as failed (partial outages still trip the stop). */
-const FAILED_BATCH_RATIO = 0.5;
+export const DEFAULT_BATCH_SIZE = 12;
 /** Stays under SQLite's bound-parameter limit. */
 const READ_CHUNK_SIZE = 500;
 
@@ -33,6 +37,47 @@ export interface PriceRefreshResult {
 }
 
 /**
+ * Ids out of `cardIds` whose stored prices are older than the TTL, de-duplicated. Ids missing
+ * from SQLite are dropped: applyRestDetails would skip them anyway.
+ */
+export async function findStalePriceIds(
+  db: Db,
+  cardIds: readonly string[],
+  now: Date = new Date(),
+): Promise<string[]> {
+  const uniqueIds = [...new Set(cardIds)];
+  const checkedById = new Map<string, Date | null>();
+  for (const ids of chunk(uniqueIds, READ_CHUNK_SIZE)) {
+    const rows = await db
+      .select({ id: cards.id, priceCheckedAt: cards.priceCheckedAt })
+      .from(cards)
+      .where(inArray(cards.id, ids));
+    for (const row of rows) checkedById.set(row.id, row.priceCheckedAt);
+  }
+  const known = uniqueIds
+    .filter((id) => checkedById.has(id))
+    .map((id) => ({ id, priceCheckedAt: checkedById.get(id) ?? null }));
+  return stalePriceIds(known, now, PRICE_TTL_MS);
+}
+
+/** Fetch one batch of REST card details and store their prices before returning. */
+export async function refreshPriceBatch(
+  db: Db,
+  batch: string[],
+  fetchDetails: (ids: string[]) => Promise<SettledDetails<DexCardDetail>> = fetchCardDetailsSettled,
+): Promise<PriceBatchResult> {
+  const { details, failedIds } = await fetchDetails(batch);
+  await applyRestDetails(db, details);
+  return { fetched: details.length, failed: failedIds.length };
+}
+
+/**
+ * Price requests in flight anywhere in the app. Every price runner shares it, so a stats
+ * screen re-opened while a batch is still loading waits for it instead of fetching it again.
+ */
+export const priceRequestsInFlight: InFlightPriceIds = new Map();
+
+/**
  * Fetch REST prices for the cards whose prices are older than the TTL.
  * Each batch is written before the next starts, so a cancel or a dropped
  * connection keeps everything fetched so far. Template stats only (D19).
@@ -46,36 +91,22 @@ export async function refreshCardPrices(
   const batchSize = opts.batchSize ?? DEFAULT_BATCH_SIZE;
   const now = (opts.now ?? (() => new Date()))();
 
-  const uniqueIds = [...new Set(cardIds)];
-  const checkedById = new Map<string, Date | null>();
-  for (const ids of chunk(uniqueIds, READ_CHUNK_SIZE)) {
-    const rows = await db
-      .select({ id: cards.id, priceCheckedAt: cards.priceCheckedAt })
-      .from(cards)
-      .where(inArray(cards.id, ids));
-    for (const row of rows) checkedById.set(row.id, row.priceCheckedAt);
-  }
-  // Ids missing from SQLite are dropped: applyRestDetails would skip them anyway.
-  const known = uniqueIds
-    .filter((id) => checkedById.has(id))
-    .map((id) => ({ id, priceCheckedAt: checkedById.get(id) ?? null }));
-  const staleIds = stalePriceIds(known, now, PRICE_TTL_MS);
+  const staleIds = await findStalePriceIds(db, cardIds, now);
 
   const result: PriceRefreshResult = { status: 'done', total: staleIds.length, fetched: 0, failed: 0 };
-  const failureStreak = createFailureStreak(2);
+  const failureStreak = createFailureStreak(FAILED_BATCH_STREAK);
   let lastBatchFailed = false;
   for (const batch of chunk(staleIds, batchSize)) {
     if (opts.isCancelled?.()) {
       result.status = 'cancelled';
       return result;
     }
-    const { details, failedIds } = await fetchDetails(batch);
-    await applyRestDetails(db, details);
-    result.fetched += details.length;
-    result.failed += failedIds.length;
+    const batchResult = await refreshPriceBatch(db, batch, fetchDetails);
+    result.fetched += batchResult.fetched;
+    result.failed += batchResult.failed;
     opts.onBatchWritten?.();
     opts.onProgress?.(result.fetched + result.failed, result.total);
-    lastBatchFailed = failedIds.length / batch.length >= FAILED_BATCH_RATIO;
+    lastBatchFailed = isFailedBatch(batchResult, batch.length);
     if (lastBatchFailed) failureStreak.fail();
     else failureStreak.succeed();
     if (failureStreak.tripped()) {

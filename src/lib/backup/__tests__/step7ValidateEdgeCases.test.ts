@@ -1,9 +1,10 @@
 import { BACKUP_FORMAT, CURRENT_SCHEMA_VERSION, MAX_BACKUP_BYTES } from '../format';
 import type { BackupFile } from '../format';
 import { MAX_ROWS, parseBackup } from '../validate';
+import { withFullPages } from './helpers/fullPages';
 
 function backupWith(groupOrder: string | null | unknown, colourOverrides: unknown = []): BackupFile {
-  return {
+  return withFullPages({
     format: BACKUP_FORMAT,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt: '2026-11-25T10:00:00.000Z',
@@ -34,7 +35,7 @@ function backupWith(groupOrder: string | null | unknown, colourOverrides: unknow
       colourOverrides,
       settings: {},
     },
-  } as unknown as BackupFile;
+  }) as BackupFile;
 }
 
 const parseOrder = (groupOrder: unknown) => parseBackup(JSON.stringify(backupWith(groupOrder)));

@@ -5,7 +5,6 @@ import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
-  FlatList,
   Pressable,
   StyleSheet,
   Switch,
@@ -13,13 +12,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import {
-  runOnJS,
-  useFrameCallback,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { Gesture } from 'react-native-gesture-handler';
+import { runOnJS, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { addPages, touchBinder } from '../../db/binders';
 import { readCardFacesSync } from '../../db/cards';
@@ -43,16 +37,15 @@ import type { RootStackParamList } from '../../navigation/types';
 import { TemplateBinderView } from '../template/TemplateBinderView';
 import { CardMoveOverlay } from './CardMoveOverlay';
 import type { AppliedMove } from './CardMoveOverlay';
+import { BinderPager, useBinderPager } from './BinderPager';
 import { DragOverlay } from './DragOverlay';
-import { exportPageAsPng } from './exportPage';
 import { MovePageModal } from './MovePageModal';
 import { PageGrid } from './PageGrid';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { ColourStatusLine } from '../colour/ColourStatusLine';
 import { buildColourGroupSheet, colourGroupEntryLabel } from '../colour/colourGroupMenu';
-import { PageTurnOverlay } from './PageTurnOverlay';
-import { GRID_GAP, PAGE_PADDING, pocketSize } from './spreadLayout';
+import { GRID_GAP, pocketSize } from './spreadLayout';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
@@ -188,7 +181,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const { binder, pages } = useBinderSpread(binderId);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const [currentPage, setCurrentPage] = useState(0);
+  const pager = useBinderPager<PageVM>();
+  const { currentPageRef, pagerRef, pagerHeight, flipBy: flipPage, jumpTo } = pager;
   const [dragging, setDragging] = useState<PocketVM | null>(null);
   const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
@@ -196,12 +190,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const [movingPageNumber, setMovingPageNumber] = useState<number | null>(null);
   const [cardMove, setCardMove] = useState<CardMovePlayback | null>(null);
 
-  const listRef = useRef<FlatList<PageVM>>(null);
-  const pagerRef = useRef<View>(null);
   const geometryRef = useRef<GridGeometry | null>(null);
-  const currentPageRef = useRef(0);
-  /** Target of an in-flight programmatic scroll; guards rapid taps. */
-  const pendingTargetRef = useRef<number | null>(null);
   /**
    * Where to land once the live query delivers the page list that reflects a page
    * move or delete. `isReflected` tells the stale list from the new one.
@@ -216,9 +205,6 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const dragActive = useSharedValue(0);
   const edgeDir = useSharedValue(0);
   const edgeSince = useSharedValue(0);
-  const turnProgress = useSharedValue(0);
-  const turnDirection = useSharedValue(1);
-  const [pagerHeight, setPagerHeight] = useState(0);
 
   const pickStrategy = useCallback(() => {
     // OptionSheet, not Alert: Android drops alert buttons past the third.
@@ -234,9 +220,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           }),
       })),
     });
-  }, [navigation, binderId]);
-
-  const exportPage = useCallback(() => exportPageAsPng(pagerRef), []);
+  }, [navigation, binderId, currentPageRef]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -285,28 +269,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         cols,
       };
     });
-  }, [cols, rows, pocketWidth, pocketHeight]);
-
-  const goToPage = useCallback(
-    (index: number) => {
-      const clamped = Math.max(0, Math.min(index, pagesRef.current.length - 1));
-      if (clamped === currentPageRef.current) return;
-      turnDirection.value = clamped > currentPageRef.current ? 1 : -1;
-      turnProgress.value = 0;
-      turnProgress.value = withTiming(1, { duration: 380 });
-      currentPageRef.current = clamped;
-      pendingTargetRef.current = clamped;
-      setCurrentPage(clamped);
-      listRef.current?.scrollToIndex({ index: clamped, animated: true });
-      void Haptics.selectionAsync();
-    },
-    [turnDirection, turnProgress],
-  );
-
-  const flipPage = useCallback(
-    (dir: number) => goToPage(currentPageRef.current + dir),
-    [goToPage],
-  );
+  }, [cols, rows, pocketWidth, pocketHeight, pagerRef]);
 
   const stackingRef = useRef(false);
   stackingRef.current = binder?.variantStacking ?? false;
@@ -349,7 +312,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
       dragActive.value = 1;
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     },
-    [dragActive],
+    [dragActive, currentPageRef],
   );
 
   const endDrag = useCallback(
@@ -368,7 +331,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
       setDragging(null);
       dragActive.value = 0;
     },
-    [finishSwap, dragActive],
+    [finishSwap, dragActive, currentPageRef],
   );
 
   const cancelDrag = useCallback(() => {
@@ -429,12 +392,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     const pending = afterPageWriteRef.current;
     if (!pending || !pending.isReflected(pages)) return;
     afterPageWriteRef.current = null;
-    const index = Math.max(0, Math.min(pending.index, pages.length - 1));
-    currentPageRef.current = index;
-    pendingTargetRef.current = null;
-    setCurrentPage(index);
-    listRef.current?.scrollToIndex({ index, animated: false });
-  }, [pages]);
+    jumpTo(Math.max(0, Math.min(pending.index, pages.length - 1)));
+  }, [pages, jumpTo]);
 
   // An applied re-sort sends its moves for the page the user was on. Consumed once: show that
   // page, hold every moving card at its old pocket, and clear the param when the animation ends.
@@ -443,11 +402,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     if (!appliedMoves) return;
     const pageCount = pagesRef.current.length;
     if (pageCount > 0) {
-      const index = Math.max(0, Math.min(appliedMoves.page, pageCount - 1));
-      currentPageRef.current = index;
-      pendingTargetRef.current = null;
-      setCurrentPage(index);
-      listRef.current?.scrollToIndex({ index, animated: false });
+      jumpTo(Math.max(0, Math.min(appliedMoves.page, pageCount - 1)));
     }
 
     const page = pagesRef.current[appliedMoves.page];
@@ -470,7 +425,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     }
     if (playback) setCardMove(playback);
     else navigation.setParams({ appliedMoves: undefined });
-  }, [appliedMoves, navigation]);
+  }, [appliedMoves, navigation, jumpTo]);
 
   // Play once the preview has slid away, so the move isn't hidden behind the transition.
   const cardMoveWaiting = cardMove !== null && !cardMove.playing;
@@ -595,7 +550,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         { label: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) },
         {
           label: colourGroupEntryLabel(db, cardId),
-          // OptionSheet calls onClose() then this; React batches both, so the second sheet wins.
+          // OptionSheet runs this after the first sheet has closed, so the second sheet opens cleanly.
           onPress: () => setSheet(buildColourGroupSheet(db, cardId)),
         },
         {
@@ -632,138 +587,57 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         </View>
       )}
 
-      <View
-        ref={pagerRef}
-        // PNG export captures this view natively. It's layout-only, so the
-        // New Architecture would flatten it away ("No view found with
-        // reactTag") unless told to keep it.
-        collapsable={false}
-        style={styles.pager}
-        onLayout={(e) => {
-          setPagerHeight(e.nativeEvent.layout.height);
-          measureGeometry();
-        }}
-      >
-        <GestureDetector gesture={panGesture}>
-          <FlatList
-            ref={listRef}
-            data={pages}
-            horizontal
-            pagingEnabled
-            scrollEnabled={dragging === null && cardMove === null}
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(p) => p.pageId}
-            getItemLayout={(_, index) => ({
-              length: windowWidth,
-              offset: windowWidth * index,
-              index,
-            })}
-            onScrollBeginDrag={() => {
-              // Finger takes over: any programmatic target is void.
-              pendingTargetRef.current = null;
-            }}
-            onMomentumScrollEnd={(e) => {
-              const index = Math.round(e.nativeEvent.contentOffset.x / windowWidth);
-              // Interrupted programmatic scrolls report intermediate
-              // offsets; don't let them drag the page tracker backwards.
-              if (pendingTargetRef.current !== null) {
-                if (index !== pendingTargetRef.current) return;
-                pendingTargetRef.current = null;
-              }
-              currentPageRef.current = index;
-              setCurrentPage(index);
-            }}
-            renderItem={({ item }) => (
-              <View style={[styles.pageContainer, { width: windowWidth }]}>
-                <PageGrid
-                  layout={layout}
-                  pockets={item.pockets}
-                  pocketWidth={pocketWidth}
-                  gap={GRID_GAP}
-                  hiddenSlotIds={hiddenSlotIds}
-                  highlightSlotId={moveSource?.slot.id ?? null}
-                  onPocketPress={onPocketPress}
-                  onPocketLongPress={pocketMenu}
-                />
-              </View>
-            )}
-          />
-        </GestureDetector>
-        {pagerHeight > 0 && (
-          <PageTurnOverlay
-            progress={turnProgress}
-            direction={turnDirection}
-            width={windowWidth}
-            height={pagerHeight}
+      <BinderPager
+        pager={pager}
+        pages={pages}
+        gesture={panGesture}
+        scrollEnabled={dragging === null && cardMove === null}
+        onPagerLayout={measureGeometry}
+        onPageToolsPress={pageMenu}
+        renderPage={(page) => (
+          <PageGrid
+            layout={layout}
+            pockets={page.pockets}
+            pocketWidth={pocketWidth}
+            gap={GRID_GAP}
+            hiddenSlotIds={hiddenSlotIds}
+            highlightSlotId={moveSource?.slot.id ?? null}
+            onPocketPress={onPocketPress}
+            onPocketLongPress={pocketMenu}
           />
         )}
-        {cardMoveShown && (
-          <CardMoveOverlay
-            moves={cardMove.moves}
-            geometry={pagerGridGeometry(cols, rows, pocketWidth, pocketHeight, windowWidth, pagerHeight)}
-            imageFor={cardMoveImageFor}
-            onDone={finishCardMove}
-            playing={cardMove.playing}
-          />
-        )}
-      </View>
-
-      <ColourStatusLine />
-      <View style={styles.footer}>
-        <View style={styles.pageNav}>
-          <Pressable
-            hitSlop={12}
-            onPress={() => void exportPage()}
-          >
-            <Text style={styles.shareBtn}>⇪</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => goToPage(currentPageRef.current - 1)}
-            hitSlop={12}
-            disabled={currentPage === 0}
-          >
-            <Text style={[styles.pageArrow, currentPage === 0 && styles.pageArrowOff]}>
-              ‹
-            </Text>
-          </Pressable>
-          <Pressable onPress={pageMenu} hitSlop={8} accessibilityRole="button" accessibilityLabel="Page tools">
-            <Text style={styles.pageIndicator}>
-              Page {Math.min(currentPage + 1, pages.length)} / {pages.length}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => goToPage(currentPageRef.current + 1)}
-            hitSlop={12}
-            disabled={currentPage >= pages.length - 1}
-          >
-            <Text
-              style={[
-                styles.pageArrow,
-                currentPage >= pages.length - 1 && styles.pageArrowOff,
-              ]}
+        pagerOverlay={
+          cardMoveShown && (
+            <CardMoveOverlay
+              moves={cardMove.moves}
+              geometry={pagerGridGeometry(cols, rows, pocketWidth, pocketHeight, windowWidth, pagerHeight)}
+              imageFor={cardMoveImageFor}
+              onDone={finishCardMove}
+              playing={cardMove.playing}
+            />
+          )
+        }
+        belowPager={<ColourStatusLine binderId={binderId} />}
+        footerExtra={
+          <View style={styles.stackingRow}>
+            <Text style={styles.stackingLabel}>Stack variants</Text>
+            {/* The Switch takes no touches itself: a native switch flips on tap before
+                the confirm dialog, then springs back on Cancel. The row handles the
+                tap, so the switch moves only once the setting is saved. */}
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="Stack variants"
+              accessibilityState={{ checked: binder.variantStacking }}
+              onPress={() => requestStackingChange(binderId, !binder.variantStacking)}
+              hitSlop={8}
             >
-              ›
-            </Text>
-          </Pressable>
-        </View>
-        <View style={styles.stackingRow}>
-          <Text style={styles.stackingLabel}>Stack variants</Text>
-          {/* The Switch takes no touches itself: a native switch flips on tap before
-              the confirm dialog, then springs back on Cancel. The row handles the
-              tap, so the switch moves only once the setting is saved. */}
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel="Stack variants"
-            accessibilityState={{ checked: binder.variantStacking }}
-            onPress={() => requestStackingChange(binderId, !binder.variantStacking)}
-            hitSlop={8}
-          >
-            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-              <Switch value={binder.variantStacking} />
-            </View>
-          </Pressable>
-        </View>
-      </View>
+              <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                <Switch value={binder.variantStacking} />
+              </View>
+            </Pressable>
+          </View>
+        }
+      />
 
       {dragging && (
         <DragOverlay
@@ -799,19 +673,6 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   headerBtn: { color: '#e3350d', fontSize: 18, fontWeight: '600' },
   addPage: { color: '#e3350d', fontSize: 15, fontWeight: '600' },
-  pager: { flex: 1 },
-  pageContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: PAGE_PADDING,
-  },
-  footer: { alignItems: 'center', paddingBottom: 16, gap: 8 },
-  pageNav: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  shareBtn: { fontSize: 18, color: '#78909c' },
-  pageArrow: { fontSize: 26, color: '#e3350d', lineHeight: 28 },
-  pageArrowOff: { color: '#cfd8dc' },
-  pageIndicator: { color: '#78909c', fontSize: 13 },
   stackingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stackingLabel: { color: '#546e7a', fontSize: 13 },
   moveBanner: {

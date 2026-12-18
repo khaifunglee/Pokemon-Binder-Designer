@@ -37,6 +37,10 @@ describe('displayCsvText', () => {
     expect(displayCsvText('no card "a\u0085b" in sv1')).toBe('no card "ab" in sv1');
   });
 
+  it('strips zero-width characters from a row name', () => {
+    expect(displayCsvText('no card "Pi\u200Bka\u2060chu\uFEFF" in sv1')).toBe('no card "Pikachu" in sv1');
+  });
+
   it('cuts very long text to a bounded length, marking the cut', () => {
     const shown = displayCsvText(`no card "${'x'.repeat(100_000)}" in sv1`);
     expect(shown.length).toBe(MAX_SHOWN_CSV_TEXT_LENGTH + 1);

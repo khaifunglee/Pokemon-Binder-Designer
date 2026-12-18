@@ -13,8 +13,14 @@ import {
 } from 'react-native';
 
 import { db } from '../../db/client';
-import { applyImport, applyImportOwnedOnly, readImportText, resolveImport } from '../../db/importService';
+import {
+  applyImport,
+  applyImportOwnedOnly,
+  readImportText,
+  resolveImport,
+} from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
+import { deletePickedFileCopy } from '../../db/pickedFileCopy';
 import { errorSummary } from '../../lib/errorSummary';
 import {
   countText,
@@ -26,7 +32,6 @@ import {
 } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
 import type { ImportFormat, ParsedImport } from '../../lib/import/types';
-import { requestColourWork } from '../colour/colourQueue';
 import { variantLabel } from '../cards/variantLabels';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
@@ -75,7 +80,13 @@ export function ImportScreen({ route, navigation }: Props) {
     setPhase({ kind: 'resolving' });
     try {
       const asset = result.assets[0];
-      const text = await readImportText(asset.uri, asset.size);
+      let text: string;
+      try {
+        text = await readImportText(asset.uri);
+      } finally {
+        // The copy is only needed for the read; delete it whether or not that worked.
+        await deletePickedFileCopy(asset.uri);
+      }
       const parsed = parseImportCsv(text);
       const resolution = await resolveImport(db, parsed.rows);
       setPhase({
@@ -107,7 +118,6 @@ export function ImportScreen({ route, navigation }: Props) {
         return;
       }
       const result = applyImport(db, binderId, resolution.matched);
-      requestColourWork(db);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const placed = placedPagesText(result.firstPage, result.lastPage);
       Alert.alert(

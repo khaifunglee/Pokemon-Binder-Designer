@@ -4,6 +4,7 @@ import { orderOwnedVariants } from '../lib/binder/badges';
 import { planStackOff, planStackOn } from '../lib/binder/stacking';
 import type { StackSlot } from '../lib/binder/stacking';
 import { appendPagesForSlotsSync } from './appendPages';
+import { assertCollectionBinder } from './binderGuards';
 import type { Tx } from './appendPages';
 import { markOwnedSync } from './collectionService';
 import type { Db } from './client';
@@ -57,6 +58,10 @@ function loadOwnedVariantsByCard(db: DbOrTx, binderId: string): Map<string, stri
  * leaves both as they were).
  */
 function setStackingSync(tx: Tx, binderId: string, stacking: boolean): void {
+  const [binder] = tx.select({ kind: binders.kind }).from(binders).where(eq(binders.id, binderId)).all();
+  if (!binder) throw new Error(`binder ${binderId} not found`);
+  // Variant stacking is a collection-binder setting; template pockets are fixed by scope.
+  assertCollectionBinder(binder);
   tx.update(binders)
     .set({ variantStacking: stacking, updatedAt: new Date() })
     .where(eq(binders.id, binderId))

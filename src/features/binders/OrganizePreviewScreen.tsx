@@ -185,7 +185,8 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
   /** Index into snapshot.pages of the page open full size; null = closed. */
   const [detailIndex, setDetailIndex] = useState<number | null>(null);
   const readingsVersion = useColourStore((s) => s.readingsVersion);
-  const colourRunning = useColourStore((s) => s.running);
+  // "Working out colours…" only while the queue is working on this binder.
+  const colourRunning = useColourStore((s) => s.running && s.targetBinderId === binderId);
 
   const mountedRef = useRef(false);
   const applyingRef = useRef(false);
@@ -243,12 +244,15 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     mountedRef.current = true;
-    requestColourWork(db);
+    // Colour work (small image downloads) starts only from a colour sort, for this binder, so
+    // users who never sort by colour download nothing. It isn't cancelled on close: it runs to
+    // completion so the binder screen's status line can show it finishing.
+    if (strategy === 'colour-gradient') requestColourWork(db, binderId);
     scheduleBuild(undefined);
     return () => {
       mountedRef.current = false;
     };
-  }, [scheduleBuild]);
+  }, [scheduleBuild, strategy, binderId]);
 
   const rebuild = useCallback(() => scheduleBuild(groupOrderRef.current ?? undefined), [scheduleBuild]);
 

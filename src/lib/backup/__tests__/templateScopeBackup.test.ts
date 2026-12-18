@@ -1,8 +1,9 @@
 import { BACKUP_FORMAT, CURRENT_SCHEMA_VERSION, type BackupData } from '../format';
 import { parseBackup } from '../validate';
+import { withFullPages } from './helpers/fullPages';
 
 function backupFile(schemaVersion: number, data: BackupData) {
-  return {
+  const file = {
     format: BACKUP_FORMAT,
     schemaVersion,
     createdAt: '2026-11-25T10:00:00.000Z',
@@ -12,6 +13,7 @@ function backupFile(schemaVersion: number, data: BackupData) {
     sets: [],
     data,
   };
+  return withFullPages(file) as typeof file;
 }
 
 function templateBackup(templateScope: unknown) {

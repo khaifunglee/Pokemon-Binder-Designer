@@ -7,6 +7,7 @@ import { displayCost } from '../../lib/currency';
 import type { MissingPocket, UnpricedReason } from '../../lib/template/stats';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
+import { OptionSheet } from '../checklist/OptionSheet';
 import { useTemplateStats, type TemplateStatsView } from './useTemplateStats';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BinderStats'>;
@@ -54,6 +55,16 @@ function StatsHeader({ view, data }: { view: TemplateStatsView; data: TemplateSt
   const isComplete = stats.countedPockets > 0 && missingCount === 0;
   const hasPrices = stats.pricedMissing > 0;
   const oldestDate = stats.oldestPriceAt?.toLocaleDateString() ?? null;
+
+  // A scope with no pockets (e.g. a set whose cards haven't synced) has nothing to count;
+  // "0 / 0 pockets" read like a bug.
+  if (stats.countedPockets === 0) {
+    return (
+      <View style={styles.header}>
+        <Text style={styles.emptyHeadline}>Nothing in this scope yet</Text>
+      </View>
+    );
+  }
 
   if (isComplete) {
     return (
@@ -126,45 +137,49 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
         ) : (
           <ActivityIndicator />
         )}
+        <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
       </View>
     );
   }
 
   return (
-    <FlatList
-      style={styles.list}
-      data={data.stats.missing}
-      keyExtractor={(entry) => entry.slotId}
-      ListHeaderComponent={
-        <>
-          <StatsHeader view={view} data={data} />
-          {data.stats.missing.length > 0 && <Text style={styles.sectionTitle}>Missing</Text>}
-        </>
-      }
-      renderItem={({ item }) => {
-        const { title, detail } = rowText(item, data);
-        const priced = item.priceUsd !== null;
-        return (
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle} numberOfLines={1}>
-                {title}
-              </Text>
-              {detail !== null && (
-                <Text style={styles.rowDetail} numberOfLines={1}>
-                  {detail}
+    <>
+      <FlatList
+        style={styles.list}
+        data={data.stats.missing}
+        keyExtractor={(entry) => entry.slotId}
+        ListHeaderComponent={
+          <>
+            <StatsHeader view={view} data={data} />
+            {data.stats.missing.length > 0 && <Text style={styles.sectionTitle}>Missing</Text>}
+          </>
+        }
+        renderItem={({ item }) => {
+          const { title, detail } = rowText(item, data);
+          const priced = item.priceUsd !== null;
+          return (
+            <View style={styles.row}>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle} numberOfLines={1}>
+                  {title}
                 </Text>
-              )}
+                {detail !== null && (
+                  <Text style={styles.rowDetail} numberOfLines={1}>
+                    {detail}
+                  </Text>
+                )}
+              </View>
+              <Text style={priced ? styles.rowPrice : styles.rowUnpriced}>
+                {item.priceUsd !== null
+                  ? displayCost(item.priceUsd, currency, rate)
+                  : UNPRICED_TEXT[item.unpricedReason ?? 'noPrice']}
+              </Text>
             </View>
-            <Text style={priced ? styles.rowPrice : styles.rowUnpriced}>
-              {item.priceUsd !== null
-                ? displayCost(item.priceUsd, currency, rate)
-                : UNPRICED_TEXT[item.unpricedReason ?? 'noPrice']}
-            </Text>
-          </View>
-        );
-      }}
-    />
+          );
+        }}
+      />
+      <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
+    </>
   );
 }
 
@@ -175,6 +190,7 @@ const styles = StyleSheet.create({
   currencyBtn: { color: '#e3350d', fontWeight: '700', fontSize: 15 },
   header: { padding: 20, gap: 6 },
   headline: { fontSize: 20, fontWeight: '800', color: '#2e7d32' },
+  emptyHeadline: { fontSize: 16, color: '#999' },
   cost: { fontSize: 16, fontWeight: '600', marginTop: 4 },
   sub: { fontSize: 13, color: '#777' },
   failure: { fontSize: 13, color: '#c62828' },
