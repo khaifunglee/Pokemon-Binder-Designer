@@ -119,8 +119,9 @@ export function runColourQueue(
 }
 
 /**
- * Starts a colour pass over one binder's cards now: opening a Colour preview is a user action,
- * so there is no delay. Called only from the organize preview.
+ * Starts a colour pass over one binder's cards now: opening a Colour preview or a colour
+ * re-sort is a user action, so there is no delay. The pass runs until that binder's cards are
+ * done (or another binder is requested); leaving the screen doesn't stop it.
  */
 export function requestColourWork(
   db: Db,
@@ -130,12 +131,3 @@ export function requestColourWork(
   void runColourQueue(db, binderId, decode);
 }
 
-/**
- * Called when a binder's Colour preview closes. If the queue is (or is about to start) working
- * on that binder, it stops after the batch in flight; a request for another binder is untouched.
- */
-export function cancelColourWork(binderId: string): void {
-  if (targetBinderId !== binderId) return;
-  targetBinderId = null;
-  useColourStore.setState({ targetBinderId: null, pending: 0 });
-}

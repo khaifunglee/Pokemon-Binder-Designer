@@ -6,8 +6,8 @@ import {
   type TestDb,
 } from '../../../db/__tests__/helpers/nodeSqliteDb';
 import { countColourTodos } from '../../../db/colourService';
-import { useColourStore } from '../../../state/colourStore';
-import { cancelColourWork, requestColourWork, runColourQueue } from '../colourQueue';
+import { pendingForBinder, useColourStore } from '../../../state/colourStore';
+import { requestColourWork, runColourQueue } from '../colourQueue';
 import type { DecodeResult } from '../skiaDecode';
 
 // Skia doesn't load in Jest; the queue takes `decode` as a parameter anyway.
@@ -165,39 +165,26 @@ describe('switching binders', () => {
   });
 });
 
-describe('cancelColourWork', () => {
-  it('drops a request queued behind another binder before it starts; the current batch finishes', async () => {
+describe('running to completion', () => {
+  it('works through every batch of the binder and shows its progress the whole time', async () => {
+    jest.useFakeTimers();
     seedCollectionCards(15, 'b1', 'x');
     seedCollectionCards(2, 'b2', 'y');
-    let switched = false;
+    const progressSeen: number[] = [];
     const decode = jest.fn(async (_uri: string): Promise<DecodeResult> => {
       await Promise.resolve();
-      if (!switched) {
-        switched = true;
-        // b2's preview opens and closes again while b1's first batch is still running.
-        requestColourWork(t.db, 'b2', decode);
-        cancelColourWork('b2');
-      }
+      progressSeen.push(pendingForBinder(useColourStore.getState(), 'b1'));
       return BLUE_PIXELS;
     });
-    await runColourQueue(t.db, 'b1', decode);
-    const uris = decode.mock.calls.map(([uri]) => uri);
-    expect(uris).toHaveLength(10);
-    expect(uris.every((uri) => uri.includes('/x'))).toBe(true);
-    expect(countColourTodos(t.db, 'b2')).toBe(2);
-    expect(useColourStore.getState()).toMatchObject({ running: false, targetBinderId: null });
-  });
-
-  it('leaves the queue alone when another binder is the target', async () => {
-    seedCollectionCards(15, 'b1', 'x');
-    const decode = jest.fn(async (_uri: string): Promise<DecodeResult> => {
-      await Promise.resolve();
-      cancelColourWork('b2');
-      return BLUE_PIXELS;
-    });
-    await runColourQueue(t.db, 'b1', decode);
-    // More than one batch, so a wrongly stopped queue would leave cards behind.
+    // Nothing stops the work once requested (e.g. the Colour preview closing), so the
+    // binder screen's status line keeps counting down until every card is done.
+    requestColourWork(t.db, 'b1', decode);
+    await jest.runAllTimersAsync();
     expect(decode).toHaveBeenCalledTimes(15);
+    expect(progressSeen.every((pending) => pending > 0)).toBe(true);
+    expect(progressSeen[10]).toBe(5); // the second batch shows the cards left after the first
     expect(countColourTodos(t.db, 'b1')).toBe(0);
+    expect(countColourTodos(t.db, 'b2')).toBe(2);
+    expect(useColourStore.getState()).toMatchObject({ running: false, targetBinderId: 'b1', pending: 0 });
   });
 });

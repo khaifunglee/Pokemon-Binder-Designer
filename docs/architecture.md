@@ -233,8 +233,9 @@ Every REST card write stores and replaces prices. Checklists and collection bind
   pockets, added pages, `sort_strategy`, `group_order` and `updated_at`. The preview
   `popTo`s the binder with `appliedMoves` (`lib/binder/pageMoves`) and `CardMoveOverlay`
   animates that page (≤ 2 × pockets sprites; destination pockets hidden until it ends).
-- **Colour work:** the Colour preview calls `requestColourWork(db, binderId)` (starts at once,
-  `cancelColourWork` on leave); `features/colour/colourQueue` (single-flight) takes that binder's
+- **Colour work:** the Colour preview and a colour physical re-sort call `requestColourWork(db, binderId)`
+  (starts at once, not cancelled on leave; a request for another binder switches after the
+  current batch); `features/colour/colourQueue` (single-flight) takes that binder's
   `colourService.listColourTodos({ binderId })` in batches of 10, reading expo-image's cache first → `fetchImageBytes` (15 s timeout) →
   Skia decode → `lib/colour/classify` → `saveColourReading`. Failures stay pending and are
   logged; a 404 is stored as no-image. `useColourStore` drives the status line and the
