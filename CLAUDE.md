@@ -126,8 +126,13 @@ plan → approval → tested commits:
    - preview → Apply with the per-page card-move animation
    - page deletion, the rarity ladder fix, and the stale re-sort plan warning
    - Status: merged as PR #8 (2026-12-17)
-8. Device test pass: mirror capture + physical re-sort on real binders, and the 60fps
-   pass with imported Collectr data.
+8. Backlog sweep + device test pass (D44 in `docs/idea.md`; specs in `docs/superpowers/specs/2026-12-18-step8*`):
+   - 8a fixes + hardening — Status: built on `chore/step8a-fixes` (2026-12-18), PR pending
+   - 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort
+   - 8c prices on collection binders (scope change D46)
+   - 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
+   - device pass: mirror capture + physical re-sort on real binders, 60fps with a synthetic import
+   - 8e onboarding tour
 
 Still in scope from M0–M4: binder CRUD and layouts, picker and search, drag & drop with
 haptics, tap-to-place and edge auto-flip (collection binders), page-turn and sleeve
