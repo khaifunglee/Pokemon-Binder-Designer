@@ -1,5 +1,5 @@
 import fixture from '../__fixtures__/catalogue-rarities.json';
-import { RARITY_LADDER, rarityBucket, rarityRank } from '../rarity';
+import { RARITY_LADDER, isFullArt, rarityBucket, rarityRank } from '../rarity';
 
 describe('rarity ladder', () => {
   it('knows every rarity string in the real catalogue', () => {
@@ -41,5 +41,19 @@ describe('rarity ladder', () => {
     expect(rarityBucket('Promo')).toBe(7);
     expect(rarityBucket('Made Up')).toBe(7);
     expect(rarityBucket(null)).toBe(7);
+  });
+});
+
+describe('isFullArt', () => {
+  it('is true for ultra rare, illustration, special illustration and hyper buckets', () => {
+    for (const rarity of ['Ultra Rare', 'Illustration Rare', 'Special Illustration Rare', 'Hyper Rare', 'Secret Rare']) {
+      expect(isFullArt(rarity)).toBe(true);
+    }
+  });
+
+  it('is false for framed buckets, promos and unknown rarities', () => {
+    for (const rarity of ['Common', 'Rare', 'Double Rare', 'Promo', 'Something New', null]) {
+      expect(isFullArt(rarity)).toBe(false);
+    }
   });
 });
