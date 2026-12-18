@@ -1,13 +1,16 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { TemplateStatsData } from '../../db/templateStatsService';
 import { displayCost } from '../../lib/currency';
 import type { MissingPocket, UnpricedReason } from '../../lib/template/stats';
+import { sortStatsItems, STATS_SORT_LABELS } from '../../lib/template/statsSort';
+import type { StatsSortItem, StatsSortKey } from '../../lib/template/statsSort';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
 import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { useTemplateStats, type TemplateStatsView } from './useTemplateStats';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BinderStats'>;
@@ -46,6 +49,23 @@ function rowText(entry: MissingPocket, data: TemplateStatsData): RowText {
     return { title, detail: parts.length > 0 ? parts.join(' · ') : null };
   }
   return { title: '', detail: null };
+}
+
+/** What the sort reads for one missing pocket; Pokédex pockets carry their species number. */
+function sortItemFor(entry: MissingPocket, data: TemplateStatsData): StatsSortItem {
+  const info = entry.priceCardId !== null ? data.cardInfo.get(entry.priceCardId) : undefined;
+  const dexNumber = entry.key.kind === 'dex' ? entry.key.dex : (info?.dexNumber ?? null);
+  const name =
+    entry.key.kind === 'dex' ? (data.speciesNameByDex.get(entry.key.dex) ?? '') : (info?.name ?? '');
+  return {
+    priceUsd: entry.priceUsd,
+    setReleaseDate: info?.releaseDate ?? '',
+    setId: info?.setId ?? '',
+    // Pockets without a card yet (no chase card) sort after the rest of their set by pocket order.
+    number: info?.number ?? String(entry.ordinal),
+    dexNumber,
+    name,
+  };
 }
 
 function StatsHeader({ view, data }: { view: TemplateStatsView; data: TemplateStatsData }) {
@@ -117,6 +137,13 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const view = useTemplateStats(binderId);
   const { data, currency, rate, pickCurrency } = view;
+  const [sortKey, setSortKey] = useState<StatsSortKey>('set-number');
+  const [sortSheet, setSortSheet] = useState<SheetSpec | null>(null);
+  const sortedMissing = useMemo(
+    () => (data === null ? [] : sortStatsItems(data.stats.missing, sortKey, (entry) => sortItemFor(entry, data))),
+    [data, sortKey],
+  );
+  const sortLabel = STATS_SORT_LABELS.find(([key]) => key === sortKey)?.[1] ?? '';
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -146,12 +173,31 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
     <>
       <FlatList
         style={styles.list}
-        data={data.stats.missing}
+        data={sortedMissing}
         keyExtractor={(entry) => entry.slotId}
         ListHeaderComponent={
           <>
             <StatsHeader view={view} data={data} />
-            {data.stats.missing.length > 0 && <Text style={styles.sectionTitle}>Missing</Text>}
+            {data.stats.missing.length > 0 && (
+              <View style={styles.sectionRow}>
+                <Text style={styles.sectionTitleText}>Missing</Text>
+                <Pressable
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  onPress={() =>
+                    setSortSheet({
+                      title: 'Sort missing cards by',
+                      options: STATS_SORT_LABELS.map(([key, label]) => ({
+                        label,
+                        onPress: () => setSortKey(key),
+                      })),
+                    })
+                  }
+                >
+                  <Text style={styles.sortButton}>Sort: {sortLabel} ▾</Text>
+                </Pressable>
+              </View>
+            )}
           </>
         }
         renderItem={({ item }) => {
@@ -179,6 +225,7 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
         }}
       />
       <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
+      <OptionSheet sheet={sortSheet} onClose={() => setSortSheet(null)} />
     </>
   );
 }
@@ -195,13 +242,16 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13, color: '#777' },
   failure: { fontSize: 13, color: '#c62828' },
   spinner: { alignSelf: 'flex-start' },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#f5f5f5',
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
+  sectionTitleText: { fontSize: 14, fontWeight: '700' },
+  sortButton: { fontSize: 13, color: '#e3350d', fontWeight: '600' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

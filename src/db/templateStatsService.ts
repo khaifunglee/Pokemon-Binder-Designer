@@ -7,11 +7,22 @@ import type { Db } from './client';
 import { cardPrices, cards, collection, sets } from './schema';
 import { getTemplateState, loadBinderCatalogue, syncPocketsTolerant } from './templateService';
 
+export interface StatsCardInfo {
+  name: string;
+  number: string;
+  setName: string;
+  setId: string;
+  /** '' when the set has no release date. */
+  releaseDate: string;
+  /** Lowest national Pokédex number printed on the card; null for trainers and energy. */
+  dexNumber: number | null;
+}
+
 export interface TemplateStatsData {
   binderName: string;
   scopeType: TemplateScope['type'];
   stats: TemplateStats;
-  cardInfo: Map<string, { name: string; number: string; setName: string }>;
+  cardInfo: Map<string, StatsCardInfo>;
   speciesNameByDex: Map<number, string>;
   priceTargets: string[];
 }
@@ -41,7 +52,7 @@ export async function loadTemplateStats(db: Db, binderId: string): Promise<Templ
 
   const pricesByCard = new Map<string, StoredPrice[]>();
   const checkedAtByCard = new Map<string, Date | null>();
-  const cardInfo = new Map<string, { name: string; number: string; setName: string }>();
+  const cardInfo = new Map<string, StatsCardInfo>();
   for (let i = 0; i < cardIds.length; i += CHUNK_SIZE) {
     const chunk = cardIds.slice(i, i + CHUNK_SIZE);
     const priceRows = await db.select().from(cardPrices).where(inArray(cardPrices.cardId, chunk));
@@ -58,22 +69,26 @@ export async function loadTemplateStats(db: Db, binderId: string): Promise<Templ
         name: cards.name,
         number: cards.number,
         setId: cards.setId,
+        dexIds: cards.nationalPokedexNumbers,
         priceCheckedAt: cards.priceCheckedAt,
       })
       .from(cards)
       .where(inArray(cards.id, chunk));
     const setIds = [...new Set(cardRows.map((row) => row.setId))];
     const setRows = await db
-      .select({ id: sets.id, name: sets.name })
+      .select({ id: sets.id, name: sets.name, releaseDate: sets.releaseDate })
       .from(sets)
       .where(inArray(sets.id, setIds));
-    const setNameById = new Map(setRows.map((row) => [row.id, row.name]));
+    const setById = new Map(setRows.map((row) => [row.id, row]));
     for (const row of cardRows) {
       checkedAtByCard.set(row.id, row.priceCheckedAt);
       cardInfo.set(row.id, {
         name: row.name,
         number: row.number,
-        setName: setNameById.get(row.setId) ?? row.setId,
+        setName: setById.get(row.setId)?.name ?? row.setId,
+        setId: row.setId,
+        releaseDate: setById.get(row.setId)?.releaseDate ?? '',
+        dexNumber: row.dexIds.length > 0 ? Math.min(...row.dexIds) : null,
       });
     }
   }
