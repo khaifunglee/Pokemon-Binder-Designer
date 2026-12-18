@@ -295,8 +295,8 @@ export function ChecklistScreen({ route, navigation }: Props) {
     setSheet({
       title: `#${card.number} ${card.name}`,
       options: [
-        // Defer so the first sheet finishes closing before the next opens.
-        { label: 'Add variant', onPress: () => setTimeout(() => setSheet(addSheet), 0) },
+        // OptionSheet runs this after the first sheet has closed, so the next one opens cleanly.
+        { label: 'Add variant', onPress: () => setSheet(addSheet) },
         ...card.manualVariants.map((variant) => ({
           label: `Remove ${variantLabel(variant)}`,
           destructive: true,

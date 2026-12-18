@@ -87,13 +87,13 @@ export function BinderListScreen() {
     }
   };
 
-  // OptionSheet, not Alert: Android drops alert buttons past the third. Options that open
-  // another modal (rename form, strategy sheet) wait a tick for the sheet to close, as in ChecklistScreen.
+  // OptionSheet, not Alert: Android drops alert buttons past the third. OptionSheet runs an
+  // option after it has closed, so options can open another modal directly.
   const showTemplateActions = (binder: BinderRow) => {
     setSheet({
       title: binder.name,
       options: [
-        { label: 'Rename', onPress: () => setTimeout(() => setRenaming(binder), 0) },
+        { label: 'Rename', onPress: () => setRenaming(binder) },
         { label: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
         { label: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
         { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
@@ -119,7 +119,7 @@ export function BinderListScreen() {
     setSheet({
       title: binder.name,
       options: [
-        { label: 'Rename', onPress: () => setTimeout(() => setRenaming(binder), 0) },
+        { label: 'Rename', onPress: () => setRenaming(binder) },
         {
           label: 'Import CSV…',
           onPress: () => navigation.navigate('Import', { binderId: binder.id }),
@@ -130,7 +130,7 @@ export function BinderListScreen() {
         },
         {
           label: 'Physical re-sort…',
-          onPress: () => setTimeout(() => showResortStrategies(binder), 0),
+          onPress: () => showResortStrategies(binder),
         },
         {
           label: 'Duplicate',

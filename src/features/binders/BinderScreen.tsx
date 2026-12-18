@@ -550,7 +550,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         { label: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) },
         {
           label: colourGroupEntryLabel(db, cardId),
-          // OptionSheet calls onClose() then this; React batches both, so the second sheet wins.
+          // OptionSheet runs this after the first sheet has closed, so the second sheet opens cleanly.
           onPress: () => setSheet(buildColourGroupSheet(db, cardId)),
         },
         {
