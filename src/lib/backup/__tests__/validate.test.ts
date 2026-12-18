@@ -1728,9 +1728,9 @@ describe('step 8a: backup hardening', () => {
     return backup;
   }
 
-  it('parseBackup refuses a file over 50 MB', () => {
-    expect(MAX_BACKUP_BYTES).toBe(50 * 1024 * 1024);
-    expectReason(parseBackup('x'.repeat(50 * 1024 * 1024 + 1)), TOO_LARGE);
+  it('parseBackup refuses a file over 20 MB', () => {
+    expect(MAX_BACKUP_BYTES).toBe(20 * 1024 * 1024);
+    expectReason(parseBackup('x'.repeat(20 * 1024 * 1024 + 1)), TOO_LARGE);
   });
 
   it('parseBackup refuses a page with fewer pockets than its layout', () => {

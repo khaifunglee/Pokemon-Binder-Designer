@@ -67,16 +67,16 @@ beforeEach(() => {
 });
 
 describe('readBackupText', () => {
-  it('refuses a file over 50 MB on disk without reading it', async () => {
-    getInfoAsync.mockResolvedValue({ exists: true, size: 50 * 1024 * 1024 + 1 });
+  it('refuses a file over 20 MB on disk without reading it', async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 20 * 1024 * 1024 + 1 });
     await expect(readBackupText('file:///big.json')).rejects.toThrow(
       new UserFacingError('This file is too large to be a PokéBinder backup.'),
     );
     expect(readAsStringAsync).not.toHaveBeenCalled();
   });
 
-  it('reads a file of exactly 50 MB', async () => {
-    getInfoAsync.mockResolvedValue({ exists: true, size: 50 * 1024 * 1024 });
+  it('reads a file of exactly 20 MB', async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: 20 * 1024 * 1024 });
     readAsStringAsync.mockResolvedValue('{}');
     await expect(readBackupText('file:///ok.json')).resolves.toBe('{}');
   });
