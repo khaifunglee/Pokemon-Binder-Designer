@@ -96,7 +96,7 @@ describe('naturalPocketKeys', () => {
       card({ id: 'old-2', setId: 'old', releaseDate: '2019-01-01', number: '2', illustrator: 'Miki Tanaka / Other' }),
       card({ id: 'other', illustrator: 'Someone Else' }),
     ];
-    const keys = naturalPocketKeys({ type: 'artist', artist: 'Miki Tanaka' }, cards, emptySpecies);
+    const keys = naturalPocketKeys({ type: 'artist', artist: 'Miki Tanaka', extras: [] }, cards, emptySpecies);
     expect(ids(keys)).toEqual(['c:old-2:*', 'c:old-9:*', 'c:new-1:*']);
   });
 });

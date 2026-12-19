@@ -65,6 +65,9 @@ export function naturalPocketKeys(
     return keys;
   }
 
+  // Pokémon pockets arrive with the pokemon-scope task; until then no keys.
+  if (scope.type === 'pokemon') return [];
+
   const key = artistKey(scope.artist);
   return cards
     .filter((card) => cardHasArtist(card.illustrator, key))

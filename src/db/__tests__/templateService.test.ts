@@ -1,3 +1,4 @@
+import type { TemplateScope } from '../../lib/template/scope';
 import {
   binderPockets,
   openTestDb,
@@ -157,7 +158,7 @@ describe('createTemplateBinder', () => {
       createTemplateBinder(t.db, {
         name: 'Bad',
         layout: '3x3',
-        scope: { type: 'artist', artist: 'Evil\u202Ename' },
+        scope: { type: 'artist', artist: 'Evil\u202Ename', extras: [] },
       }),
     ).rejects.toThrow("This binder can't be made from that choice. Pick again.");
     expect(binderCount()).toBe(0);
@@ -272,7 +273,7 @@ describe('catalogue loading', () => {
     );
     const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's2', mode: 'complete' });
     expect(bySet.natural).toEqual([{ kind: 'card', cardId: 'b', variant: null }]);
-    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
+    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X', extras: [] });
     expect(byArtist.natural).toEqual([{ kind: 'card', cardId: 'a', variant: null }]);
   });
 
@@ -281,7 +282,7 @@ describe('catalogue loading', () => {
       { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
     ]);
     const build = jest.spyOn(speciesModule, 'buildSpeciesIndex');
-    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
+    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X', extras: [] });
     const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's1', mode: 'complete' });
     expect(build).not.toHaveBeenCalled();
     expect(byArtist.species.cardIdsByDex.size).toBe(0);
@@ -292,7 +293,7 @@ describe('catalogue loading', () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
       { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'X', variants: ['normal'] },
     ]);
-    const scope = { type: 'artist', artist: 'X' } as const;
+    const scope: TemplateScope = { type: 'artist', artist: 'X', extras: [] };
     const natural = jest.spyOn(pocketsModule, 'naturalPocketKeys');
 
     await loadScopeCatalogue(t.db, scope);
@@ -335,7 +336,7 @@ describe('catalogue loading', () => {
         { id: 'b', setId: 's2', number: '1', name: 'B', illustrator: 'X', variants: ['normal'] },
       ],
     );
-    const scope = { type: 'artist', artist: 'X' } as const;
+    const scope: TemplateScope = { type: 'artist', artist: 'X', extras: [] };
     const before = await loadScopeCatalogue(t.db, scope);
     expect(before.natural.map((k) => (k.kind === 'card' ? k.cardId : ''))).toEqual(['a', 'b']);
 
@@ -349,7 +350,7 @@ describe('catalogue loading', () => {
       { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
       { id: 'b', setId: 's1', number: '2', name: 'Raichu', dexIds: [26], illustrator: 'X', variants: ['normal'] },
     ]);
-    const id = await createTemplateBinder(t.db, { name: 'X', layout: '3x3', scope: { type: 'artist', artist: 'X' } });
+    const id = await createTemplateBinder(t.db, { name: 'X', layout: '3x3', scope: { type: 'artist', artist: 'X', extras: [] } });
     const [first] = binderPockets(t.raw, id);
     // A cold cache, so any catalogue load would have to recompute the natural keys.
     clearCatalogueCache();
@@ -523,7 +524,7 @@ describe('pocket actions', () => {
     const id = await createTemplateBinder(t.db, {
       name: 'A',
       layout: '3x3',
-      scope: { type: 'artist', artist: 'Ken Sugimori' },
+      scope: { type: 'artist', artist: 'Ken Sugimori', extras: [] },
     });
     const [pocket] = binderPockets(t.raw, id);
     await flipPocketOwned(t.db, pocket.id, 's1-001', 'holo');

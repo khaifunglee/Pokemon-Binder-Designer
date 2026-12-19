@@ -70,7 +70,7 @@ describe('template binder backup round trip', () => {
     const artistId = await createTemplateBinder(source.db, {
       name: 'Ken',
       layout: '4x4',
-      scope: { type: 'artist', artist: 'Ken Sugimori' },
+      scope: { type: 'artist', artist: 'Ken Sugimori', extras: [] },
     });
     own(source.raw, 's1-001', 'normal');
     own(source.raw, 's1-002', 'normal');
@@ -90,7 +90,7 @@ describe('template binder backup round trip', () => {
     const scopes = new Map(parsed.restore.binders.map((b) => [b.id, b.templateScope]));
     expect(scopes.get(setId)).toEqual({ type: 'set', setId: 's1', mode: 'master' });
     expect(scopes.get(dexId)).toEqual({ type: 'pokedex', from: 1, to: 2 });
-    expect(scopes.get(artistId)).toEqual({ type: 'artist', artist: 'Ken Sugimori' });
+    expect(scopes.get(artistId)).toEqual({ type: 'artist', artist: 'Ken Sugimori', extras: [] });
 
     const known = new Set(CARDS.map((card) => card.id));
     const { restore, missing } = partitionForCatalogue(parsed.restore, known);

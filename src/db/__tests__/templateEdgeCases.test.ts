@@ -1,3 +1,4 @@
+import type { TemplateScope } from '../../lib/template/scope';
 import {
   binderPockets,
   openTestDb,
@@ -185,7 +186,7 @@ describe('artist natural-keys cache', () => {
         { id: 'c', setId: 's3', number: '1', name: 'C', illustrator: 'Y', variants: ['normal'] },
       ],
     );
-    const scope = { type: 'artist', artist: 'X' } as const;
+    const scope: TemplateScope = { type: 'artist', artist: 'X', extras: [] };
     const ids = async () =>
       (await loadScopeCatalogue(t.db, scope)).natural.map((k) => (k.kind === 'card' ? k.cardId : ''));
     expect(await ids()).toEqual(['a', 'b']);
