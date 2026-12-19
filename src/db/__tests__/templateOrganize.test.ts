@@ -7,12 +7,14 @@ import {
   type SeedCatalogueCard,
   type TestDb,
 } from './helpers/nodeSqliteDb';
+import { computeMovePlan } from '../movePlan';
 import { applyOrganizePlan, autoOrganize, planOrganize, prepareBinderOrganizePlan } from '../organize';
 import {
   addTemplateExtra,
   clearCatalogueCache,
   createTemplateBinder,
   flipPocketOwned,
+  swapTemplatePockets,
   syncTemplatePockets,
 } from '../templateService';
 import { normaliseGroupOrder } from '../../lib/binder/groupKeys';
@@ -290,5 +292,93 @@ describe('flexible template sort', () => {
     expect(sleeved).toBeNull();
     expect(applyOrganizePlan(t.db, plan)).toEqual({ status: 'applied', changed: 2 });
     expect(slotRows('col')[0]).toMatchObject({ card_id: 'a-2', variant: 'normal' });
+  });
+});
+
+describe('flexible template move list and pocket swap', () => {
+  const ownBoth = async () => {
+    own(t.raw, 'x-2', 'normal');
+    const id = await makeArtistBinder();
+    return id;
+  };
+
+  it('the move list moves only sleeved pockets', async () => {
+    own(t.raw, 'x-2', 'normal');
+    const id = await makeArtistBinder();
+    setOverride('a-1', 'blue');
+    setOverride('a-2', 'red');
+    setOverride('x-2', 'red');
+    // a-1 and x-2 are owned and acknowledged; a-2 is missing.
+    t.raw.prepare('UPDATE slots SET seen_card_id = card_id WHERE card_id IN (?, ?)').run('a-1', 'x-2');
+    const missingOrdinal = slotRows(id).findIndex((row) => row.card_id === 'a-2');
+
+    const movePlan = await computeMovePlan(t.db, id, 'colour-gradient');
+    expect(movePlan.movingCount).toBe(2);
+    const touched = JSON.stringify(movePlan.instructions);
+    expect(touched).not.toContain(`"from":${missingOrdinal}`);
+    expect(movePlan.nameByOrdinal.has(missingOrdinal)).toBe(false);
+    expect(movePlan.nameByOrdinal.size).toBe(2);
+  });
+
+  it('the move list refuses with pending cards', async () => {
+    const id = await makeArtistBinder();
+    own(t.raw, 'a-2', 'normal');
+    await expect(computeMovePlan(t.db, id, 'colour-gradient')).rejects.toThrow('Put away your new cards first.');
+  });
+
+  it('Done applies the plan shown', async () => {
+    const id = await ownBoth();
+    setOverride('a-1', 'blue');
+    setOverride('a-2', 'red');
+    setOverride('x-2', 'red');
+    const movePlan = await computeMovePlan(t.db, id, 'colour-gradient');
+    expect(applyOrganizePlan(t.db, movePlan.plan)).toMatchObject({ status: 'applied' });
+    expect(binderRow(id).sort_strategy).toBe('colour-gradient');
+  });
+
+  it('swapTemplatePockets swaps whole pockets and sets custom', async () => {
+    const id = await makeArtistBinder();
+    const [a, , c] = slotRows(id);
+    swapTemplatePockets(t.db, id, a.id, c.id);
+    const after = slotRows(id);
+    expect(after[0]).toMatchObject({ card_id: c.card_id, variant: c.variant, seen_card_id: c.seen_card_id });
+    expect(after[2]).toMatchObject({ card_id: a.card_id, variant: a.variant, seen_card_id: a.seen_card_id });
+    expect(after[2].seen_card_id).toBe('a-1');
+    const binder = binderRow(id);
+    expect(binder.sort_strategy).toBe('custom');
+    expect(binder.updated_at).toBeGreaterThan(1);
+  });
+
+  it('swapping a pocket with itself changes nothing', async () => {
+    const id = await makeArtistBinder();
+    const before = slotRows(id);
+    swapTemplatePockets(t.db, id, before[0].id, before[0].id);
+    expect(slotRows(id)).toEqual(before);
+    expect(binderRow(id).updated_at).toBe(1);
+  });
+
+  it('swap into an empty filler pocket moves the card', async () => {
+    const id = await makeArtistBinder();
+    const rows = slotRows(id);
+    swapTemplatePockets(t.db, id, rows[0].id, rows[5].id);
+    const after = slotRows(id);
+    expect(after[0]).toMatchObject({ card_id: null, variant: null, seen_card_id: null });
+    expect(after[5]).toMatchObject({ card_id: 'a-1', seen_card_id: 'a-1' });
+  });
+
+  it('swap refuses a set template and a slot from another binder', async () => {
+    const id = await makeArtistBinder();
+    const other = await createTemplateBinder(t.db, { name: 'Bob', layout: '3x3', scope: { type: 'artist', artist: 'Bob', extras: [] } });
+    const setId = await createTemplateBinder(t.db, {
+      name: 'Set',
+      layout: '3x3',
+      scope: { type: 'set', setId: 'old', mode: 'complete' },
+    });
+    const mine = slotRows(id);
+    const theirs = slotRows(other);
+    const setSlots = slotRows(setId);
+    expect(() => swapTemplatePockets(t.db, id, mine[0].id, theirs[0].id)).toThrow();
+    expect(() => swapTemplatePockets(t.db, setId, setSlots[0].id, setSlots[1].id)).toThrow();
+    expect(slotRows(id)).toEqual(mine);
   });
 });

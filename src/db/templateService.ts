@@ -37,6 +37,7 @@ import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/
 import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
+import { isFlexibleTemplateBinder } from './binderGuards';
 import type { Db } from './client';
 import type { TemplateMovePlan } from './movePlan';
 import { binders, cards, collection, pages, sets, slots } from './schema';
@@ -500,6 +501,31 @@ export async function removeTemplateExtra(db: Db, binderId: string, slotId: stri
     );
     tx.update(slots).set({ cardId: null, variant: null, seenCardId: null }).where(eq(slots.id, slotId)).run();
     writeScopeSync(tx, binderId, { ...current, extras });
+  });
+}
+
+/**
+ * A drag on a flexible template: the two pockets trade their whole contents (card, variant and
+ * sleeve marker), so ownership and the physical sleeves stay with their cards.
+ */
+export function swapTemplatePockets(db: Db, binderId: string, slotIdA: string, slotIdB: string): void {
+  if (slotIdA === slotIdB) return;
+  db.transaction((tx) => {
+    const { binder } = readTemplateBinder(tx, binderId);
+    if (!isFlexibleTemplateBinder(binder)) throw new Error('only flexible templates can be rearranged');
+    const rows = readTemplateSlotRowsSync(tx, binderId);
+    const a = rows.find((row) => row.slotId === slotIdA);
+    const b = rows.find((row) => row.slotId === slotIdB);
+    if (!a || !b) throw new Error('both pockets must be in this binder');
+    const write = (slotId: string, from: FingerprintSlot) =>
+      tx
+        .update(slots)
+        .set({ cardId: from.cardId, variant: from.variant, seenCardId: from.seenCardId })
+        .where(eq(slots.id, slotId))
+        .run();
+    write(a.slotId, b);
+    write(b.slotId, a);
+    tx.update(binders).set({ sortStrategy: 'custom', updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
   });
 }
 
