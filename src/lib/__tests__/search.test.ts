@@ -134,3 +134,11 @@ describe('parseSearchQuery word cap', () => {
     expect(words[0]).toBe('word0x');
   });
 });
+
+describe('parseSearchQuery number and words', () => {
+  it('treats the first number-like token as the number and a later one as a word', () => {
+    const parsed = parseSearchQuery('pikachu 25 165');
+    expect(parsed.number).toEqual({ prefix: '', digits: '25', total: null });
+    expect(parsed.words).toEqual(['pikachu', '165']);
+  });
+});
