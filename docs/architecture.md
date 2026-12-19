@@ -46,7 +46,7 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 ```
 App.tsx                 Startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
 index.ts                Expo entry
-drizzle/                SQL migrations 0000–0010 + migrations.js (bundled into the app)
+drizzle/                SQL migrations 0000–0011 + migrations.js (bundled into the app)
 drizzle.config.ts       drizzle-kit config (dialect sqlite, driver expo)
 babel/metro config      Inline-import .sql files so migrations ship in the bundle
 src/
@@ -79,6 +79,8 @@ src/
     templateService.ts  Template binders: create + pocket sync, owned toggle, acknowledge, restore order;
                         caches natural pocket keys and the species index per catalogue version;
                         syncPocketsTolerant keeps pocket sync going past a bad pocket
+    templateOrganize.ts Flexible templates (artist, Pokémon): sort, physical re-sort and pocket swap, `Release order`
+    organizeSlots.ts    Slot loading for organize (split out of organize.ts)
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (sequences + plans), ownedList (by-set grouping, ownedValue, sort item),
@@ -105,7 +107,8 @@ src/
     template/           scope (TemplateScope type + strict parse), artists (name merging),
                         species (species index, dex fallback by name), pockets (canonical
                         order + append plan), ownership (pocket owned state), restoreOrder
-                        (re-sort plan for the move list), pocketView (shown card + pending list),
+                        (re-sort plan for the move list), templateSort (sort for flexible templates),
+                        pocketView (shown card + pending list),
                         stats (completion, missing list, cost-to-complete), statsSort (six missing-list
                         sort keys, unpriced last in price sorts; used by template stats and the owned list)
     prices/             freshness (which cards need a price refresh; 24h TTL), refreshRunner (coalesced refresh loop)
@@ -117,19 +120,20 @@ src/
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (BinderPager shared with templates, PageGrid, DragOverlay, PageTurnOverlay,
-                        CardMoveOverlay, MovePageModal), OrganizePreviewScreen (+ GroupChipStrip,
+                        CardMoveOverlay, MovePageModal), useBinderDrag and useCardMovePlayback (drag and card-move
+                        hooks shared by the binder screens), OrganizePreviewScreen (+ GroupChipStrip,
                         PreviewPageDetail), StatsScreen (dispatches by binder kind), OwnedListScreen
                         (collection binders), mirror capture, move list
     colour/             colourQueue (background batches), skiaDecode + fetchImageBytes,
                         ColourStatusLine, colourGroupMenu (pocket-menu colour fix)
     cards/              card picker (sets → cards), CardFace (image or name/number placeholder),
-                        image cache helpers, placement
+                        image cache helpers, placement, pickTarget
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
     checklist/          per-set checklists with optimistic multi-tap toggles; ChecklistRow (shared row, set name
                         subtitle in search results), useVariantMenu (long-press variant sheet)
     export/             exportCsv.ts: binder and collection CSV share sheet (expo-sharing)
     import/             CSV import flow (also "import to collection only")
-    template/           create wizard + set/Pokédex/artist scope pickers, setup, species
+    template/           create wizard + set/Pokédex/artist/Pokémon scope pickers (PokemonScopePicker), setup, species
                         cards, TemplateBinderView (greyscale missing pockets), PendingSheet,
                         UndoToast, useTemplateSpread, TemplateStatsScreen + useTemplateStats
     prices/             usePricedData (shared hook: serial reload queue, coalesced runner, rates, currency sheet;
@@ -167,6 +171,9 @@ validator's column lists drift from `src/db/schema.ts`.
   `group_order` and `variant_stacking`; these are independent fields) → `pages` → `slots`
   (one card per pocket, no quantity; `dex_number` and `seen_card_id` for template pockets).
   An empty pocket is a real row with `card_id = null`. Every pocket is movable.
+- **Template scopes (8d):** `template_scope` holds a set (complete or master), a Pokédex range,
+  an artist, or a single Pokémon (master set by Pokémon, all forms). Artist and Pokémon scopes are
+  the flexible ones: they take sorts, drags and hand-added cards (extras).
 - **`collection`** (card_id + variant, `has_spares`; a row means owned) is the source of truth for
   ownership, independent of binder placement.
 - **Colour:** `cards.colour_override` (the user's fix, backed up) and `card_colours` (a cache
@@ -189,6 +196,7 @@ App → useDbReady
       card_colours; backup schema version 10, UPGRADES[9] = addStep7Columns)
      (0010 is a no-op comment-only migration for the 4x3 layout; it moves the backup schema
       version to 11 so older apps refuse a 4x3 backup as "newer version", not "damaged")
+     (0011 is a no-op for flexible templates (8d); it moves the backup schema version to 12)
      then repairStoredData(): clean binder names only (no-op on clean data; failure
      never blocks start; one "Data adjusted" alert)
   2. not onboarded → OnboardingScreen: runOnboarding()

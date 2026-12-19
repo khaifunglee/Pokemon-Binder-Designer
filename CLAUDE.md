@@ -4,8 +4,9 @@
 
 A mobile app for Pokémon card collectors to design, visualize and organize digital
 replicas of their physical binders, and track their collection. Two binder kinds:
-- **Template binders** have a scope (set, Pokédex range, or artist) with a fixed pocket
-  per card. They fill automatically from `collection`: owned cards in colour, missing in black & white.
+- **Template binders** have a scope (set, Pokédex range, artist, or one Pokémon's master set)
+  with a pocket per card. They fill automatically from `collection`: owned cards in colour, missing in black & white.
+  Artist and Pokémon templates can also be sorted, dragged and given hand-added cards (D47).
 - **Collection binders** hold only the cards you place, sorted by energy type, colour
   gradient, rarity, Pokédex, master set or custom.
 
@@ -43,6 +44,7 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   Animations use fixed-cost proxies (~20 sprites, or the visible page's cards), never per-card.
 - Keep these binder fields independent, never conflate them: `kind` + `template_scope`,
   `sort_strategy` (collection binders), `visual_theme`.
+- Drag & drop: collection binders and flexible (artist, Pokémon) templates only; set and Pokédex templates have none.
 - Backups: every Drizzle migration needs a matching entry in `src/lib/backup/upgrades.ts`
   (identity if it doesn't touch backed-up tables). If it changes `binders`, `pages`, `slots`,
   `collection`, `cards.manual_variants` or a backed-up setting, the entry must transform old
@@ -63,7 +65,7 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - 8a fixes + hardening — built, PR #9 open
 - 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort — Status: built on feat/step8b-qol (2026-12-19), PR pending
 - 8c prices on collection binders (scope change D46) — Status: built on feat/step8c-collection-prices (2026-12-19), PR pending
-- 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
+- 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47) — Status: built on feat/step8d-flexible-templates (2026-12-19), PR pending
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), then 8e onboarding tour
 
 ## Out of scope (do not build, do not scaffold)
@@ -71,7 +73,7 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - Accounts, auth, cloud sync, any backend (Phase 2); shareable web links (PNG export only)
 - AI features (Phase 2); camera card scanning (Phase 3)
 - Backlog only: merged slots + custom slot images, Pokédex gaps prompt, want lists for
-  collection binders, cameo cards, checklist rapid-tap lag fix, apostrophe-insensitive search
+  collection binders, cameo card data (hand-added cameos exist since 8d), checklist rapid-tap lag fix, apostrophe-insensitive search
 
 ## Workflow
 
