@@ -1,3 +1,4 @@
+import { isFlexibleScope, parseTemplateScope } from '../lib/template/scope';
 import type { BinderRow } from './schema';
 
 /**
@@ -7,4 +8,19 @@ import type { BinderRow } from './schema';
  */
 export function assertCollectionBinder(binder: Pick<BinderRow, 'kind'>): void {
   if (binder.kind !== 'collection') throw new Error('collection binders only');
+}
+
+/**
+ * Artist and Pokémon templates: their pockets are keyed by card, so they can be re-sorted and
+ * dragged like a collection binder. The stored scope is parsed, so a bad value never counts.
+ */
+export function isFlexibleTemplateBinder(binder: Pick<BinderRow, 'kind' | 'templateScope'>): boolean {
+  return binder.kind === 'template' && isFlexibleScope(parseTemplateScope(binder.templateScope));
+}
+
+/** Sorting is for collection binders and flexible templates; set and Pokédex templates keep Restore order. */
+export function assertSortableBinder(binder: Pick<BinderRow, 'kind' | 'templateScope'>): void {
+  if (binder.kind !== 'collection' && !isFlexibleTemplateBinder(binder)) {
+    throw new Error('collection binders or flexible templates only');
+  }
 }

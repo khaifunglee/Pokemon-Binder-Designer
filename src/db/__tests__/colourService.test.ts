@@ -52,6 +52,18 @@ describe('colour todos', () => {
     expect(ids('missing')).toEqual([]);
   });
 
+  it('lists the missing cards of a flexible template too, not just the owned ones', () => {
+    t.raw
+      .prepare("UPDATE binders SET template_scope = ? WHERE id = 'tpl'")
+      .run(JSON.stringify({ type: 'artist', artist: 'Ann', extras: [] }));
+    // Template card pockets hold their card whether or not it is owned; only c2 is owned.
+    fillSlot(t.raw, 'tpl-p0-s1', 'c3', null);
+    t.raw.prepare("UPDATE slots SET seen_card_id = 'c2' WHERE id = 'tpl-p0-s0'").run();
+    t.raw.prepare("INSERT INTO collection (card_id, variant, has_spares) VALUES ('c2', 'normal', 0)").run();
+    expect(ids('tpl')).toEqual(['c2', 'c3']);
+    expect(countColourTodos(t.db, 'tpl')).toBe(2);
+  });
+
   it('drops a card once it has a reading and brings it back when the image changes', () => {
     saveColourReading(t.db, 'c1', 'https://img/c1/low.webp', { artGroup: 'blue', hue: 200, lightness: 0.4 });
     expect(ids()).toEqual([]);

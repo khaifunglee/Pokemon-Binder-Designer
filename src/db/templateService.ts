@@ -264,7 +264,8 @@ function slotValuesForKey(key: PocketKey): {
   return { cardId: null, variant: null, dexNumber: null };
 }
 
-function assertGrowthFits(tx: Tx, binderId: string | null, pagesToAdd: number, slotsPerPage: number): void {
+/** Throws the too-big UserFacingError when growing by `pagesToAdd` would break the backup limits. */
+export function assertGrowthFitsSync(tx: Tx, binderId: string | null, pagesToAdd: number, slotsPerPage: number): void {
   const [{ slotRows }] = tx.select({ slotRows: count() }).from(slots).all();
   let lastPageIndex: number | null = null;
   if (binderId !== null) {
@@ -306,7 +307,7 @@ export async function createTemplateBinder(
 
   return db.transaction((tx) => {
     // Checked before any write so a refused creation leaves nothing behind.
-    assertGrowthFits(tx, null, pageCount, slotsPerPage);
+    assertGrowthFitsSync(tx, null, pageCount, slotsPerPage);
     const owned = readOwned(tx);
 
     const slotRows = provision.slots.map((slot, ordinal) => {
@@ -336,7 +337,7 @@ export async function createTemplateBinder(
 }
 
 /** The binder's slot rows in page/slot order: what pockets and the restore fingerprint are read from. */
-function readSlotRowsSync(tx: Tx | Db, binderId: string): FingerprintSlot[] {
+export function readTemplateSlotRowsSync(tx: Tx | Db, binderId: string): FingerprintSlot[] {
   return tx
     .select({
       slotId: slots.id,
@@ -367,7 +368,7 @@ function pocketsFromRows(rows: readonly FingerprintSlot[], scopeType: TemplateSc
 }
 
 function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScope['type']): TemplatePocket[] {
-  return pocketsFromRows(readSlotRowsSync(tx, binder.id), scopeType);
+  return pocketsFromRows(readTemplateSlotRowsSync(tx, binder.id), scopeType);
 }
 
 function readTemplateBinder(tx: Tx | Db, binderId: string): { binder: BinderRow; scope: TemplateScope } {
@@ -412,7 +413,7 @@ function appendMissingPocketsSync(tx: Tx, binderId: string, natural: readonly Po
   const pagesToAdd = Math.ceil(appendCount / slotsPerPage);
 
   // Checked before any write: past these limits the next backup would not restore.
-  assertGrowthFits(tx, binderId, pagesToAdd, slotsPerPage);
+  assertGrowthFitsSync(tx, binderId, pagesToAdd, slotsPerPage);
 
   const targetSlotIds = reusableSlotIds.slice(0, reusedCount);
   if (appendCount > 0) {
@@ -532,7 +533,7 @@ async function readTemplateState(
 ): Promise<{ state: TemplateState; slotRows: FingerprintSlot[] }> {
   const { binder, scope } = readTemplateBinder(db, binderId);
   const { natural, extraIds, species } = await catalogueFor(db, scope, catalogue);
-  const slotRows = readSlotRowsSync(db, binderId);
+  const slotRows = readTemplateSlotRowsSync(db, binderId);
   const pockets = pocketsFromRows(slotRows, scope.type);
   const owned = ownedLookupFrom(
     await db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
@@ -820,7 +821,7 @@ export async function applyTemplateRestore(
   if (fingerprint !== expectedFingerprint) return 'stale';
   return db.transaction((tx) => {
     // Re-read inside the transaction: a write during the awaits above would otherwise slip through.
-    if (`${slotFingerprint(readSlotRowsSync(tx, binderId))}|${naturalFingerprint}` !== expectedFingerprint) {
+    if (`${slotFingerprint(readTemplateSlotRowsSync(tx, binderId))}|${naturalFingerprint}` !== expectedFingerprint) {
       return 'stale';
     }
     // Slot ids stay; only what each slot holds changes, so the binder keeps its page layout.

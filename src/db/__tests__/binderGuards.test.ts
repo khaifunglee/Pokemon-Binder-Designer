@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { placeIntoSlot } from '../../features/cards/placement';
+import { assertSortableBinder, isFlexibleTemplateBinder } from '../binderGuards';
 import { duplicateBinder } from '../binders';
 import { applyImport, type MatchedImportRow } from '../importService';
 import { cards } from '../schema';
@@ -112,5 +113,34 @@ describe('collection-binder guards', () => {
     expect(() => stackVariants(t.db, 'col')).not.toThrow();
     expect(() => unstackVariants(t.db, 'col')).not.toThrow();
     await expect(duplicateBinder(t.db, 'col')).resolves.toMatchObject({ kind: 'collection' });
+  });
+});
+
+describe('sortable-binder guards', () => {
+  const cases: { label: string; kind: 'collection' | 'template'; templateScope: unknown; flexible: boolean }[] = [
+    { label: 'collection', kind: 'collection', templateScope: null, flexible: false },
+    { label: 'artist', kind: 'template', templateScope: { type: 'artist', artist: 'Ann', extras: [] }, flexible: true },
+    // Artist scopes stored before extras existed still count.
+    { label: 'old artist', kind: 'template', templateScope: { type: 'artist', artist: 'Ann' }, flexible: true },
+    {
+      label: 'Pokémon',
+      kind: 'template',
+      templateScope: { type: 'pokemon', dex: 25, mode: 'master', extras: [] },
+      flexible: true,
+    },
+    { label: 'set', kind: 'template', templateScope: { type: 'set', setId: 'set1', mode: 'complete' }, flexible: false },
+    { label: 'Pokédex', kind: 'template', templateScope: { type: 'pokedex', from: 1, to: 151 }, flexible: false },
+    { label: 'unparsable', kind: 'template', templateScope: { type: 'artist' }, flexible: false },
+  ];
+
+  it.each(cases)('$label', ({ kind, templateScope, flexible }) => {
+    // templateScope is a JSON column; the guards must cope with any stored value.
+    const binder = { kind, templateScope: templateScope as never };
+    expect(isFlexibleTemplateBinder(binder)).toBe(flexible);
+    if (kind === 'collection' || flexible) {
+      expect(() => assertSortableBinder(binder)).not.toThrow();
+    } else {
+      expect(() => assertSortableBinder(binder)).toThrow('collection binders or flexible templates only');
+    }
   });
 });

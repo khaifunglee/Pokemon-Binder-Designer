@@ -7,7 +7,7 @@ import { assertPlanKeepsEveryCard, buildSequence, targetsFromSequence } from '..
 import type { OrganizePlan, OrganizeSlot, PocketContents } from '../lib/binder/organize';
 import type { SortableEntry } from '../lib/binder/sort';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
-import { assertCollectionBinder } from './binderGuards';
+import { assertCollectionBinder, assertSortableBinder, isFlexibleTemplateBinder } from './binderGuards';
 import type { Db } from './client';
 import {
   isGroupedStrategy,
@@ -16,12 +16,15 @@ import {
   toContents,
   type ApplyResult,
   type OrganizeStrategy,
+  type PreparedOrganizePlan,
 } from './organizeSlots';
 import { binders, pages, slots } from './schema';
 import type { SortStrategy } from './schema';
+import { applyTemplateOrganizeSync, prepareTemplateOrganizePlan } from './templateOrganize';
+import { loadBinderCatalogue, syncPocketsTolerant } from './templateService';
 
 export type { OrganizePlan } from '../lib/binder/organize';
-export { asColourGroupKey, type ApplyResult } from './organizeSlots';
+export { asColourGroupKey, type ApplyResult, type PreparedOrganizePlan } from './organizeSlots';
 
 /** Each pocket's slot id and contents, in ordinal (page, then slot) order. */
 function readPocketsSync(tx: Tx | Db, binderId: string): { slotId: string; contents: PocketContents | null }[] {
@@ -105,6 +108,36 @@ export function buildOrganizePlan(
   return prepareOrganizePlan(db, binderId, strategy, groupOrder).plan;
 }
 
+/**
+ * The plan for any sortable binder: collection binders as prepareOrganizePlan, flexible
+ * templates over every pocket in their scope's natural order. Template pockets are synced
+ * with the catalogue first, so the plan covers the same pockets the binder screen shows.
+ */
+export async function prepareBinderOrganizePlan(
+  db: Db,
+  binderId: string,
+  strategy: OrganizeStrategy,
+  groupOrder?: readonly string[],
+): Promise<PreparedOrganizePlan> {
+  const binder = readBinderSync(db, binderId);
+  if (binder.kind === 'collection') {
+    return { ...prepareOrganizePlan(db, binderId, strategy, groupOrder), sleeved: null };
+  }
+  assertSortableBinder(binder);
+  const catalogue = await loadBinderCatalogue(db, binderId);
+  await syncPocketsTolerant(db, binderId, catalogue);
+  return prepareTemplateOrganizePlan(db, binderId, strategy, groupOrder, catalogue.natural);
+}
+
+export async function planOrganize(
+  db: Db,
+  binderId: string,
+  strategy: OrganizeStrategy,
+  groupOrder?: readonly string[],
+): Promise<OrganizePlan> {
+  return (await prepareBinderOrganizePlan(db, binderId, strategy, groupOrder)).plan;
+}
+
 function samePocket(a: PocketContents | null, b: PocketContents | null): boolean {
   if (a === null || b === null) return a === b;
   return a.cardId === b.cardId && a.variant === b.variant && a.condition === b.condition;
@@ -113,11 +146,13 @@ function samePocket(a: PocketContents | null, b: PocketContents | null): boolean
 /**
  * Writes a plan exactly as built, in one synchronous transaction: added pages, changed
  * pockets, then the strategy, group order and updated_at. If the binder's pockets no
- * longer match the plan's fingerprint it writes nothing and returns 'stale'.
+ * longer match the plan's fingerprint it writes nothing and returns 'stale'. Flexible
+ * templates go to applyTemplateOrganizeSync, which moves whole slot rows.
  */
 export function applyOrganizePlan(db: Db, plan: OrganizePlan): ApplyResult {
   return db.transaction((tx): ApplyResult => {
     const binder = readBinderSync(tx, plan.binderId);
+    if (isFlexibleTemplateBinder(binder)) return applyTemplateOrganizeSync(tx, binder, plan);
     assertCollectionBinder(binder);
 
     const pockets = readPocketsSync(tx, plan.binderId);
@@ -176,8 +211,9 @@ export async function autoOrganize(
   strategy: SortStrategy,
 ): Promise<number> {
   if (strategy === 'custom') return 0;
-  const result = applyOrganizePlan(db, buildOrganizePlan(db, binderId, strategy));
-  // Built and applied in the same synchronous turn, so nothing can change the pockets in between.
+  const { plan } = await prepareBinderOrganizePlan(db, binderId, strategy);
+  const result = applyOrganizePlan(db, plan);
+  // Applied as soon as it is built (no user step in between), so a stale plan is unexpected.
   if (result.status === 'stale') throw new Error('organize plan went stale while applying');
   return result.changed;
 }

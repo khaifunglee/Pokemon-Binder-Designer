@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import { COLOUR_GROUP_KEYS, GROUPED_STRATEGIES } from '../lib/binder/groupKeys';
 import type { ColourGroupKey, GroupedStrategy } from '../lib/binder/groupKeys';
-import type { OrganizeSlot, PocketContents } from '../lib/binder/organize';
+import type { OrganizePlan, OrganizeSlot, PocketContents } from '../lib/binder/organize';
 import { resolveColourGroup } from '../lib/colour/resolve';
 import type { StoredReading } from '../lib/colour/resolve';
 import type { Tx } from './appendPages';
@@ -16,6 +16,14 @@ import type { BinderRow, SortStrategy } from './schema';
  */
 
 export type ApplyResult = { status: 'applied'; changed: number } | { status: 'stale' };
+
+/** A plan plus the pockets it was built from (the move list needs their card names). */
+export interface PreparedOrganizePlan {
+  plan: OrganizePlan;
+  organizeSlots: OrganizeSlot[];
+  /** sleeved[i]: pocket i holds a physical card. Null for collection binders, where every filled pocket does. */
+  sleeved: boolean[] | null;
+}
 
 export type OrganizeStrategy = Exclude<SortStrategy, 'custom'>;
 
