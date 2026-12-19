@@ -6,7 +6,19 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a; 8c (prices on collection binders) is built on `feat/step8c-collection-prices` (2026-12-19), stacked on 8b. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 8c: prices on collection binders (2026-12-19) — built on `feat/step8c-collection-prices`, PR pending
+
+Spec: docs/superpowers/specs/2026-12-18-step8c-collection-prices-design.md. Plan: docs/superpowers/plans/2026-12-19-step8c-collection-prices.md. Decisions: docs/idea.md D46 (amends D19, D32). Simulator checks: section 8c of docs/superpowers/plans/2026-12-18-step8-simulator-checklist.md.
+
+- Carry-overs from 8b: `refreshRunner` catches a mid-run reload that throws or rejects (it goes to `onError` and the run continues); `cancel()` resets `state()` to idle. Removed the test-only `refreshCardPrices` from `priceService` (kept `findStalePriceIds` and `refreshPriceBatch`; tests ported).
+- Shared hook (`src/features/prices/usePricedData.ts`): serial-queue reload, coalesced runner, rates and the currency sheet. Used by template stats (`useTemplateStats` is now a thin wrapper) and the owned list. `PriceStatusLines.tsx` renders "Updating prices… N of M" and the failure line.
+- `statsService.loadOwnedList` returns `{ rows, priceTargets }`. Rows carry `dexNumber`, `priceUsd` and `priceFetchedAt`: the stored price of the placed variant (`slots.variant ?? 'normal'`, exact match). `lib/binder/ownedList` gains `ownedValue` and `ownedSortItem`; `ownedNewestFirst` is deleted.
+- `OwnedListScreen`: per-row price or a dash; "Estimated value: <total> · TCGplayer market prices, as of <oldest date>"; "N cards without a price"; currency button; six-option stats sort (default Set + number, grouped by set; Print date replaces Newest first); price refresh on open.
+- No schema change, no migration, no `UPGRADES` entry. Prices are not backed up.
+- Not in 8c: cost-to-complete on collection binders; prices in checklists, the picker, binder pages or the home page.
+- Verification (2026-12-19): `tsc` clean; `npm test` 116 suites, 2219 passed, 2 todo; lint 0 errors, 2 warnings (pre-existing, `src/navigation/types.ts`); `expo export --platform ios` OK. Security review pending.
 
 ## Roadmap step 8b: quick improvements (2026-12-18 – 2026-12-19) — built on `feat/step8b-qol`, PR pending
 

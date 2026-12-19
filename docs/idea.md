@@ -169,8 +169,8 @@ The per-set **checklist** screen and a set template binder are two views of the 
   - **Freshness:** a daily background re-check re-syncs sets released in the last 90 days or still missing images, since new sets (e.g. Delta Reign) arrive half-finished.
 - **D19. Prices only where they're shown.**
   - GraphQL has no pricing, so prices still use REST per card with the 24h TTL.
-  - Fetch them **only when a template binder's stats are opened**, for that binder's cards.
-  - Checklists and collection binders show no prices and make no price requests.
+  - Fetch them **only when a binder's stats screen is opened** (template stats or a collection binder's owned list), for that binder's cards (amended by D46).
+  - Checklists, the picker, binder pages and the home page show no prices and make no price requests.
 - **D20. Delete cut code from `master`.** This covers merged pockets and custom images, the gaps
   prompt and the `pokedexGaps` setting, and the TCGdex migration. Record in the backlog the last
   commit that still has each one, so it can be restored. No long-lived branches.
@@ -245,7 +245,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D30. Per-card prices for missing cards only,** 24h TTL, no cap on the number fetched
   (user's option A).
 - **D31. Pokédex pockets are priced by the chase card only** (user's option B).
-- **D32. Collection binders show an owned list** (By set / Newest first), with no prices.
+- **D32. Collection binders show an owned list** (By set / Newest first), with no prices. Prices added by D46 (8c); the two orders became sort choices.
 - **D33. Every REST card write stores and replaces prices,** so `price_checked_at` means
   prices were stored.
 
@@ -292,6 +292,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
   *Built 2026-12-19 on `feat/step8b-qol` (8b); PR pending.*
 - **D46. Prices on collection binders (amends D19, D32).** The owned list shows per-card prices,
   an estimated total and a sort; same fetch rules as template stats (24h, on open). Built in 8c.
+  *Built 2026-12-19 on `feat/step8c-collection-prices` (8c); PR pending.*
 - **D47. Flexible templates.** Artist and a new "master set by Pokémon" template (one species,
   all forms, complete/master) can be sorted (preview → Apply), dragged, and given hand-added
   cards (cameos). Set and Pokédex-range templates stay fixed. Built in 8d; amends D24/D25.
