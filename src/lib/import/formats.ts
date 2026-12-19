@@ -249,13 +249,13 @@ export function parseImportCsv(text: string): ParsedImport {
       skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${quantityText}"` });
       continue;
     }
-    const number = normalizeNumber(raw.number);
+    const number = normalizeNumber(raw.number === undefined ? raw.number : stripFormulaGuard(raw.number));
     const name = raw.name === undefined ? null : stripFormulaGuard(raw.name);
     const skipKind = skipKindFor({
       productLine: raw.productLine ?? null,
       condition: raw.condition ?? null,
       number,
-      rarity: raw.rarity ?? null,
+      rarity: raw.rarity === undefined ? null : stripFormulaGuard(raw.rarity),
       setCode: raw.setCode ?? null,
       format,
     });

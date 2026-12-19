@@ -19,11 +19,11 @@ describe('escapeCsvField', () => {
 });
 
 describe('guardFormula', () => {
-  it.each(['=SUM(A1)', '+1', '-2', '@cmd', '\tcmd', '\rcmd'])('prefixes %j with an apostrophe', (value) => {
+  it.each(['=SUM(A1)', '+1', '-2', '@cmd', '|cmd', '%cmd', '\tcmd', '\rcmd'])('prefixes %j with an apostrophe', (value) => {
     expect(guardFormula(value)).toBe(`'${value}`);
   });
 
-  it.each([' =SUM(A1)', '  @cmd', '\n+1'])('checks the first non-whitespace character of %j', (value) => {
+  it.each([' =SUM(A1)', '  @cmd', '\n+1', ' |cmd', ' %cmd'])('checks the first non-whitespace character of %j', (value) => {
     expect(guardFormula(value)).toBe(`'${value}`);
   });
 

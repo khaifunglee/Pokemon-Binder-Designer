@@ -88,9 +88,22 @@ describe('buildCollectionCsv formula guard', () => {
     expect(row).toContain(",'@evil,");
   });
 
-  it('does not guard the Number column', () => {
-    const [, row] = buildCollectionCsv([entry]).split('\r\n');
-    expect(row).toContain(',-5,');
+  it('guards a hostile number and rarity', () => {
+    const [, row] = buildCollectionCsv([
+      { ...entry, setName: 'Base', cardName: 'Pikachu', number: '-2+3', rarity: '=HYPERLINK("http://x","y")' },
+    ]).split('\r\n');
+    expect(row).toContain(",'-2+3,");
+    expect(row).toContain("\"'=HYPERLINK(\"\"http://x\"\",\"\"y\"\")\"");
+  });
+
+  it.each(['086/086', 'TG12', 'SV001'])('leaves the normal number %s unchanged', (number) => {
+    const [, row] = buildCollectionCsv([{ ...entry, setName: 'Base', cardName: 'Pikachu', number, printedTotal: 0 }]).split('\r\n');
+    expect(row).toContain(`,${number},`);
+  });
+
+  it('round trips a guarded number through the importer', () => {
+    const parsed = parseImportCsv(buildCollectionCsv([{ ...entry, number: '-5' }]));
+    expect(parsed.rows[0].number).toBe(normalizeNumber('-5'));
   });
 
   it('round trips a guarded name through the importer', () => {

@@ -3,7 +3,7 @@
  * binder name can't run as a formula when the file is opened. Numeric columns are left alone.
  */
 
-const FORMULA_STARTS = ['=', '+', '-', '@', '\t', '\r'];
+const FORMULA_STARTS = ['=', '+', '-', '@', '|', '%', '\t', '\r'];
 
 /** Prefixes an apostrophe when the first non-whitespace (or the first) character starts a formula. */
 export function guardFormula(value: string): string {
