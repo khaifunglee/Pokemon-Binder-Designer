@@ -32,6 +32,27 @@ afterEach(() => t.close());
 const ids = async (query: string, limit?: number) =>
   (await searchCardsByQuery(t.db, query, limit)).map((hit) => hit.card.id);
 
+// The catalogue's only accented letter is é (checked against a full sync: 21k cards, all sets); the
+// other non-ASCII characters are symbols (δ ♀ ♂ ☆ ’) that the JS fold leaves unchanged too.
+describe('searchCardsByQuery accent folding', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'cafe', name: 'Café Série', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [{ id: 'cafe-1', setId: 'cafe', number: '001', name: 'ÉCLAIR Pokémon', variants: ['normal'] }],
+    );
+  });
+
+  it.each([
+    ['flabebe', 'sv1-1'],
+    ['pokemon', 'cafe-1'],
+    ['eclair', 'cafe-1'],
+    ['cafe serie', 'cafe-1'],
+  ])('a plain query %s matches the accented name', async (query, expected) => {
+    expect(await ids(query)).toContain(expected);
+  });
+});
+
 describe('searchCardsByQuery', () => {
   it('finds seismitoad 105/086 in Black Bolt only', async () => {
     expect(await ids('seismitoad 105/086')).toEqual(['zsv10.5b-105']);

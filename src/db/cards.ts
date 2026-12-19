@@ -66,7 +66,11 @@ export interface CardSearchHit {
   setReleaseDate: string;
 }
 
-/** SQLite's LIKE is only ASCII case-insensitive; folding é covers the catalogue (Pokémon, Flabébé). */
+/**
+ * SQLite's LIKE is only ASCII case-insensitive, so é/É are folded in SQL to match the JS fold of the query.
+ * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
+ * Re-check this when a new language or set family is added.
+ */
 const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
   sql`replace(replace(${column}, 'é', 'e'), 'É', 'E')`;
 
