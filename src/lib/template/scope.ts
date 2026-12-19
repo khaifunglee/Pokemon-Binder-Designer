@@ -76,8 +76,11 @@ function parseExtras(value: unknown, variantsAllowed: boolean): TemplateExtra[] 
     if (!isId(object.cardId)) return null;
     const variant = object.variant;
     if (variantsAllowed) {
-      if (typeof variant !== 'string') return null;
-      if (!(KNOWN_VARIANTS as readonly string[]).includes(variant)) return null;
+      // null is a card with no variants: a master set gives it one variant-less pocket.
+      if (variant !== null) {
+        if (typeof variant !== 'string') return null;
+        if (!(KNOWN_VARIANTS as readonly string[]).includes(variant)) return null;
+      }
     } else if (variant !== null) {
       return null;
     }

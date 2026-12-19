@@ -70,6 +70,12 @@ describe('addTemplateExtra', () => {
     expect(keyed(id).slice(-2).map((p) => `${p.card_id}:${p.variant}`)).toEqual(['x-1:normal', 'x-1:holofoil']);
   });
 
+  it('master mode adds one variant-less pocket for a card with no variants', async () => {
+    const id = await makeBinder({ type: 'pokemon', dex: 25, mode: 'master', extras: [] });
+    await addTemplateExtra(t.db, id, 'x-3', null);
+    expect(keyed(id).slice(-1)[0]).toMatchObject({ card_id: 'x-3', variant: null });
+  });
+
   it('complete mode refuses a non-null variant', async () => {
     const id = await makeBinder({ type: 'pokemon', dex: 25, mode: 'complete', extras: [] });
     const before = keyed(id).length;
@@ -82,7 +88,6 @@ describe('addTemplateExtra', () => {
     const before = keyed(id).length;
     await expect(addTemplateExtra(t.db, id, 'x-2', 'holofoil')).rejects.toThrow(Error);
     await expect(addTemplateExtra(t.db, id, 'x-1', null)).rejects.toThrow(Error);
-    await expect(addTemplateExtra(t.db, id, 'x-3', null)).rejects.toThrow(Error);
     expect(keyed(id)).toHaveLength(before);
     expect((scopeOf(id) as { extras: unknown[] }).extras).toEqual([]);
   });

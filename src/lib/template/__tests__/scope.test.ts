@@ -171,6 +171,13 @@ describe('template extras and the pokemon scope', () => {
     ).not.toBeNull();
   });
 
+  it('accepts a null variant on a master scope, once per card', () => {
+    expect(parseTemplateScope(master([{ cardId: 'x', variant: null }]))).not.toBeNull();
+    expect(
+      parseTemplateScope(master([{ cardId: 'x', variant: null }, { cardId: 'x', variant: null }])),
+    ).toBeNull();
+  });
+
   it('accepts 500 extras on a pokemon master scope', () => {
     const extras = Array.from({ length: MAX_TEMPLATE_EXTRAS }, (_, i) => ({
       cardId: `c${i}`,

@@ -458,8 +458,9 @@ export async function addTemplateExtra(
   const [card] = await db.select({ variants: cards.variants }).from(cards).where(eq(cards.id, cardId));
   if (!card) throw new Error(`card ${cardId} not found`);
   if (extrasUseVariants(scope)) {
-    // parseTemplateScope needs a real variant here, so a card with no variants cannot be added.
-    if (variant === null || !card.variants.includes(variant)) throw new Error(`variant ${String(variant)} is not one of the card's variants`);
+    // A card with no variants gets one variant-less pocket, like set master templates.
+    const valid = variant === null ? card.variants.length === 0 : card.variants.includes(variant);
+    if (!valid) throw new Error(`variant ${String(variant)} is not one of the card's variants`);
   } else if (variant !== null) {
     throw new Error('this binder does not use variants for added cards');
   }
