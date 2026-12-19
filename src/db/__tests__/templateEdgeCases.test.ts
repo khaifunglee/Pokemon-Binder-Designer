@@ -197,3 +197,32 @@ describe('artist natural-keys cache', () => {
     expect(await ids()).toEqual(['b', 'a']);
   });
 });
+
+describe('applyTemplateRestore catalogue order', () => {
+  it('is stale when a set release date changes the natural order, and writes nothing', async () => {
+    seedCatalogue(
+      t.raw,
+      [
+        { id: 'sa', releaseDate: '2020-01-01' },
+        { id: 'sb', releaseDate: '2021-01-01' },
+      ],
+      [
+        { id: 'sa-001', setId: 'sa', number: '001', name: 'A', variants: ['normal'], illustrator: 'Ann' },
+        { id: 'sb-001', setId: 'sb', number: '001', name: 'B', variants: ['normal'], illustrator: 'Ann' },
+      ],
+    );
+    const id = await createTemplateBinder(t.db, {
+      name: 'Ann',
+      layout: '3x3',
+      scope: { type: 'artist', artist: 'Ann', extras: [] },
+    });
+    const plan = await computeTemplateRestorePlan(t.db, id);
+    const before = binderPockets(t.raw, id);
+
+    t.raw.prepare("UPDATE sets SET release_date = '2019-01-01' WHERE id = 'sb'").run();
+    clearCatalogueCache();
+
+    await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('stale');
+    expect(binderPockets(t.raw, id)).toEqual(before);
+  });
+});

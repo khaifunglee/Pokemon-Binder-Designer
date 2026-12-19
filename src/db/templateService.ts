@@ -14,7 +14,7 @@ import {
   type PendingEntry,
   type TemplatePocket,
 } from '../lib/template/ownership';
-import { restoreOrderPlan } from '../lib/template/restoreOrder';
+import { naturalOrderFingerprint, restoreOrderPlan } from '../lib/template/restoreOrder';
 import {
   missingPocketKeys,
   naturalPocketKeys,
@@ -758,10 +758,13 @@ async function readRestorePlan(db: Db, binderId: string) {
   await syncPocketsTolerant(db, binderId, catalogue);
   const { state, slotRows } = await readTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
+  const naturalFingerprint = naturalOrderFingerprint(catalogue.natural);
   return {
     state,
     plan: restoreOrderPlan(state.pockets, catalogue.natural),
-    fingerprint: slotFingerprint(slotRows),
+    naturalFingerprint,
+    // Slots alone miss a reordered catalogue, so the natural order is part of the fingerprint.
+    fingerprint: `${slotFingerprint(slotRows)}|${naturalFingerprint}`,
   };
 }
 
@@ -813,11 +816,13 @@ export async function applyTemplateRestore(
   binderId: string,
   expectedFingerprint: string,
 ): Promise<'applied' | 'stale'> {
-  const { state, plan, fingerprint } = await readRestorePlan(db, binderId);
+  const { state, plan, fingerprint, naturalFingerprint } = await readRestorePlan(db, binderId);
   if (fingerprint !== expectedFingerprint) return 'stale';
   return db.transaction((tx) => {
     // Re-read inside the transaction: a write during the awaits above would otherwise slip through.
-    if (slotFingerprint(readSlotRowsSync(tx, binderId)) !== expectedFingerprint) return 'stale';
+    if (`${slotFingerprint(readSlotRowsSync(tx, binderId))}|${naturalFingerprint}` !== expectedFingerprint) {
+      return 'stale';
+    }
     // Slot ids stay; only what each slot holds changes, so the binder keeps its page layout.
     plan.order.forEach((source, i) => {
       const values = slotValuesForKey(source.key);

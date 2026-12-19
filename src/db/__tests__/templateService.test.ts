@@ -789,7 +789,7 @@ describe('restore order', () => {
   it("applyTemplateRestore returns 'applied' with the matching fingerprint", async () => {
     const id = await outOfOrderBinder();
     const plan = await computeTemplateRestorePlan(t.db, id);
-    expect(plan.fingerprint).toMatch(/^\d+:[0-9a-f]{8}$/);
+    expect(plan.fingerprint).toMatch(/^\d+:[0-9a-f]{8}\|[0-9a-f]{8}$/);
 
     await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('applied');
 

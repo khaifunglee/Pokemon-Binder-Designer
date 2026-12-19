@@ -1,7 +1,7 @@
 import { computeMoves } from '../../binder/diff';
 import type { TemplatePocket } from '../ownership';
 import type { PocketKey } from '../pockets';
-import { restoreOrderPlan } from '../restoreOrder';
+import { naturalOrderFingerprint, restoreOrderPlan } from '../restoreOrder';
 
 const cardKey = (cardId: string): PocketKey => ({ kind: 'card', cardId, variant: null });
 
@@ -67,5 +67,13 @@ describe('restoreOrderPlan', () => {
     const plan = restoreOrderPlan(pockets, natural);
     expect(plan.order).toHaveLength(3);
     expect(plan.diffPockets).toHaveLength(3);
+  });
+});
+
+describe('naturalOrderFingerprint', () => {
+  it('is the same for the same order and differs when the order changes', () => {
+    const swapped = [natural[1], natural[0], natural[2], natural[3]];
+    expect(naturalOrderFingerprint(natural)).toBe(naturalOrderFingerprint([...natural]));
+    expect(naturalOrderFingerprint(swapped)).not.toBe(naturalOrderFingerprint(natural));
   });
 });
