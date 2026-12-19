@@ -96,14 +96,20 @@ describe('buildCollectionCsv formula guard', () => {
     expect(row).toContain("\"'=HYPERLINK(\"\"http://x\"\",\"\"y\"\")\"");
   });
 
-  it.each(['086/086', 'TG12', 'SV001'])('leaves the normal number %s unchanged', (number) => {
-    const [, row] = buildCollectionCsv([{ ...entry, setName: 'Base', cardName: 'Pikachu', number, printedTotal: 0 }]).split('\r\n');
-    expect(row).toContain(`,${number},`);
+  it.each([
+    // [stored number, printed total, expected CSV cell, number the importer reads back]
+    ['86', 86, '086/086', '086'],
+    ['TG12', 172, 'TG12', 'TG12'],
+    ['SV001', 91, 'SV001', 'SV001'],
+  ])('writes number %s (total %i) as %s and the importer reads %s back', (number, printedTotal, cell, parsedNumber) => {
+    const csv = buildCollectionCsv([{ ...entry, setName: 'Base', cardName: 'Pikachu', number, printedTotal }]);
+    expect(csv.split('\r\n')[1]).toContain(`,${cell},`);
+    expect(parseImportCsv(csv).rows[0].number).toBe(parsedNumber);
   });
 
   it('round trips a guarded number through the importer', () => {
     const parsed = parseImportCsv(buildCollectionCsv([{ ...entry, number: '-5' }]));
-    expect(parsed.rows[0].number).toBe(normalizeNumber('-5'));
+    expect(parsed.rows[0].number).toBe('-5');
   });
 
   it('round trips a guarded name through the importer', () => {
