@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,48 +10,55 @@ import {
   View,
 } from 'react-native';
 
-import { db } from '../../db/client';
-import { loadOwnedList } from '../../db/statsService';
-import { ownedBySet, ownedSortItem } from '../../lib/binder/ownedList';
+import { loadOwnedList, type OwnedListData } from '../../db/statsService';
+import { ownedBySet, ownedSortItem, ownedValue } from '../../lib/binder/ownedList';
 import type { OwnedRow } from '../../lib/binder/ownedList';
-import { errorSummary } from '../../lib/errorSummary';
-import { sortStatsItems } from '../../lib/template/statsSort';
+import { displayCost } from '../../lib/currency';
+import { sortStatsItems, STATS_SORT_LABELS } from '../../lib/template/statsSort';
+import type { StatsSortKey } from '../../lib/template/statsSort';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
+import { PriceStatusLines } from '../prices/PriceStatusLines';
+import { usePricedData } from '../prices/usePricedData';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BinderStats'>;
-type Order = 'by-set' | 'newest';
 
-/** Collection binders have no checklist to complete; this lists what the pockets hold. */
+// Module-level so the hook's effect depends on binderId only.
+function ownedPriceTargets(data: OwnedListData): string[] {
+  return data.priceTargets;
+}
+
+/** Collection binders have no checklist to complete; this lists what the pockets hold, with prices (D46). */
 export function OwnedListScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
-  const [rows, setRows] = useState<OwnedRow[] | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [order, setOrder] = useState<Order>('by-set');
+  const view = usePricedData(binderId, loadOwnedList, ownedPriceTargets, '[owned]');
+  const { data, currency, rate, pickCurrency, updatingPrices, progress, failed } = view;
+  const [sortKey, setSortKey] = useState<StatsSortKey>('set-number');
+  const [sortSheet, setSortSheet] = useState<SheetSpec | null>(null);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: 'Cards' });
-  }, [navigation]);
+    navigation.setOptions({
+      title: 'Cards',
+      headerRight: () => (
+        <Pressable onPress={pickCurrency} hitSlop={10}>
+          <Text style={styles.currencyBtn}>{currency}</Text>
+        </Pressable>
+      ),
+    });
+  }, [navigation, currency, pickCurrency]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void loadOwnedList(db, binderId)
-      .then((loaded) => {
-        if (!cancelled) setRows(loaded.rows);
-      })
-      .catch((e: unknown) => {
-        console.warn('[owned] load failed', errorSummary(e));
-        if (!cancelled) setLoadFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [binderId]);
-
+  const rows = data?.rows ?? null;
   const sections = useMemo(() => (rows ? ownedBySet(rows) : []), [rows]);
-  const newestFirst = useMemo(() => (rows ? sortStatsItems(rows, 'print-date', ownedSortItem) : []), [rows]);
+  const sortedRows = useMemo(
+    () => (rows && sortKey !== 'set-number' ? sortStatsItems(rows, sortKey, ownedSortItem) : []),
+    [rows, sortKey],
+  );
+  const value = useMemo(() => (rows ? ownedValue(rows) : null), [rows]);
+  const sortLabel = STATS_SORT_LABELS.find(([key]) => key === sortKey)?.[1] ?? '';
 
-  if (loadFailed) {
+  if (view.loadFailed) {
     return (
       <View style={styles.center}>
         <Text style={styles.hint}>Could not load cards.</Text>
@@ -59,10 +66,11 @@ export function OwnedListScreen({ route, navigation }: Props) {
     );
   }
 
-  if (!rows) {
+  if (!rows || !value) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
+        <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
       </View>
     );
   }
@@ -71,64 +79,100 @@ export function OwnedListScreen({ route, navigation }: Props) {
     return (
       <View style={styles.center}>
         <Text style={styles.hint}>No cards in this binder yet.</Text>
+        <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
       </View>
     );
   }
 
+  const oldestDate = value.oldestPriceAt?.toLocaleDateString() ?? null;
   const header = (
-    <View style={styles.header}>
-      <Text style={styles.count}>{rows.length} cards</Text>
-      <View style={styles.toggle}>
-        <ToggleOption label="By set" active={order === 'by-set'} onPress={() => setOrder('by-set')} />
-        <ToggleOption label="Newest first" active={order === 'newest'} onPress={() => setOrder('newest')} />
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.count}>{rows.length} cards</Text>
+        {value.pricedCount > 0 ? (
+          <Text style={styles.sub}>
+            Estimated value: {displayCost(value.totalUsd, currency, rate)} · TCGplayer market prices, as of{' '}
+            {oldestDate}
+          </Text>
+        ) : (
+          // While prices load the progress line stands in for "No prices yet".
+          !updatingPrices && <Text style={styles.sub}>No prices yet</Text>
+        )}
+        {value.pricedCount > 0 && value.unpricedCount > 0 && (
+          <Text style={styles.sub}>
+            {value.unpricedCount === 1 ? '1 card without a price' : `${value.unpricedCount} cards without a price`}
+          </Text>
+        )}
+        <PriceStatusLines
+          updatingPrices={updatingPrices}
+          progress={progress}
+          failed={failed}
+          oldestDate={oldestDate}
+        />
+      </View>
+      <View style={styles.sortRow}>
+        <Pressable
+          hitSlop={8}
+          accessibilityRole="button"
+          onPress={() =>
+            setSortSheet({
+              title: 'Sort cards by',
+              options: STATS_SORT_LABELS.map(([key, label]) => ({
+                label,
+                onPress: () => setSortKey(key),
+              })),
+            })
+          }
+        >
+          <Text style={styles.sortButton}>Sort: {sortLabel} ▾</Text>
+        </Pressable>
       </View>
     </View>
   );
 
-  if (order === 'by-set') {
-    return (
-      <SectionList
-        style={styles.list}
-        sections={sections}
-        keyExtractor={(row) => row.slotId}
-        stickySectionHeadersEnabled
-        ListHeaderComponent={header}
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>{section.setName}</Text>
-            <Text style={styles.sectionSub}>{section.data.length} cards</Text>
-          </View>
-        )}
-        renderItem={({ item }) => <OwnedRowView row={item} />}
-      />
-    );
-  }
-
   return (
-    <FlatList
-      style={styles.list}
-      data={newestFirst}
-      keyExtractor={(row) => row.slotId}
-      ListHeaderComponent={header}
-      renderItem={({ item }) => <OwnedRowView row={item} showSetName />}
-    />
+    <>
+      {sortKey === 'set-number' ? (
+        <SectionList
+          style={styles.list}
+          sections={sections}
+          keyExtractor={(row) => row.slotId}
+          stickySectionHeadersEnabled
+          ListHeaderComponent={header}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>{section.setName}</Text>
+              <Text style={styles.sectionSub}>{section.data.length} cards</Text>
+            </View>
+          )}
+          renderItem={({ item }) => <OwnedRowView row={item} currency={currency} rate={rate} />}
+        />
+      ) : (
+        <FlatList
+          style={styles.list}
+          data={sortedRows}
+          keyExtractor={(row) => row.slotId}
+          ListHeaderComponent={header}
+          renderItem={({ item }) => <OwnedRowView row={item} currency={currency} rate={rate} showSetName />}
+        />
+      )}
+      <OptionSheet sheet={view.currencySheet} onClose={view.closeCurrencySheet} />
+      <OptionSheet sheet={sortSheet} onClose={() => setSortSheet(null)} />
+    </>
   );
 }
 
-function ToggleOption({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.toggleOption, active && styles.toggleOptionActive]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-    >
-      <Text style={[styles.toggleText, active && styles.toggleTextActive]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function OwnedRowView({ row, showSetName = false }: { row: OwnedRow; showSetName?: boolean }) {
+function OwnedRowView({
+  row,
+  currency,
+  rate,
+  showSetName = false,
+}: {
+  row: OwnedRow;
+  currency: string;
+  rate: number | null;
+  showSetName?: boolean;
+}) {
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
@@ -141,7 +185,12 @@ function OwnedRowView({ row, showSetName = false }: { row: OwnedRow; showSetName
           </Text>
         )}
       </View>
-      <Text style={styles.rowVariant}>{variantLabel(row.variant)}</Text>
+      <View style={styles.rowRight}>
+        <Text style={styles.rowVariant}>{variantLabel(row.variant)}</Text>
+        <Text style={row.priceUsd !== null ? styles.rowPrice : styles.rowUnpriced}>
+          {row.priceUsd !== null ? displayCost(row.priceUsd, currency, rate) : '—'}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -150,13 +199,18 @@ const styles = StyleSheet.create({
   list: { backgroundColor: '#fff' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   hint: { color: '#999', textAlign: 'center', lineHeight: 20 },
-  header: { padding: 20, gap: 12, alignItems: 'center' },
+  currencyBtn: { color: '#e3350d', fontWeight: '700', fontSize: 15 },
+  header: { padding: 20, gap: 6, alignItems: 'center' },
   count: { fontSize: 28, fontWeight: '800' },
-  toggle: { flexDirection: 'row', backgroundColor: '#eceff1', borderRadius: 8, padding: 2 },
-  toggleOption: { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 6 },
-  toggleOptionActive: { backgroundColor: '#fff' },
-  toggleText: { fontSize: 13, color: '#78909c', fontWeight: '600' },
-  toggleTextActive: { color: '#e3350d' },
+  sub: { fontSize: 13, color: '#777', textAlign: 'center' },
+  sortRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    backgroundColor: '#f5f5f5',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  sortButton: { fontSize: 13, color: '#e3350d', fontWeight: '600' },
   sectionHeader: {
     backgroundColor: '#f5f5f5',
     paddingHorizontal: 16,
@@ -174,5 +228,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   rowTitle: { fontSize: 13, color: '#333' },
   rowSet: { fontSize: 11, color: '#999' },
+  rowRight: { alignItems: 'flex-end' },
   rowVariant: { fontSize: 12, color: '#999' },
+  rowPrice: { fontSize: 12, color: '#78909c', fontVariant: ['tabular-nums'] },
+  rowUnpriced: { fontSize: 12, color: '#aaa' },
 });
