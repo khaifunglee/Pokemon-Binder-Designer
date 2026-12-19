@@ -53,6 +53,12 @@ function stripZeros(digits: string): string {
   return digits.replace(/^0+(?=.)/, '');
 }
 
+/** Cap on search words: each one adds LIKE conditions to the SQL, so a pasted wall of text must not build a huge query. */
+export const MAX_SEARCH_WORDS = 6;
+
+/** Matches the maxLength on every search box; the parser caps words as the second line of defence. */
+export const SEARCH_INPUT_MAX_LENGTH = 80;
+
 /** Splits a query into one optional number token and the remaining words. */
 export function parseSearchQuery(raw: string): ParsedSearch {
   const words: string[] = [];
@@ -68,7 +74,7 @@ export function parseSearchQuery(raw: string): ParsedSearch {
         total: match[3] === undefined ? null : Number(match[3]),
       };
       numberAsWord = match[3] === undefined ? foldText(part) : null;
-    } else {
+    } else if (words.length < MAX_SEARCH_WORDS) {
       words.push(foldText(part));
     }
   }

@@ -6,6 +6,7 @@ import {
   normalizeQuery,
   numberForms,
   numberMatches,
+  MAX_SEARCH_WORDS,
   parseSearchQuery,
 } from '../search';
 
@@ -122,5 +123,14 @@ describe('filterByTextAndNumber', () => {
     expect(filterByTextAndNumber(cards, 'pika', read)).toHaveLength(2);
     expect(filterByTextAndNumber(cards, 'pika 25', read)).toEqual([cards[0]]);
     expect(filterByTextAndNumber(cards, '26', read)).toEqual([cards[1]]);
+  });
+});
+
+describe('parseSearchQuery word cap', () => {
+  it('keeps at most MAX_SEARCH_WORDS words so one query cannot build a huge SQL condition', () => {
+    const query = Array.from({ length: MAX_SEARCH_WORDS + 5 }, (_, index) => `word${index}x`).join(' ');
+    const { words } = parseSearchQuery(query);
+    expect(words).toHaveLength(MAX_SEARCH_WORDS);
+    expect(words[0]).toBe('word0x');
   });
 });

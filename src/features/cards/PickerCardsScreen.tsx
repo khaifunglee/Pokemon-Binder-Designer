@@ -14,7 +14,7 @@ import {
 import { listSetCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
-import { filterByTextAndNumber } from '../../lib/search';
+import { filterByTextAndNumber, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
@@ -81,6 +81,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       <FlatList

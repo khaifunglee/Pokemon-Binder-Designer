@@ -26,7 +26,7 @@ import { setOwnedState } from '../../db/collectionService';
 import { resyncSet } from '../../db/catalogueSync';
 import { cards, collection, sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
-import { filterByTextAndNumber } from '../../lib/search';
+import { filterByTextAndNumber, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import { TapBursts, nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
 import { errorSummary } from '../../lib/errorSummary';
@@ -294,6 +294,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       <FlatList

@@ -18,6 +18,7 @@ import type { BinderRow } from '../../db/schema';
 import { listForHome, summaryLine } from '../../lib/binder/homeList';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
+import { SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import {
   HOME_FILTER_KEY,
   HOME_SORT_KEY,
@@ -227,6 +228,7 @@ export function BinderListScreen() {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       <View style={styles.controls}>

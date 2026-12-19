@@ -18,7 +18,7 @@ import { db } from '../../db/client';
 import { sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
 import { errorSummary } from '../../lib/errorSummary';
-import { parseSearchQuery } from '../../lib/search';
+import { parseSearchQuery, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
@@ -87,6 +87,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       {searching ? (

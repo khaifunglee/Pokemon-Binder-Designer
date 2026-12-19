@@ -14,7 +14,7 @@ import { nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import type { OwnedState } from '../../lib/checklist/overrides';
 import { errorSummary } from '../../lib/errorSummary';
-import { parseSearchQuery } from '../../lib/search';
+import { parseSearchQuery, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
 import { CARD_IMAGE_CACHE_POLICY } from '../cards/images';
 import { OptionSheet } from './OptionSheet';
@@ -149,6 +149,7 @@ export function ChecklistSetsScreen() {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       {searching ? (
