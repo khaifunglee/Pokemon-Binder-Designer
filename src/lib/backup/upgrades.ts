@@ -55,6 +55,9 @@ export const UPGRADES: Readonly<Record<number, Upgrade>> = {
   9: addStep7Columns,
   // Migration 0010: the 4x3 layout. No schema change, so backup data is untouched.
   10: (data) => data,
+  // Migration 0011: Pokemon scopes and template extras. No column change; older artist scopes
+  // without extras are filled in with extras: [] when the scope is parsed.
+  11: (data) => data,
 };
 
 export function upgradeData(

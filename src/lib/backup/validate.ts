@@ -503,7 +503,7 @@ function checkReferences(restore: RestoreData): void {
 
 /**
  * What templateService writes: only Pokedex template pockets have dex_number, and only template
- * pockets (set and artist ones too, for the acknowledged card) have seen_card_id.
+ * pockets (set, artist and Pokemon ones alike, for the acknowledged card) have seen_card_id.
  */
 function checkTemplateColumns(
   slot: RestoreData['slots'][number],

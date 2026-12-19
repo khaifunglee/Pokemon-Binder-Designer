@@ -78,6 +78,13 @@
       "when": 1797576575054,
       "tag": "0010_step8b-4x3-layout",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797655358048,
+      "tag": "0011_step8d-flexible-templates",
+      "breakpoints": true
     }
   ]
 }

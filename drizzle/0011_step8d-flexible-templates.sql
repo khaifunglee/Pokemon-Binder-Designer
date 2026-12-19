@@ -1,0 +1,2 @@
+-- No schema change. Template scopes gain Pokemon scopes and "extras", and this migration only moves
+-- the schema version so an older app refuses a backup holding them as coming from a newer app.
