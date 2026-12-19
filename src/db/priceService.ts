@@ -49,7 +49,8 @@ export async function refreshPriceBatch(
 }
 
 /**
- * Price requests in flight anywhere in the app (template stats and the collection owned list). Every price runner shares it, so a stats
- * screen re-opened while a batch is still loading waits for it instead of fetching it again.
+ * Price requests in flight anywhere in the app (template stats and the collection
+ * owned list). Every price runner shares it, so a stats screen re-opened while a
+ * batch is still loading waits for it instead of fetching it again.
  */
 export const priceRequestsInFlight: InFlightPriceIds = new Map();

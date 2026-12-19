@@ -91,7 +91,7 @@ export function OwnedListScreen({ route, navigation }: Props) {
         <Text style={styles.count}>{rows.length} cards</Text>
         {value.pricedCount > 0 ? (
           <Text style={styles.sub}>
-            Estimated value: {displayCost(value.totalUsd, currency, rate)} · TCGplayer market prices, as of{' '}
+            Estimated value{updatingPrices ? ' (partial)' : ''}: {displayCost(value.totalUsd, currency, rate)} · TCGplayer market prices, as of{' '}
             {oldestDate}
           </Text>
         ) : (
