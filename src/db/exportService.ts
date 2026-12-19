@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 
+import { stackedVariantsBySlot } from '../lib/binder/badges';
 import { KNOWN_VARIANTS } from '../lib/tcgdex/mappers';
 import type { ExportEntry } from '../lib/export/collectionCsv';
 import type { Db } from './client';
@@ -100,22 +101,24 @@ export async function exportBinderEntries(db: Db, binderId: string): Promise<Exp
   if (binderRow.kind === 'template') return exportTemplateEntries(db, binderId);
 
   const pockets = await db
-    .select({ cardId: slots.cardId, variant: slots.variant })
+    .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })
     .from(slots)
     .innerJoin(pages, eq(slots.pageId, pages.id))
     .where(eq(pages.binderId, binderId))
     .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
-  // With stacking on, the owned variants of a placed card sit in its pocket as badges without
-  // slot rows of their own; they are part of what the binder holds, so they are exported too.
-  const stackedByCard = binderRow.variantStacking ? loadOwnedVariantsByCard(db, binderId) : new Map<string, string[]>();
-  const baseVariantByCard = await loadBaseVariants(db, [...stackedByCard.keys()]);
+  // With stacking on, the owned variants of a placed card sit in its stack pocket as badges
+  // without slot rows of their own; they are part of what the binder holds, so they are exported
+  // too. Same rule as the pocket badges: only the stack pocket, skipping variants with a pocket.
+  const ownedByCard = binderRow.variantStacking ? loadOwnedVariantsByCard(db, binderId) : new Map<string, string[]>();
+  const stackedBySlot = stackedVariantsBySlot(pockets, ownedByCard);
+  const baseVariantByCard = await loadBaseVariants(db, [...ownedByCard.keys()]);
   const prints: Print[] = [];
   for (const pocket of pockets) {
     if (pocket.cardId === null) continue;
     prints.push({ cardId: pocket.cardId, variant: pocket.variant, quantity: 1 });
     // An unset placed variant means the card's base print (see toEntries).
     const placed = pocket.variant ?? baseVariantByCard.get(pocket.cardId) ?? 'normal';
-    for (const stacked of stackedByCard.get(pocket.cardId) ?? []) {
+    for (const stacked of stackedBySlot.get(pocket.slotId) ?? []) {
       if (stacked !== placed) prints.push({ cardId: pocket.cardId, variant: stacked, quantity: 1 });
     }
   }

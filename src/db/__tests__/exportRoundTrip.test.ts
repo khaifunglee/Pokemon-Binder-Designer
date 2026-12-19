@@ -102,6 +102,34 @@ describe('CSV export round trip', () => {
     expect(plain.map((e) => [e.variant, e.quantity])).toEqual([['normal', 1]]);
   });
 
+  it('adds stacked variants only once per card, however many pockets hold it', async () => {
+    own(t.raw, 'zsv10.5b-105', 'normal');
+    own(t.raw, 'zsv10.5b-105', 'reverseHolofoil');
+    seedBinder(t.raw, 'dupes', 1, true);
+    fillSlot(t.raw, 'dupes-p0-s0', 'zsv10.5b-105', 'normal');
+    fillSlot(t.raw, 'dupes-p0-s1', 'zsv10.5b-105', 'normal');
+
+    const entries = await exportBinderEntries(t.db, 'dupes');
+    expect(entries.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+      ['normal', 2],
+      ['reverseHolofoil', 1],
+    ]);
+  });
+
+  it('does not repeat a variant that has its own pocket as a stacked one', async () => {
+    own(t.raw, 'zsv10.5b-105', 'normal');
+    own(t.raw, 'zsv10.5b-105', 'reverseHolofoil');
+    seedBinder(t.raw, 'own-pockets', 1, true);
+    fillSlot(t.raw, 'own-pockets-p0-s0', 'zsv10.5b-105', 'normal');
+    fillSlot(t.raw, 'own-pockets-p0-s1', 'zsv10.5b-105', 'reverseHolofoil');
+
+    const entries = await exportBinderEntries(t.db, 'own-pockets');
+    expect(entries.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+      ['normal', 1],
+      ['reverseHolofoil', 1],
+    ]);
+  });
+
   it('exports only the owned pockets of a template binder', async () => {
     const id = await createTemplateBinder(t.db, {
       name: 'Black Bolt',
