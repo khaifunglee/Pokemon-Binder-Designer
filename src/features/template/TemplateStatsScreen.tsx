@@ -11,6 +11,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
+import { PriceStatusLines } from '../prices/PriceStatusLines';
 import { useTemplateStats, type TemplateStatsView } from './useTemplateStats';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BinderStats'>;
@@ -115,20 +116,12 @@ function StatsHeader({ view, data }: { view: TemplateStatsView; data: TemplateSt
         // While prices load the progress line stands in for "No prices yet".
         !updatingPrices && <Text style={styles.sub}>No prices yet</Text>
       )}
-      {progress !== null ? (
-        <Text style={styles.sub}>
-          Updating prices {progress.done} / {progress.total}
-        </Text>
-      ) : (
-        updatingPrices && <ActivityIndicator style={styles.spinner} />
-      )}
-      {failed && (
-        <Text style={styles.failure}>
-          {oldestDate !== null
-            ? `Couldn't update prices. Showing prices from ${oldestDate}.`
-            : "Couldn't update prices."}
-        </Text>
-      )}
+      <PriceStatusLines
+        updatingPrices={updatingPrices}
+        progress={progress}
+        failed={failed}
+        oldestDate={oldestDate}
+      />
     </View>
   );
 }
@@ -242,8 +235,6 @@ const styles = StyleSheet.create({
   emptyHeadline: { fontSize: 16, color: '#999' },
   cost: { fontSize: 16, fontWeight: '600', marginTop: 4 },
   sub: { fontSize: 13, color: '#777' },
-  failure: { fontSize: 13, color: '#c62828' },
-  spinner: { alignSelf: 'flex-start' },
   sectionRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,7 +1,6 @@
 import { openTestDb, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 import { findStalePriceIds, refreshPriceBatch } from '../priceService';
 import type { DexCardDetail } from '../../lib/tcgdex/types';
-import type { SettledDetails } from '../../lib/tcgdex/api';
 
 let t: TestDb;
 beforeEach(() => {
