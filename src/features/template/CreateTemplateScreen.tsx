@@ -12,6 +12,7 @@ import type { TemplateScope } from '../../lib/template/scope';
 import type { RootStackParamList } from '../../navigation/types';
 import { ArtistScopePicker } from './ArtistScopePicker';
 import { PokedexScopePicker } from './PokedexScopePicker';
+import { PokemonScopePicker } from './PokemonScopePicker';
 import { SetScopePicker } from './SetScopePicker';
 import { pickerStyles } from './pickerStyles';
 import { showFailure } from './showFailure';
@@ -24,6 +25,7 @@ const TYPE_CHOICES: { type: ScopeType; title: string; blurb: string }[] = [
   { type: 'set', title: 'Set', blurb: 'Every card in one set, as a complete or master set.' },
   { type: 'pokedex', title: 'Pokédex', blurb: 'One pocket per Pokémon, by generation or number range.' },
   { type: 'artist', title: 'Artist', blurb: 'Every card illustrated by one artist.' },
+  { type: 'pokemon', title: 'Pokémon', blurb: 'Every card of one Pokémon, all forms.' },
 ];
 
 export function CreateTemplateScreen({ navigation }: Props) {
@@ -35,9 +37,9 @@ export function CreateTemplateScreen({ navigation }: Props) {
   const [layout, setLayout] = useState<BinderLayout>('3x3');
   const [creating, setCreating] = useState(false);
 
-  const handleScopeChange = useCallback((next: TemplateScope | null, nextSetName?: string) => {
+  const handleScopeChange = useCallback((next: TemplateScope | null, displayName?: string) => {
     setScope(next);
-    setChosenSetName(nextSetName);
+    setChosenSetName(displayName);
   }, []);
 
   const goBack = () => {
@@ -99,6 +101,7 @@ export function CreateTemplateScreen({ navigation }: Props) {
             {scopeType === 'set' && <SetScopePicker onChange={handleScopeChange} />}
             {scopeType === 'pokedex' && <PokedexScopePicker onChange={handleScopeChange} />}
             {scopeType === 'artist' && <ArtistScopePicker onChange={handleScopeChange} />}
+            {scopeType === 'pokemon' && <PokemonScopePicker onChange={handleScopeChange} />}
           </View>
           <View style={styles.footer}>
             <Pressable style={styles.secondaryButton} onPress={goBack}>
