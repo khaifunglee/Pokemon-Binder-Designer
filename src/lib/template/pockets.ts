@@ -1,6 +1,6 @@
 import { compareCollectorNumbers } from '../binder/sort';
 import { artistKey, cardHasArtist } from './artists';
-import type { TemplateScope } from './scope';
+import type { TemplateExtra, TemplateScope } from './scope';
 import { compareEarliestPrintFirst, type SpeciesCard, type SpeciesIndex } from './species';
 
 /**
@@ -65,14 +65,41 @@ export function naturalPocketKeys(
     return keys;
   }
 
-  // Pokémon pockets arrive with the pokemon-scope task; until then no keys.
-  if (scope.type === 'pokemon') return [];
+  if (scope.type === 'pokemon') {
+    // cardIdsByDex is already earliest print first. A card id missing from `cards` is skipped.
+    const cardsById = new Map(cards.map((card) => [card.id, card]));
+    return (species.cardIdsByDex.get(scope.dex) ?? []).flatMap((cardId): PocketKey[] => {
+      const card = cardsById.get(cardId);
+      if (!card) return [];
+      if (scope.mode === 'complete' || card.variants.length === 0) {
+        return [{ kind: 'card', cardId, variant: null }];
+      }
+      return card.variants.map((variant) => ({ kind: 'card', cardId, variant }));
+    });
+  }
 
   const key = artistKey(scope.artist);
   return cards
     .filter((card) => cardHasArtist(card.illustrator, key))
     .sort(compareEarliestPrintFirst)
     .map((card) => ({ kind: 'card', cardId: card.id, variant: null }));
+}
+
+/** Hand-added cards go after the in-scope pockets; one already present adds nothing. */
+export function withExtras(
+  natural: readonly PocketKey[],
+  extras: readonly TemplateExtra[],
+): PocketKey[] {
+  const result = [...natural];
+  const seen = new Set(result.map(pocketKeyId));
+  for (const extra of extras) {
+    const key: PocketKey = { kind: 'card', cardId: extra.cardId, variant: extra.variant };
+    const id = pocketKeyId(key);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    result.push(key);
+  }
+  return result;
 }
 
 // 'none' never matches, so a lost pocket is never counted as covering a natural key.

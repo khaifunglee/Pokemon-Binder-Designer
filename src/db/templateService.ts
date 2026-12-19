@@ -19,10 +19,12 @@ import {
   missingPocketKeys,
   naturalPocketKeys,
   outOfScopeIndexes,
+  pocketKeyId,
   slotToPocketKey,
+  withExtras,
   type PocketKey,
 } from '../lib/template/pockets';
-import { parseTemplateScope, type TemplateScope } from '../lib/template/scope';
+import { parseTemplateScope, type TemplateExtra, type TemplateScope } from '../lib/template/scope';
 import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/template/species';
 import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
@@ -92,10 +94,112 @@ function scopeIdOf(scope: TemplateScope): string {
 
 export interface ScopeCatalogue {
   scopeId: string;
-  /** Shared with the cache: never mutate. */
+  /** In-scope keys then appended extras. Shared with the cache: never mutate. */
   natural: readonly PocketKey[];
+  /** The keys the scope itself defines, without extras. */
+  inScope: readonly PocketKey[];
+  /** `pocketKeyId`s of extras that got their own pocket (not already in scope). */
+  extraIds: ReadonlySet<string>;
   /** Empty for set and artist scopes, whose card pockets never use it. */
   species: SpeciesIndex;
+}
+
+async function loadSpeciesIndex(db: Db): Promise<SpeciesIndex> {
+  if (!speciesCache) {
+    const pokemonCards = await db
+      .select(scopeCardColumns)
+      .from(cards)
+      .innerJoin(sets, eq(cards.setId, sets.id))
+      .where(eq(cards.supertype, POKEMON_SUPERTYPE));
+    speciesCache = buildSpeciesIndex(pokemonCards);
+  }
+  return speciesCache;
+}
+
+/** Cache key without extras, so adding an extra never rescans the catalogue. */
+function inScopeCacheKey(scope: TemplateScope): string {
+  return scope.type === 'artist' || scope.type === 'pokemon'
+    ? JSON.stringify({ ...scope, extras: [] })
+    : scopeIdOf(scope);
+}
+
+function cacheInScopeKeys(cacheKey: string, keys: readonly PocketKey[]): void {
+  if (naturalKeysByScope.size >= MAX_CACHED_SCOPES) {
+    const oldest = naturalKeysByScope.keys().next().value;
+    if (oldest !== undefined) naturalKeysByScope.delete(oldest);
+  }
+  naturalKeysByScope.set(cacheKey, keys);
+}
+
+async function readScopeCardsByIds(db: Db, cardIds: readonly string[]) {
+  const rows = [];
+  // Chunked to stay under SQLite's bound-parameter limit.
+  for (let i = 0; i < cardIds.length; i += 500) {
+    rows.push(
+      ...(await db
+        .select(scopeCardColumns)
+        .from(cards)
+        .innerJoin(sets, eq(cards.setId, sets.id))
+        .where(inArray(cards.id, cardIds.slice(i, i + 500)))),
+    );
+  }
+  return rows;
+}
+
+async function loadInScope(
+  db: Db,
+  scope: TemplateScope,
+): Promise<{ inScope: readonly PocketKey[]; species: SpeciesIndex }> {
+  if (scope.type === 'pokedex') {
+    const species = await loadSpeciesIndex(db);
+    // Pokédex keys come from the species index alone: a short loop over the dex range.
+    return { inScope: naturalPocketKeys(scope, [], species), species };
+  }
+
+  if (scope.type === 'pokemon') {
+    const species = await loadSpeciesIndex(db);
+    // Master keys depend on cards.variants, which change without moving the catalogue version
+    // (see the set note above), so only complete mode is cached.
+    const cacheKey = inScopeCacheKey(scope);
+    const cached = scope.mode === 'complete' ? naturalKeysByScope.get(cacheKey) : undefined;
+    if (cached) return { inScope: cached, species };
+    const scopeCards = await readScopeCardsByIds(db, species.cardIdsByDex.get(scope.dex) ?? []);
+    const inScope = naturalPocketKeys(scope, scopeCards, species);
+    if (scope.mode === 'complete') cacheInScopeKeys(cacheKey, inScope);
+    return { inScope, species };
+  }
+
+  const species = emptySpeciesIndex();
+  const cacheKey = inScopeCacheKey(scope);
+  const cached = scope.type === 'artist' ? naturalKeysByScope.get(cacheKey) : undefined;
+  if (cached) return { inScope: cached, species };
+
+  const where =
+    scope.type === 'set' ? eq(cards.setId, scope.setId) : isNotNull(cards.illustrator);
+  const scopeCards = await db
+    .select(scopeCardColumns)
+    .from(cards)
+    .innerJoin(sets, eq(cards.setId, sets.id))
+    .where(where);
+  const inScope = naturalPocketKeys(scope, scopeCards, species);
+  // A set query is a few hundred rows filtered by set_id, so it is recomputed on every load.
+  if (scope.type === 'artist') cacheInScopeKeys(cacheKey, inScope);
+  return { inScope, species };
+}
+
+/** Extras whose card is missing from the catalogue get no pocket (it may arrive in a later sync). */
+async function knownExtrasOf(db: Db, scope: TemplateScope): Promise<TemplateExtra[]> {
+  if ((scope.type !== 'artist' && scope.type !== 'pokemon') || scope.extras.length === 0) return [];
+  const wanted = [...new Set(scope.extras.map((extra) => extra.cardId))];
+  const known = new Set<string>();
+  for (let i = 0; i < wanted.length; i += 500) {
+    const rows = await db
+      .select({ id: cards.id })
+      .from(cards)
+      .where(inArray(cards.id, wanted.slice(i, i + 500)));
+    for (const row of rows) known.add(row.id);
+  }
+  return scope.extras.filter((extra) => known.has(extra.cardId));
 }
 
 export async function loadScopeCatalogue(db: Db, scope: TemplateScope): Promise<ScopeCatalogue> {
@@ -105,40 +209,11 @@ export async function loadScopeCatalogue(db: Db, scope: TemplateScope): Promise<
     cachedVersion = version;
   }
   const scopeId = scopeIdOf(scope);
-
-  if (scope.type === 'pokedex') {
-    if (!speciesCache) {
-      const pokemonCards = await db
-        .select(scopeCardColumns)
-        .from(cards)
-        .innerJoin(sets, eq(cards.setId, sets.id))
-        .where(eq(cards.supertype, POKEMON_SUPERTYPE));
-      speciesCache = buildSpeciesIndex(pokemonCards);
-    }
-    // Pokédex keys come from the species index alone: a short loop over the dex range.
-    return { scopeId, natural: naturalPocketKeys(scope, [], speciesCache), species: speciesCache };
-  }
-
-  const species = emptySpeciesIndex();
-  const cached = scope.type === 'artist' ? naturalKeysByScope.get(scopeId) : undefined;
-  if (cached) return { scopeId, natural: cached, species };
-
-  const where =
-    scope.type === 'set' ? eq(cards.setId, scope.setId) : isNotNull(cards.illustrator);
-  const scopeCards = await db
-    .select(scopeCardColumns)
-    .from(cards)
-    .innerJoin(sets, eq(cards.setId, sets.id))
-    .where(where);
-  const natural = naturalPocketKeys(scope, scopeCards, species);
-  // A set query is a few hundred rows filtered by set_id, so it is recomputed on every load.
-  if (scope.type !== 'artist') return { scopeId, natural, species };
-  if (naturalKeysByScope.size >= MAX_CACHED_SCOPES) {
-    const oldest = naturalKeysByScope.keys().next().value;
-    if (oldest !== undefined) naturalKeysByScope.delete(oldest);
-  }
-  naturalKeysByScope.set(scopeId, natural);
-  return { scopeId, natural, species };
+  const { inScope, species } = await loadInScope(db, scope);
+  const natural = withExtras(inScope, await knownExtrasOf(db, scope));
+  // withExtras skips keys already in scope, so everything past inScope.length is an extra pocket.
+  const extraIds = new Set(natural.slice(inScope.length).map(pocketKeyId));
+  return { scopeId, natural, inScope, extraIds, species };
 }
 
 /** Reuses a catalogue the caller already loaded for this scope (one load per screen reload). */
@@ -355,6 +430,8 @@ export interface TemplateState {
   pending: PendingEntry[];
   /** Slot ids of pockets outside the scope's current natural keys. */
   outOfScope: Set<string>;
+  /** Slot ids of pockets added as extras: the only ones the user can remove. */
+  removableSlotIds: Set<string>;
   speciesNameByDex: Map<number, string>;
 }
 
@@ -373,7 +450,7 @@ async function readTemplateState(
   catalogue?: ScopeCatalogue,
 ): Promise<{ state: TemplateState; slotRows: FingerprintSlot[] }> {
   const { binder, scope } = readTemplateBinder(db, binderId);
-  const { natural, species } = await catalogueFor(db, scope, catalogue);
+  const { natural, extraIds, species } = await catalogueFor(db, scope, catalogue);
   const slotRows = readSlotRowsSync(db, binderId);
   const pockets = pocketsFromRows(slotRows, scope.type);
   const owned = ownedLookupFrom(
@@ -393,6 +470,10 @@ async function readTemplateState(
     outOfScope.add(pockets[index].slotId);
   }
 
+  const removableSlotIds = new Set(
+    pockets.filter((pocket) => extraIds.has(pocketKeyId(pocket.key))).map((pocket) => pocket.slotId),
+  );
+
   return {
     state: {
       binder,
@@ -401,6 +482,7 @@ async function readTemplateState(
       shownCardId,
       pending: pendingEntries(pockets, owned, species),
       outOfScope,
+      removableSlotIds,
       speciesNameByDex: species.nameByDex,
     },
     slotRows,
