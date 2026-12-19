@@ -34,10 +34,13 @@ async function shareEntries(load: () => Promise<ExportEntry[]>, fileStem: string
       dialogTitle: 'Export as CSV',
     });
   } catch (e) {
-    // Our own export errors carry only catalogue ids ("export: card sv1-5 ..."), so they are safe to log and show.
+    // Detail stays in the log; the alert never shows ids or raw error text.
     const ownMessage = e instanceof Error && e.message.startsWith('export: ') ? e.message : null;
     console.warn('[export] csv export failed', ownMessage ?? errorSummary(e));
-    const detail = ownMessage === null ? '' : `\n\n${ownMessage.slice('export: '.length)}`;
+    const detail =
+      ownMessage !== null && ownMessage.includes('has unsupported variant')
+        ? " A card in this export has a printing the app can't write yet."
+        : '';
     Alert.alert("Couldn't export", `Something went wrong. Nothing was exported.${detail}`);
   } finally {
     // Only cache copies are deleted; the shared copy lives on wherever the user sent it.
