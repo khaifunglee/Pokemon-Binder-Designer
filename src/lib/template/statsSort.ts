@@ -1,5 +1,6 @@
 import { compareCollectorNumbers } from '../binder/sort';
 import { foldText } from '../search';
+import type { TemplateScope } from './scope';
 
 export type StatsSortKey =
   | 'set-number'
@@ -19,7 +20,7 @@ export const STATS_SORT_LABELS: readonly (readonly [StatsSortKey, string])[] = [
 ];
 
 /** Pokédex templates list their missing cards by species; other scopes by set. null = scope not loaded yet. */
-export function defaultStatsSortKey(scopeType: string | null): StatsSortKey {
+export function defaultStatsSortKey(scopeType: TemplateScope['type'] | null): StatsSortKey {
   return scopeType === 'pokedex' ? 'pokedex' : 'set-number';
 }
 
