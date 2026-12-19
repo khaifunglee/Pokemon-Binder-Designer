@@ -34,6 +34,11 @@ export interface ParsedSearch {
   /** Folded (lowercase, accent-free) words that must appear in the card name, set name or set code. */
   words: string[];
   number: NumberToken | null;
+  /**
+   * The number token's folded text when it could also be a word (`sv3`, `151`, but not `105/086`),
+   * so it can match a set code or set name as well as a collector number. Null otherwise.
+   */
+  numberAsWord: string | null;
 }
 
 /** Lowercase and strip accents so "Pokémon" and "pokemon" compare equal. */
@@ -52,6 +57,7 @@ function stripZeros(digits: string): string {
 export function parseSearchQuery(raw: string): ParsedSearch {
   const words: string[] = [];
   let number: NumberToken | null = null;
+  let numberAsWord: string | null = null;
   for (const part of normalizeQuery(raw).split(' ')) {
     if (part === '') continue;
     const match: RegExpExecArray | null = number === null ? NUMBER_TOKEN.exec(part) : null;
@@ -61,11 +67,12 @@ export function parseSearchQuery(raw: string): ParsedSearch {
         digits: stripZeros(match[2]),
         total: match[3] === undefined ? null : Number(match[3]),
       };
+      numberAsWord = match[3] === undefined ? foldText(part) : null;
     } else {
       words.push(foldText(part));
     }
   }
-  return { words, number };
+  return { words, number, numberAsWord };
 }
 
 /** Does a stored collector number equal the token (leading zeros ignored, prefix must match)? */

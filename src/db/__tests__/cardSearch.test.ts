@@ -9,6 +9,8 @@ beforeEach(() => {
     [
       { id: 'zsv10.5b', name: 'Black Bolt', releaseDate: '2025-07-18', printedTotal: 86, ptcgoCode: 'BLK' },
       { id: 'sv1', name: 'Scarlet & Violet', releaseDate: '2023-03-31', printedTotal: 198, ptcgoCode: 'SVI' },
+      { id: 'sv3', name: 'Obsidian Flames', releaseDate: '2023-08-11', printedTotal: 197, ptcgoCode: 'SV3' },
+      { id: 'sv3pt5', name: '151', releaseDate: '2023-09-22', printedTotal: 165, ptcgoCode: 'MEW' },
       { id: 'swsh12.5', name: 'Crown Zenith', releaseDate: '2023-01-20', printedTotal: 159, ptcgoCode: null },
     ],
     [
@@ -17,6 +19,9 @@ beforeEach(() => {
       { id: 'sv1-15', setId: 'sv1', number: '015', name: 'Pikachu', variants: ['normal'] },
       { id: 'sv1-1', setId: 'sv1', number: '001', name: 'Flabébé', variants: ['normal'] },
       { id: 'sv1-2', setId: 'sv1', number: '002', name: 'Black Bolt Fan', variants: ['normal'] },
+      { id: 'sv3-25', setId: 'sv3', number: '025', name: 'Pikachu', variants: ['normal'] },
+      { id: 'sv3pt5-1', setId: 'sv3pt5', number: '001', name: 'Bulbasaur', variants: ['normal'] },
+      { id: 'sv3pt5-151', setId: 'sv3pt5', number: '151', name: 'Mew', variants: ['normal'] },
       { id: 'swsh12.5-GG01', setId: 'swsh12.5', number: 'GG01', name: 'Snivy', variants: ['normal'] },
       { id: 'swsh12.5-TG12', setId: 'swsh12.5', number: 'TG12', name: 'Mew', variants: ['normal'] },
     ],
@@ -59,6 +64,17 @@ describe('searchCardsByQuery', () => {
   it('matches prefixed numbers without a total', async () => {
     expect(await ids('TG12')).toEqual(['swsh12.5-TG12']);
     expect(await ids('gg01')).toEqual(['swsh12.5-GG01']);
+  });
+
+  it('lets a code-like token match the set code as well as a number', async () => {
+    expect(await ids('Pikachu sv3')).toEqual(['sv3-25']);
+    expect(await ids('sv3')).toContain('sv3-25');
+  });
+
+  it('lets 151 match the set named 151 and card number 151', async () => {
+    const result = await ids('151');
+    expect(result).toContain('sv3pt5-151');
+    expect(result).toContain('sv3pt5-1');
   });
 
   it('treats wildcards and quotes as literal text', async () => {

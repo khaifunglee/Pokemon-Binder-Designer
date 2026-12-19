@@ -81,7 +81,7 @@ export async function searchCardsByQuery(
   raw: string,
   limit = 50,
 ): Promise<CardSearchHit[]> {
-  const { words, number } = parseSearchQuery(raw);
+  const { words, number, numberAsWord } = parseSearchQuery(raw);
   if (words.length === 0 && number === null) return [];
 
   const conds: SQL[] = [];
@@ -97,7 +97,24 @@ export async function searchCardsByQuery(
   }
   if (number !== null) {
     const forms = numberForms(number);
-    conds.push(sql`UPPER(${cards.number}) IN (${sql.join(forms.map((form) => sql`${form}`), sql`, `)})`);
+    const numberCond = sql`UPPER(${cards.number}) IN (${sql.join(forms.map((form) => sql`${form}`), sql`, `)})`;
+    if (numberAsWord === null) {
+      conds.push(numberCond);
+    } else {
+      // `sv3` or `151` may be a set code or set name rather than a collector number. Whole-word
+      // matching keeps a bare "5" from hitting the set named "151".
+      const exact = escapeLike(numberAsWord);
+      const wordLike = (column: SQL) =>
+        sql`(${column} LIKE ${exact} ESCAPE '\\' OR ${column} LIKE ${`${exact} %`} ESCAPE '\\'
+          OR ${column} LIKE ${`% ${exact}`} ESCAPE '\\' OR ${column} LIKE ${`% ${exact} %`} ESCAPE '\\')`;
+      conds.push(
+        sql`(${numberCond}
+          OR ${wordLike(folded(cards.name))}
+          OR ${wordLike(folded(sets.name))}
+          OR LOWER(${sets.ptcgoCode}) = ${numberAsWord}
+          OR LOWER(${sets.id}) = ${numberAsWord})`,
+      );
+    }
     if (number.total !== null) conds.push(sql`${sets.printedTotal} = ${number.total}`);
   }
   const nameRank =

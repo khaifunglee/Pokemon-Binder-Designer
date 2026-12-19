@@ -45,6 +45,7 @@ describe('parseSearchQuery', () => {
     expect(parseSearchQuery('seismitoad 105/086')).toEqual({
       words: ['seismitoad'],
       number: { prefix: '', digits: '105', total: 86 },
+      numberAsWord: null,
     });
   });
 
@@ -54,16 +55,22 @@ describe('parseSearchQuery', () => {
     expect(parseSearchQuery('GG01').number).toEqual({ prefix: 'GG', digits: '1', total: null });
   });
 
+  it('keeps a code-like token as a possible word too, unless it has a total', () => {
+    expect(parseSearchQuery('Pikachu SV3')).toMatchObject({ words: ['pikachu'], numberAsWord: 'sv3' });
+    expect(parseSearchQuery('151').numberAsWord).toBe('151');
+    expect(parseSearchQuery('105/086').numberAsWord).toBeNull();
+  });
+
   it('keeps an all-zero number as 0', () => {
     expect(parseSearchQuery('000').number?.digits).toBe('0');
   });
 
   it('returns nothing for a blank query', () => {
-    expect(parseSearchQuery('   ')).toEqual({ words: [], number: null });
+    expect(parseSearchQuery('   ')).toEqual({ words: [], number: null, numberAsWord: null });
   });
 
   it('treats a long-prefixed token as a word', () => {
-    expect(parseSearchQuery('Porygon2')).toEqual({ words: ['porygon2'], number: null });
+    expect(parseSearchQuery('Porygon2')).toEqual({ words: ['porygon2'], number: null, numberAsWord: null });
   });
 
   it('folds accents and case in words', () => {
