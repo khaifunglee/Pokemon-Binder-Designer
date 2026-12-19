@@ -28,6 +28,7 @@ a binder or the whole collection exports as a CSV that re-imports into the app.
   match without a total. `ptcgoCode` is nullable and simply doesn't match when null.
 - A bare number-like token with no `/total` (`151`, `sv3`) is also tried as a word: it matches the set
   code, the set id and whole words in set and card names, as well as the collector number.
+  Words are space-delimited, so `151` does not match "Scarlet & Violet—151" or "(151)".
 - Ordering: cards whose name contains all the words rank above cards matched only through the set
   name/code; then newest set first, then collector number. Limit 50 as now. *My call.*
 - Where it appears:

@@ -517,6 +517,9 @@ Each step gets its own plan → approval → tested commits.
     the picker and checklists, and some sets show no images (e.g. Pitch Black, MEP promos). Revisit
     the image source with #10 and #15.
 41. **Cameo cards data** stays backlog (#9); 8d's hand-added cards cover it manually.
+42. **Apostrophe-insensitive search** (added 2026-12-19). A typed straight apostrophe doesn't match
+    the curly ’ in about 63 catalogue names (e.g. "Bill’s Analysis"); fold ’ to ' in both the JS
+    and SQL folds.
 
 ### Deferred minors (low risk, from reviews)
 

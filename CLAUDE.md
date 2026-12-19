@@ -71,7 +71,7 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - Accounts, auth, cloud sync, any backend (Phase 2); shareable web links (PNG export only)
 - AI features (Phase 2); camera card scanning (Phase 3)
 - Backlog only: merged slots + custom slot images, Pokédex gaps prompt, want lists for
-  collection binders, cameo cards, checklist rapid-tap lag fix
+  collection binders, cameo cards, checklist rapid-tap lag fix, apostrophe-insensitive search
 
 ## Workflow
 
