@@ -3,6 +3,8 @@ import {
   binderBadges,
   orderOwnedVariants,
   pocketBadges,
+  pocketedVariantsByCard,
+  stackedVariantsBySlot,
   variantBadgeLabel,
 } from '../badges';
 
@@ -148,5 +150,85 @@ describe('binderBadges', () => {
   it('gives no + badges anywhere with stacking off', () => {
     const result = binderBadges([pocket('a', 'c1', 'normal'), pocket('c', 'c1', 'reverseHolofoil')], owned, false);
     expect(result).toEqual(new Map([['a', []], ['c', ['RH']]]));
+  });
+});
+
+describe('pocketedVariantsByCard', () => {
+  it.each([
+    {
+      name: 'collects the variants that have a pocket, per card',
+      pockets: [
+        { cardId: 'a', variant: 'normal' },
+        { cardId: 'a', variant: 'reverseHolofoil' },
+        { cardId: 'b', variant: 'holofoil' },
+      ],
+      expected: { a: ['normal', 'reverseHolofoil'], b: ['holofoil'] },
+    },
+    {
+      name: 'ignores empty pockets and null variants',
+      pockets: [
+        { cardId: null, variant: 'normal' },
+        { cardId: 'a', variant: null },
+      ],
+      expected: {},
+    },
+    {
+      name: 'counts a repeated print once',
+      pockets: [
+        { cardId: 'a', variant: 'normal' },
+        { cardId: 'a', variant: 'normal' },
+      ],
+      expected: { a: ['normal'] },
+    },
+  ])('$name', ({ pockets, expected }) => {
+    const result = Object.fromEntries(
+      [...pocketedVariantsByCard(pockets)].map(([cardId, variants]) => [cardId, [...variants].sort()]),
+    );
+    expect(result).toEqual(expected);
+  });
+});
+
+describe('stackedVariantsBySlot', () => {
+  const RH = 'reverseHolofoil';
+  const owned = new Map([['a', ['normal', RH, 'holofoil']]]);
+
+  it.each([
+    {
+      name: 'two copies of a card: only the stack pocket gets stacked variants',
+      pockets: [
+        { slotId: 's0', cardId: 'a', variant: 'normal' },
+        { slotId: 's1', cardId: 'a', variant: 'normal' },
+      ],
+      expected: { s0: [RH, 'holofoil'] },
+    },
+    {
+      name: 'removes variants that have their own pocket',
+      pockets: [
+        { slotId: 's0', cardId: 'a', variant: 'normal' },
+        { slotId: 's1', cardId: 'a', variant: RH },
+      ],
+      expected: { s0: ['holofoil'] },
+    },
+    {
+      name: 'a null-variant stack pocket keeps every owned variant (the export drops the base print itself)',
+      pockets: [{ slotId: 's0', cardId: 'a', variant: null }],
+      // Nothing is pocketed, so every owned variant stays; the export drops the base print itself.
+      expected: { s0: ['normal', RH, 'holofoil'] },
+    },
+    {
+      name: 'the stack pocket is the first pocket with a variant, not the first copy in slot order',
+      pockets: [
+        { slotId: 's0', cardId: 'a', variant: null },
+        { slotId: 's1', cardId: 'a', variant: 'normal' },
+      ],
+      expected: { s1: [RH, 'holofoil'] },
+    },
+    {
+      name: 'skips empty pockets',
+      pockets: [{ slotId: 's0', cardId: null, variant: null }],
+      expected: {},
+    },
+  ])('$name', ({ pockets, expected }) => {
+    expect(Object.fromEntries(stackedVariantsBySlot(pockets, owned))).toEqual(expected);
   });
 });

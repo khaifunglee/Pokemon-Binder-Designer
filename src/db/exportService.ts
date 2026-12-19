@@ -108,7 +108,8 @@ export async function exportBinderEntries(db: Db, binderId: string): Promise<Exp
     .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
   // With stacking on, the owned variants of a placed card sit in its stack pocket as badges
   // without slot rows of their own; they are part of what the binder holds, so they are exported
-  // too. Same rule as the pocket badges: only the stack pocket, skipping variants with a pocket.
+  // too. This follows variantStacking only, not the show-variant-badges display setting: the CSV
+  // records what the binder holds, not what is displayed. Same rule as the pocket badges: only the stack pocket, skipping variants with a pocket.
   const ownedByCard = binderRow.variantStacking ? loadOwnedVariantsByCard(db, binderId) : new Map<string, string[]>();
   const stackedBySlot = stackedVariantsBySlot(pockets, ownedByCard);
   const baseVariantByCard = await loadBaseVariants(db, [...ownedByCard.keys()]);

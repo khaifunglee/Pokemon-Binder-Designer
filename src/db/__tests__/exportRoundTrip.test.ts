@@ -41,6 +41,8 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
+const byVariant = (a: (string | number)[], b: (string | number)[]) => String(a[0]).localeCompare(String(b[0]));
+
 async function roundTrip(entries: Awaited<ReturnType<typeof exportCollectionEntries>>) {
   const parsed = parseImportCsv(buildCollectionCsv(entries));
   expect(parsed.format).toBe('tcgplayer');
@@ -94,7 +96,7 @@ describe('CSV export round trip', () => {
     fillSlot(t.raw, 'plain-p0-s0', 'zsv10.5b-105', 'normal');
 
     const stacked = await exportBinderEntries(t.db, 'stacked');
-    expect(stacked.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+    expect(stacked.map((e) => [e.variant, e.quantity]).sort(byVariant)).toEqual([
       ['normal', 1],
       ['reverseHolofoil', 1],
     ]);
@@ -110,7 +112,7 @@ describe('CSV export round trip', () => {
     fillSlot(t.raw, 'dupes-p0-s1', 'zsv10.5b-105', 'normal');
 
     const entries = await exportBinderEntries(t.db, 'dupes');
-    expect(entries.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+    expect(entries.map((e) => [e.variant, e.quantity]).sort(byVariant)).toEqual([
       ['normal', 2],
       ['reverseHolofoil', 1],
     ]);
@@ -124,7 +126,20 @@ describe('CSV export round trip', () => {
     fillSlot(t.raw, 'own-pockets-p0-s1', 'zsv10.5b-105', 'reverseHolofoil');
 
     const entries = await exportBinderEntries(t.db, 'own-pockets');
-    expect(entries.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+    expect(entries.map((e) => [e.variant, e.quantity]).sort(byVariant)).toEqual([
+      ['normal', 1],
+      ['reverseHolofoil', 1],
+    ]);
+  });
+
+  it('does not duplicate the base print when the stack pocket has no variant set', async () => {
+    own(t.raw, 'zsv10.5b-105', 'normal');
+    own(t.raw, 'zsv10.5b-105', 'reverseHolofoil');
+    seedBinder(t.raw, 'unset', 1, true);
+    fillSlot(t.raw, 'unset-p0-s0', 'zsv10.5b-105', null);
+
+    const entries = await exportBinderEntries(t.db, 'unset');
+    expect(entries.map((e) => [e.variant, e.quantity]).sort(byVariant)).toEqual([
       ['normal', 1],
       ['reverseHolofoil', 1],
     ]);
