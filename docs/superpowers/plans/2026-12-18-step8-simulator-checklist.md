@@ -20,8 +20,28 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 13. **Import still works.** Import your TCGplayer CSV into a throwaway binder → preview → import → cards placed.
 14. **Stats edge cases.** Open any template's Stats: unchanged. (The "Nothing in this scope yet" and "This binder no longer exists." texts can't be reached from the UI; skip.)
 
-## 8b: quick improvements
-(added by 8b)
+## 8b: quick improvements (`feat/step8b-qol`)
+
+1. **Picker search (cards).** In "4b test" tap an empty pocket → the set list's search box reads "Search name, set or number (e.g. Pikachu 025/165)". Type `seismitoad 105/086` → one row, Seismitoad, subtitle "Black Bolt · #105". Tap it → the binder shows with Seismitoad in that pocket.
+2. **Picker search (name only still works).** Empty pocket → type `pikachu` → rows from several sets, each with its set name. Clear the box (the ✕ button) → the set list returns.
+3. **Picker search inside a set.** Empty pocket → tap "Black Bolt" → the search box reads "Search this set by name or number" → type `105` → only the Seismitoad row (and any other #105) shows. Type `zzz` → "No matches" text. Go back.
+4. **Checklist search.** Home → tap "Checklists" (top right) → type `seismitoad 105/086` in the search box → one row, Seismitoad, subtitle "Black Bolt · #105". Tap the row → the ✓ appears; tap it again → it clears.
+5. **Checklist variant menu from search.** In the same search results, long-press Seismitoad → the variant menu opens as a bottom sheet → Cancel.
+6. **Checklist search inside a set.** Checklists → tap "Black Bolt" → type `105` → the rows filter to #105. Type `zzz` → "No cards match." Clear → full list back.
+7. **Home summary and labels.** Home top line reads "N binders · M cards owned" (M counts each owned card and variant once). Each row's second line starts with "Template" or "Collection", then the layout and "pockets/page" (e.g. "Collection · 3x3 · 9 pockets/page").
+8. **Home filter.** Tap "Template" → only template binders show; "Collection" → only collection binders; "All" → everything. Pick a filter, leave the app (close it fully) and reopen → the same filter is still selected.
+9. **Home sort.** Tap "Sort: Last modified ▾" → a bottom sheet lists Last modified, Date created, Name (A–Z) → pick Name (A–Z) → rows alphabetical. Pick Date created → newest-created first.
+10. **Home search.** Type `4b` in "Search binders by name" → only "4b test" (and "4b test (copy)" if still there) show. Type `zzzz` → "No binders match" / "Change the filter or the search." Clear.
+11. **Last modified is real.** Sort by Last modified. Place one card in "me06 complete" (a template) → the binder does not jump to the top by itself. Place a card in a collection binder (e.g. a lower row) → that binder moves to the top.
+12. **New 4x3 binder.** Home ＋ → Collection → name "4x3 test" → the layout chips include 4x3 → pick 4x3 → Create. Open it: 4 columns by 3 rows (12 pockets per page). Drop a card in a pocket and tap "Page 1 / N" → the page tools still open.
+13. **4x3 template.** Home ＋ → Template → the layout step lists 4x3 → cancel (or finish with a Pokédex scope and check it shows 4 columns by 3 rows).
+14. **Colour sort: full art first.** In a collection binder with mixed rarities, ⇅ → Colour → wait for the preview ("Working out colours…" clears) → within each colour group, Illustration Rare, Special Illustration Rare, and Ultra Rare cards come before common, uncommon and plain rare cards. The group keeps its pages (no new page at the boundary). Apply is optional; cancel if you don't want to change the binder.
+15. **Export a binder as CSV.** Home ⋯ on "4b test" → "Export as CSV" → the share sheet opens with a .csv file → Save to Files → cancel the sheet.
+16. **Export the collection as CSV.** Settings → "Export collection as CSV" → share sheet → Save to Files. Open the saved file in Files → first line is `Product Line,Set Name,Product Name,Number,Rarity,Condition,Printing,Total Quantity`; a card shows as Pokemon, a set name, Near Mint, Total Quantity 1 (2 when you have spares).
+17. **CSV round trip.** Home ⋯ on "4b test" → Import CSV… → pick the file from step 15 → the preview lists every row as matched with no problems → Cancel (or import into a throwaway binder and check the cards are placed).
+18. **Stats missing sort (set).** Open "me06 master" → Stats → on Missing, tap "Sort: Set + number ▾" → sheet lists Set + number, Price high to low, Price low to high, Pokédex number, Print date (newest first), Name → pick Price high to low → priced cards first, unpriced cards last. Pick Price low to high → lowest priced first, unpriced still last.
+19. **Stats missing sort (Pokédex).** Open "Pokédex 906–1025" → Stats → Sort → Pokédex number → rows in dex order. Pick Name → alphabetical. Leave the sort; go back and reopen Stats → it resets to Set + number (the choice is not saved).
+20. **Backup with a 4x3 binder.** Settings → Backups → make a new backup → it succeeds. Restore it → "4x3 test" is still there with 4 columns by 3 rows.
 
 ## 8c: prices on collection binders
 (added by 8c)

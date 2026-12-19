@@ -9,7 +9,7 @@ that sits between them.
 PokéBinder is an offline-first **React Native / Expo mobile app** for Pokémon TCG
 collectors. It mirrors physical card binders digitally:
 
-- Create binders with a pocket layout (2x2 / 3x3 / 3x4 / 4x4) and pages.
+- Create binders with a pocket layout (2x2 / 3x3 / 3x4 / 4x3 / 4x4) and pages.
 - Fill pockets with cards: search or browse by set, drag & drop, tap-to-place,
   CSV import (TCGplayer / pkmnbindr / Collectr), or **mirror capture**, which
   walks a real binder pocket by pocket.
@@ -46,7 +46,7 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 ```
 App.tsx                 Startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
 index.ts                Expo entry
-drizzle/                SQL migrations 0000–0008 + migrations.js (bundled into the app)
+drizzle/                SQL migrations 0000–0010 + migrations.js (bundled into the app)
 drizzle.config.ts       drizzle-kit config (dialect sqlite, driver expo)
 babel/metro config      Inline-import .sql files so migrations ship in the bundle
 src/
@@ -73,6 +73,7 @@ src/
     ratesService.ts                         FX rates + display currency (app_settings); validates and writes rates atomically
     backupService.ts    Backup I/O: write/list/share/prune files, atomic restore
     rawExport.ts        Schema-agnostic raw export (SELECT *) behind a narrow reader, so tests can run it
+    exportService.ts    CSV export rows: exportCollectionEntries (whole collection), exportBinderEntries (one binder); read-only
     repairService.ts    Startup repair of binder names stored before name cleaning (names only)
     appendPages.ts      Append empty pages inside a transaction (stacking off, import)
     templateService.ts  Template binders: create + pocket sync, owned toggle, acknowledge, restore order;
@@ -81,6 +82,7 @@ src/
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
     binder/             layout, provision, dnd, stacking, sort, organize (sequences + plans), ownedList (By set / Newest first),
+                        homeList (home page: filter, sort, name search, "N binders · M cards owned"),
                         completion, diff (move engine), moveText (phrasing),
                         badges (pocket variant badges + labels), groupKeys (group keys,
                         labels, saved group order), rarity (ladder from real TCGdex rarities),
@@ -104,10 +106,14 @@ src/
                         species (species index, dex fallback by name), pockets (canonical
                         order + append plan), ownership (pocket owned state), restoreOrder
                         (re-sort plan for the move list), pocketView (shown card + pending list),
-                        stats (completion, missing list, cost-to-complete)
+                        stats (completion, missing list, cost-to-complete), statsSort (six missing-list
+                        sort keys, unpriced last in price sorts; reused by 8c)
     prices/             freshness (which cards need a price refresh; 24h TTL)
     settings.ts         Setting keys + parseBoolSetting (placeMarksOwned, showVariantBadges)
-    search.ts currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
+    search.ts           Search parser: number tokens (105, 105/086, TG12) vs words; name, set and number matching
+    export/             csv (RFC 4180 escaping, formula-injection guard), collectionCsv (TCGplayer columns,
+                        printing names inverse of the import's variant map)
+    currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (BinderPager shared with templates, PageGrid, DragOverlay, PageTurnOverlay,
@@ -119,7 +125,9 @@ src/
     cards/              card picker (sets → cards), CardFace (image or name/number placeholder),
                         image cache helpers, placement
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
-    checklist/          per-set checklists with optimistic multi-tap toggles
+    checklist/          per-set checklists with optimistic multi-tap toggles; ChecklistRow (shared row, set name
+                        subtitle in search results), useVariantMenu (long-press variant sheet)
+    export/             exportCsv.ts: binder and collection CSV share sheet (expo-sharing)
     import/             CSV import flow (also "import to collection only")
     template/           create wizard + set/Pokédex/artist scope pickers, setup, species
                         cards, TemplateBinderView (greyscale missing pockets), PendingSheet,
@@ -177,6 +185,8 @@ App → useDbReady
       schema version 9, UPGRADES[8] = addTemplateColumns)
      (0009 renames sort 'colour' to 'energy-type', adds group_order, colour_override and
       card_colours; backup schema version 10, UPGRADES[9] = addStep7Columns)
+     (0010 is a no-op comment-only migration for the 4x3 layout; it moves the backup schema
+      version to 11 so older apps refuse a 4x3 backup as "newer version", not "damaged")
      then repairStoredData(): clean binder names only (no-op on clean data; failure
      never blocks start; one "Data adjusted" alert)
   2. not onboarded → OnboardingScreen: runOnboarding()
