@@ -23,15 +23,16 @@ import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { CARD_IMAGE_CACHE_POLICY } from './images';
-import { placeIntoSlot } from './placement';
+import { addExtraUsesVariants, pickCard } from './pickTarget';
 import { variantLabel } from './variantLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PickerSets'>;
 
 export function PickerSetsScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
-  // Add-card mode (no slot) is wired in a later task.
-  const slotId = 'slotId' in route.params ? route.params.slotId : null;
+  const params = route.params;
+  // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
+  const canChooseVariant = 'slotId' in params || addExtraUsesVariants(db, binderId);
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
@@ -63,21 +64,19 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     };
   }, [query, searching]);
 
-  const pick = (card: CardRow, variant?: string) => {
-    if (slotId === null) return;
-    placeIntoSlot(db, binderId, slotId, card, variant);
-    navigation.goBack();
+  const pick = async (card: CardRow, variant?: string) => {
+    if (await pickCard(db, params, card, variant)) navigation.goBack();
   };
 
   const pickVariant = (card: CardRow) => {
-    if (card.variants.length < 2) return;
+    if (!canChooseVariant || card.variants.length < 2) return;
     // OptionSheet, not Alert: Android drops alert buttons past the third.
     setSheet({
       title: card.name,
       message: 'Choose a variant',
       options: card.variants.map((variant) => ({
         label: variantLabel(variant),
-        onPress: () => pick(card, variant),
+        onPress: () => void pick(card, variant),
       })),
     });
   };
@@ -106,7 +105,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
           renderItem={({ item: { card: item, setName } }) => (
             <Pressable
               style={styles.row}
-              onPress={() => pick(item)}
+              onPress={() => void pick(item)}
               onLongPress={() => pickVariant(item)}
             >
               <Image
@@ -135,9 +134,9 @@ export function PickerSetsScreen({ route, navigation }: Props) {
               onPress={() =>
                 navigation.navigate(
                   'PickerCards',
-                  slotId === null
-                    ? { binderId, addExtra: true, setId: item.id }
-                    : { binderId, slotId, setId: item.id },
+                  'slotId' in params
+                    ? { binderId, slotId: params.slotId, setId: item.id }
+                    : { binderId, addExtra: true, setId: item.id },
                 )
               }
             >

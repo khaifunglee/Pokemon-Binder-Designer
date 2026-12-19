@@ -19,7 +19,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { CardFace } from './CardFace';
-import { placeIntoSlot } from './placement';
+import { addExtraUsesVariants, pickCard } from './pickTarget';
 import { variantLabel } from './variantLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PickerCards'>;
@@ -28,8 +28,13 @@ const COLUMNS = 3;
 
 export function PickerCardsScreen({ route, navigation }: Props) {
   const { binderId, setId } = route.params;
-  // Add-card mode (no slot) is wired in a later task.
-  const slotId = 'slotId' in route.params ? route.params.slotId : null;
+  const params = route.params;
+  // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
+  const canChooseVariant = 'slotId' in params || addExtraUsesVariants(db, binderId);
+  const pick = async (card: CardRow, variant?: string) => {
+    // Back past the set picker to the binder; stay put when the add was refused.
+    if (await pickCard(db, params, card, variant)) navigation.pop(2);
+  };
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,25 +102,17 @@ export function PickerCardsScreen({ route, navigation }: Props) {
         renderItem={({ item }) => (
           <Pressable
             style={{ width: cardWidth }}
-            onPress={() => {
-              if (slotId === null) return;
-              placeIntoSlot(db, binderId, slotId, item);
-              navigation.pop(2); // back past the set picker to the binder
-            }}
+            onPress={() => void pick(item)}
             onLongPress={() => {
               // Variant choice; a plain tap places the default variant.
-              if (item.variants.length < 2) return;
+              if (!canChooseVariant || item.variants.length < 2) return;
               // OptionSheet, not Alert: Android drops alert buttons past the third.
               setSheet({
                 title: item.name,
                 message: 'Choose a variant',
                 options: item.variants.map((variant) => ({
                   label: variantLabel(variant),
-                  onPress: () => {
-                    if (slotId === null) return;
-                    placeIntoSlot(db, binderId, slotId, item, variant);
-                    navigation.pop(2);
-                  },
+                  onPress: () => void pick(item, variant),
                 })),
               });
             }}
