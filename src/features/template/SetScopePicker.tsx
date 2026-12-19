@@ -6,7 +6,7 @@ import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { browsableSet } from '../../db/cards';
 import { db } from '../../db/client';
 import { sets } from '../../db/schema';
-import { normalizeQuery } from '../../lib/search';
+import { normalizeQuery, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { TemplateScope } from '../../lib/template/scope';
 import { pickerStyles as styles } from './pickerStyles';
 
@@ -45,6 +45,7 @@ export function SetScopePicker({ onChange }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
       />
       <View style={styles.segmentRow}>
         {(['complete', 'master'] as const).map((option) => (

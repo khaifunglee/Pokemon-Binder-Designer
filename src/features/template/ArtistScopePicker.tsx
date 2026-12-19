@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'r
 import { db } from '../../db/client';
 import { listArtists } from '../../db/templateService';
 import { errorSummary } from '../../lib/errorSummary';
+import { SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { ArtistEntry } from '../../lib/template/artists';
 import type { TemplateScope } from '../../lib/template/scope';
 import { pickerStyles as styles } from './pickerStyles';
@@ -51,6 +52,7 @@ export function ArtistScopePicker({ onChange }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
       />
       <FlatList
         data={visibleArtists}
