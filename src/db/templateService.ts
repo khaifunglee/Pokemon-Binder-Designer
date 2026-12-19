@@ -24,7 +24,15 @@ import {
   withExtras,
   type PocketKey,
 } from '../lib/template/pockets';
-import { parseTemplateScope, type TemplateExtra, type TemplateScope } from '../lib/template/scope';
+import {
+  MAX_TEMPLATE_EXTRAS,
+  extrasUseVariants,
+  isFlexibleScope,
+  parseTemplateScope,
+  type FlexibleScope,
+  type TemplateExtra,
+  type TemplateScope,
+} from '../lib/template/scope';
 import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/template/species';
 import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
@@ -378,46 +386,118 @@ export async function syncTemplatePockets(
   const { scope } = readTemplateBinder(db, binderId);
   const { natural } = await catalogueFor(db, scope, catalogue);
 
-  return db.transaction((tx) => {
-    const { binder } = readTemplateBinder(tx, binderId);
-    const pockets = readPocketsSync(tx, binder, scope.type);
-    const missing = missingPocketKeys(
-      pockets.map((pocket) => pocket.key),
-      natural,
+  return db.transaction((tx) => ({ pocketsAdded: appendMissingPocketsSync(tx, binderId, natural) }));
+}
+
+/** Appends pockets for natural keys the binder lacks; returns how many were added. */
+function appendMissingPocketsSync(tx: Tx, binderId: string, natural: readonly PocketKey[]): number {
+  const { binder, scope } = readTemplateBinder(tx, binderId);
+  const pockets = readPocketsSync(tx, binder, scope.type);
+  const missing = missingPocketKeys(
+    pockets.map((pocket) => pocket.key),
+    natural,
+  );
+  if (missing.length === 0) return 0;
+
+  const { slotsPerPage } = layoutSpec(binder.layout);
+  // Only unkeyed slots at the very end of the last page are free to reuse.
+  const lastPageStart = Math.max(0, pockets.length - slotsPerPage);
+  let firstFreeOrdinal = pockets.length;
+  while (firstFreeOrdinal > lastPageStart && pockets[firstFreeOrdinal - 1].key.kind === 'none') {
+    firstFreeOrdinal--;
+  }
+  const reusableSlotIds = pockets.slice(firstFreeOrdinal).map((pocket) => pocket.slotId);
+  const reusedCount = Math.min(reusableSlotIds.length, missing.length);
+  const appendCount = missing.length - reusedCount;
+  const pagesToAdd = Math.ceil(appendCount / slotsPerPage);
+
+  // Checked before any write: past these limits the next backup would not restore.
+  assertGrowthFits(tx, binderId, pagesToAdd, slotsPerPage);
+
+  const targetSlotIds = reusableSlotIds.slice(0, reusedCount);
+  if (appendCount > 0) {
+    for (const slotId of appendPagesForSlotsSync(tx, binderId, appendCount)) {
+      targetSlotIds.push(slotId);
+    }
+  }
+  // seenCardId stays null so an already-owned new card shows up as "Put in".
+  missing.forEach((key, i) => {
+    tx.update(slots)
+      .set({ ...slotValuesForKey(key), seenCardId: null })
+      .where(eq(slots.id, targetSlotIds[i]))
+      .run();
+  });
+  // No updated_at bump: this runs on its own when the catalogue grows, and the home list's
+  // "Last modified" order must only change for things the user did.
+  return missing.length;
+}
+
+export const ALREADY_IN_BINDER_MESSAGE = 'Already in this binder.';
+const EXTRAS_FULL_MESSAGE = `This binder already has ${MAX_TEMPLATE_EXTRAS} added cards.`;
+
+function readFlexibleBinder(tx: Tx | Db, binderId: string): { binder: BinderRow; scope: FlexibleScope } {
+  const { binder, scope } = readTemplateBinder(tx, binderId);
+  if (!isFlexibleScope(scope)) throw new Error(`binder ${binderId} does not take added cards`);
+  return { binder, scope };
+}
+
+function writeScopeSync(tx: Tx, binderId: string, scope: FlexibleScope): void {
+  // Same guard as restore: never store a scope that would not parse back.
+  if (!parseTemplateScope(scope)) throw new Error('refusing to store an invalid template scope');
+  tx.update(binders).set({ templateScope: scope, updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+}
+
+/** Adds a hand-added card (one pocket per chosen variant in a Pokémon master set) at the end. */
+export async function addTemplateExtra(
+  db: Db,
+  binderId: string,
+  cardId: string,
+  variant: string | null,
+): Promise<void> {
+  const { scope } = readFlexibleBinder(db, binderId);
+  const [card] = await db.select({ variants: cards.variants }).from(cards).where(eq(cards.id, cardId));
+  if (!card) throw new Error(`card ${cardId} not found`);
+  if (extrasUseVariants(scope)) {
+    // parseTemplateScope needs a real variant here, so a card with no variants cannot be added.
+    if (variant === null || !card.variants.includes(variant)) throw new Error(`variant ${String(variant)} is not one of the card's variants`);
+  } else if (variant !== null) {
+    throw new Error('this binder does not use variants for added cards');
+  }
+  const { inScope } = await loadScopeCatalogue(db, scope);
+
+  db.transaction((tx) => {
+    // A concurrent add may have landed while the catalogue loaded, so decide on the stored scope.
+    const { binder, scope: current } = readFlexibleBinder(tx, binderId);
+    const newKey: PocketKey = { kind: 'card', cardId, variant };
+    const newId = pocketKeyId(newKey);
+    const pocketIds = new Set(readPocketsSync(tx, binder, current.type).map((pocket) => pocketKeyId(pocket.key)));
+    const alreadyThere = withExtras(inScope, current.extras).some((key) => pocketKeyId(key) === newId);
+    if (alreadyThere || pocketIds.has(newId)) throw new UserFacingError(ALREADY_IN_BINDER_MESSAGE);
+    if (current.extras.length >= MAX_TEMPLATE_EXTRAS) throw new UserFacingError(EXTRAS_FULL_MESSAGE);
+
+    const extras = [...current.extras, { cardId, variant }];
+    writeScopeSync(tx, binderId, { ...current, extras });
+    appendMissingPocketsSync(tx, binderId, withExtras(inScope, extras));
+  });
+}
+
+/** Empties the pocket of a hand-added card and drops it from the scope; other pockets stay put. */
+export async function removeTemplateExtra(db: Db, binderId: string, slotId: string): Promise<void> {
+  const { scope } = readFlexibleBinder(db, binderId);
+  const { extraIds } = await loadScopeCatalogue(db, scope);
+
+  db.transaction((tx) => {
+    const { binder, scope: current } = readFlexibleBinder(tx, binderId);
+    const pocket = readPocketsSync(tx, binder, current.type).find((candidate) => candidate.slotId === slotId);
+    if (!pocket) throw new Error(`slot ${slotId} is not in binder ${binderId}`);
+    const keyId = pocketKeyId(pocket.key);
+    if (!extraIds.has(keyId)) throw new Error('only added cards can be removed');
+
+    const extras = current.extras.filter(
+      (extra) => pocketKeyId({ kind: 'card', cardId: extra.cardId, variant: extra.variant }) !== keyId,
     );
-    if (missing.length === 0) return { pocketsAdded: 0 };
-
-    const { slotsPerPage } = layoutSpec(binder.layout);
-    // Only unkeyed slots at the very end of the last page are free to reuse.
-    const lastPageStart = Math.max(0, pockets.length - slotsPerPage);
-    let firstFreeOrdinal = pockets.length;
-    while (firstFreeOrdinal > lastPageStart && pockets[firstFreeOrdinal - 1].key.kind === 'none') {
-      firstFreeOrdinal--;
-    }
-    const reusableSlotIds = pockets.slice(firstFreeOrdinal).map((pocket) => pocket.slotId);
-    const reusedCount = Math.min(reusableSlotIds.length, missing.length);
-    const appendCount = missing.length - reusedCount;
-    const pagesToAdd = Math.ceil(appendCount / slotsPerPage);
-
-    // Checked before any write: past these limits the next backup would not restore.
-    assertGrowthFits(tx, binderId, pagesToAdd, slotsPerPage);
-
-    const targetSlotIds = reusableSlotIds.slice(0, reusedCount);
-    if (appendCount > 0) {
-      for (const slotId of appendPagesForSlotsSync(tx, binderId, appendCount)) {
-        targetSlotIds.push(slotId);
-      }
-    }
-    // seenCardId stays null so an already-owned new card shows up as "Put in".
-    missing.forEach((key, i) => {
-      tx.update(slots)
-        .set({ ...slotValuesForKey(key), seenCardId: null })
-        .where(eq(slots.id, targetSlotIds[i]))
-        .run();
-    });
-    // No updated_at bump: this runs on its own when the catalogue grows, and the home list's
-    // "Last modified" order must only change for things the user did.
-    return { pocketsAdded: missing.length };
+    tx.update(slots).set({ cardId: null, variant: null, seenCardId: null }).where(eq(slots.id, slotId)).run();
+    writeScopeSync(tx, binderId, { ...current, extras });
   });
 }
 
