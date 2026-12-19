@@ -99,6 +99,20 @@ describe('CSV export round trip', () => {
     expect(resolution.problems).toEqual([]);
   });
 
+  it('exports the first owned variant in canonical order for an unkeyed pocket', async () => {
+    const id = await createTemplateBinder(t.db, {
+      name: 'Black Bolt',
+      layout: '3x3',
+      scope: { type: 'set', setId: 'zsv10.5b', mode: 'complete' },
+    });
+    // 'holofoil' sorts after '1stEditionHolofoil' alphabetically, but comes first canonically.
+    own(t.raw, 'zsv10.5b-1', '1stEditionHolofoil');
+    own(t.raw, 'zsv10.5b-1', 'holofoil');
+
+    const entries = await exportBinderEntries(t.db, id);
+    expect(entries.map((e) => [e.cardName, e.variant])).toEqual([['Mr. Mime, "the" mime', 'holofoil']]);
+  });
+
   it('exports an empty collection as a header-only file', async () => {
     expect(await exportCollectionEntries(t.db)).toEqual([]);
   });
@@ -107,6 +121,7 @@ describe('CSV export round trip', () => {
     t.raw.exec('PRAGMA foreign_keys = OFF');
     own(t.raw, 'ghost-1', 'normal');
     await expect(exportCollectionEntries(t.db)).rejects.toThrow('not in the catalogue');
+    await expect(exportCollectionEntries(t.db)).rejects.toThrow(/ghost-1.*normal/);
   });
 });
 

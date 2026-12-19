@@ -24,7 +24,9 @@ async function shareEntries(load: () => Promise<ExportEntry[]>, fileStem: string
     }
     // Builds the whole file first, so a row that can't be written fails the export rather than vanishing.
     const csv = buildCollectionCsv(entries);
-    fileUri = `${FileSystem.cacheDirectory ?? ''}${fileStem}.csv`;
+    // Unique per export so two exports (or a stale file) can never share or delete each other's copy.
+    const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    fileUri = `${FileSystem.cacheDirectory ?? ''}${fileStem}-${uniqueSuffix}.csv`;
     await FileSystem.writeAsStringAsync(fileUri, csv);
     await Sharing.shareAsync(fileUri, {
       mimeType: 'text/csv',
@@ -32,18 +34,38 @@ async function shareEntries(load: () => Promise<ExportEntry[]>, fileStem: string
       dialogTitle: 'Export as CSV',
     });
   } catch (e) {
-    console.warn('[export] csv export failed', errorSummary(e));
-    Alert.alert("Couldn't export", 'Something went wrong. Nothing was exported.');
+    // Our own export errors carry only catalogue ids ("export: card sv1-5 ..."), so they are safe to log and show.
+    const ownMessage = e instanceof Error && e.message.startsWith('export: ') ? e.message : null;
+    console.warn('[export] csv export failed', ownMessage ?? errorSummary(e));
+    const detail = ownMessage === null ? '' : `\n\n${ownMessage.slice('export: '.length)}`;
+    Alert.alert("Couldn't export", `Something went wrong. Nothing was exported.${detail}`);
   } finally {
     // Only cache copies are deleted; the shared copy lives on wherever the user sent it.
     if (fileUri !== null) await deletePickedFileCopy(fileUri);
   }
 }
 
+let exportRunning = false;
+
+/** True while an export is in progress; callers ignore taps then. */
+export function isExportRunning(): boolean {
+  return exportRunning;
+}
+
+async function guarded(run: () => Promise<void>): Promise<void> {
+  if (exportRunning) return;
+  exportRunning = true;
+  try {
+    await run();
+  } finally {
+    exportRunning = false;
+  }
+}
+
 export function exportCollectionCsv(): Promise<void> {
-  return shareEntries(() => exportCollectionEntries(db), 'pokebinder-collection');
+  return guarded(() => shareEntries(() => exportCollectionEntries(db), 'pokebinder-collection'));
 }
 
 export function exportBinderCsv(binder: { id: string; name: string }): Promise<void> {
-  return shareEntries(() => exportBinderEntries(db, binder.id), `pokebinder-${csvFileStem(binder.name)}`);
+  return guarded(() => shareEntries(() => exportBinderEntries(db, binder.id), `pokebinder-${csvFileStem(binder.name)}`));
 }

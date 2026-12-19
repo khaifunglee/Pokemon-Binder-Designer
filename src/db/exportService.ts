@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 
+import { KNOWN_VARIANTS } from '../lib/tcgdex/mappers';
 import type { ExportEntry } from '../lib/export/collectionCsv';
 import type { Db } from './client';
 import { binders, cards, collection, pages, sets, slots } from './schema';
@@ -41,9 +42,9 @@ async function toEntries(db: Db, prints: readonly Print[]): Promise<ExportEntry[
   const merged = new Map<string, ExportEntry>();
   for (const print of prints) {
     const card = cardById.get(print.cardId);
-    if (!card) throw new Error(`export: card ${print.cardId} is not in the catalogue`);
+    if (!card) throw new Error(`export: card ${print.cardId} (variant ${print.variant ?? 'default'}) is not in the catalogue`);
     const set = setById.get(card.setId);
-    if (!set) throw new Error(`export: set ${card.setId} is not in the catalogue`);
+    if (!set) throw new Error(`export: set ${card.setId} (card ${card.id}, variant ${print.variant ?? 'default'}) is not in the catalogue`);
     const variant = print.variant ?? card.variants[0] ?? 'normal';
     const key = `${card.id}::${variant}`;
     const existing = merged.get(key);
@@ -52,6 +53,7 @@ async function toEntries(db: Db, prints: readonly Print[]): Promise<ExportEntry[
       continue;
     }
     merged.set(key, {
+      cardId: card.id,
       setName: set.name,
       printedTotal: set.printedTotal,
       cardName: card.name,
@@ -98,6 +100,15 @@ export async function exportBinderEntries(db: Db, binderId: string): Promise<Exp
   return toEntries(db, prints);
 }
 
+/** The owned variant that comes first in the app's canonical order (unknown ones last, alphabetical). */
+function firstOwnedVariant(owned: ReadonlySet<string>): string {
+  const rank = (variant: string): number => {
+    const index = (KNOWN_VARIANTS as readonly string[]).indexOf(variant);
+    return index === -1 ? KNOWN_VARIANTS.length : index;
+  };
+  return [...owned].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))[0];
+}
+
 async function exportTemplateEntries(db: Db, binderId: string): Promise<ExportEntry[]> {
   const state = await getTemplateState(db, binderId);
   const ownedRows = await db.select().from(collection);
@@ -121,7 +132,7 @@ async function exportTemplateEntries(db: Db, binderId: string): Promise<ExportEn
       if (owned.has(wanted)) prints.push({ cardId, variant: wanted, quantity: 1 });
       continue;
     }
-    const [firstOwned] = [...owned].sort();
+    const firstOwned = firstOwnedVariant(owned);
     prints.push({ cardId, variant: firstOwned, quantity: 1 });
   }
   return toEntries(db, prints);
