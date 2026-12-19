@@ -12,9 +12,10 @@ import {
 
 import { db } from '../../db/client';
 import { loadOwnedList } from '../../db/statsService';
-import { ownedBySet, ownedNewestFirst } from '../../lib/binder/ownedList';
+import { ownedBySet, ownedSortItem } from '../../lib/binder/ownedList';
 import type { OwnedRow } from '../../lib/binder/ownedList';
 import { errorSummary } from '../../lib/errorSummary';
+import { sortStatsItems } from '../../lib/template/statsSort';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
 
@@ -36,7 +37,7 @@ export function OwnedListScreen({ route, navigation }: Props) {
     let cancelled = false;
     void loadOwnedList(db, binderId)
       .then((loaded) => {
-        if (!cancelled) setRows(loaded);
+        if (!cancelled) setRows(loaded.rows);
       })
       .catch((e: unknown) => {
         console.warn('[owned] load failed', errorSummary(e));
@@ -48,7 +49,7 @@ export function OwnedListScreen({ route, navigation }: Props) {
   }, [binderId]);
 
   const sections = useMemo(() => (rows ? ownedBySet(rows) : []), [rows]);
-  const newestFirst = useMemo(() => (rows ? ownedNewestFirst(rows) : []), [rows]);
+  const newestFirst = useMemo(() => (rows ? sortStatsItems(rows, 'print-date', ownedSortItem) : []), [rows]);
 
   if (loadFailed) {
     return (
