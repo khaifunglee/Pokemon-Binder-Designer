@@ -42,6 +42,10 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 18. **Stats missing sort (set).** Open "me06 master" → Stats → on Missing, tap "Sort: Set + number ▾" → sheet lists Set + number, Price high to low, Price low to high, Pokédex number, Print date (newest first), Name → pick Price high to low → priced cards first, unpriced cards last. Pick Price low to high → lowest priced first, unpriced still last.
 19. **Stats missing sort (Pokédex).** Open "Pokédex 906–1025" → Stats → Sort → Pokédex number → rows in dex order. Pick Name → alphabetical. Leave the sort; go back and reopen Stats → it resets to Set + number (the choice is not saved).
 20. **Backup with a 4x3 binder.** Settings → Backups → make a new backup → it succeeds. Restore it → "4x3 test" is still there with 4 columns by 3 rows.
+21. **Fresh install.** Delete the app from the Simulator, install this build → onboarding runs and the catalogue syncs → the app opens with no migration error.
+22. **Upgrade from the step-8a build.** Install the 8a build (`feat/step8a`), create a binder and own a few cards, then install this build over it → the app opens and the binder and collection are intact. Migration 0010 is comment-only; if the Expo migrator rejects it (startup error), change the file to `SELECT 1;`.
+23. **Pokédex template, Set + number sort.** Open "Pokédex 906–1025" → Stats → Missing → sort is "Set + number" → empty pockets (no card chosen yet) show without a crash and sit in a sensible place, not scrambled between real cards.
+24. **Search by set code or name.** In the card picker type `Pikachu sv3` (or another set's code) → Pikachu from that set shows; type `151` → cards from the set "151" and card #151 both show.
 
 ## 8c: prices on collection binders
 (added by 8c)
