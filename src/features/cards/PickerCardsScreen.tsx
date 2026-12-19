@@ -27,7 +27,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'PickerCards'>;
 const COLUMNS = 3;
 
 export function PickerCardsScreen({ route, navigation }: Props) {
-  const { binderId, slotId, setId } = route.params;
+  const { binderId, setId } = route.params;
+  // Add-card mode (no slot) is wired in a later task.
+  const slotId = 'slotId' in route.params ? route.params.slotId : null;
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,6 +98,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
           <Pressable
             style={{ width: cardWidth }}
             onPress={() => {
+              if (slotId === null) return;
               placeIntoSlot(db, binderId, slotId, item);
               navigation.pop(2); // back past the set picker to the binder
             }}
@@ -109,6 +112,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
                 options: item.variants.map((variant) => ({
                   label: variantLabel(variant),
                   onPress: () => {
+                    if (slotId === null) return;
                     placeIntoSlot(db, binderId, slotId, item, variant);
                     navigation.pop(2);
                   },

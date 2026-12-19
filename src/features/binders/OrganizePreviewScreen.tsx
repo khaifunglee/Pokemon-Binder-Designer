@@ -16,9 +16,10 @@ import {
 import { readCardFacesSync } from '../../db/cards';
 import type { CardFaceInfo } from '../../db/cards';
 import { db } from '../../db/client';
-import { applyOrganizePlan, buildOrganizePlan } from '../../db/organize';
+import { applyOrganizePlan, planOrganize } from '../../db/organize';
+import { isFlexibleTemplateBinder } from '../../db/binderGuards';
 import type { OrganizePlan } from '../../db/organize';
-import { binders } from '../../db/schema';
+import { binders, collection } from '../../db/schema';
 import type { BinderLayout, SortStrategy } from '../../db/schema';
 import { GROUPED_STRATEGIES, tailKeys } from '../../lib/binder/groupKeys';
 import type { GroupedStrategy } from '../../lib/binder/groupKeys';
@@ -27,6 +28,8 @@ import { pageMoves } from '../../lib/binder/pageMoves';
 import { buildPreview, pendingColourNote } from '../../lib/binder/preview';
 import type { PreviewPage, PreviewPocket, PreviewSection } from '../../lib/binder/preview';
 import { errorSummary } from '../../lib/errorSummary';
+import { ownedLookupFrom } from '../../lib/template/ownership';
+import type { OwnedLookup } from '../../lib/template/ownership';
 import type { RootStackParamList } from '../../navigation/types';
 import { useColourStore } from '../../state/colourStore';
 import { CardFace } from '../cards/CardFace';
@@ -34,7 +37,8 @@ import { requestColourWork } from '../colour/colourQueue';
 import { GroupChipStrip } from './GroupChipStrip';
 import { CARD_ASPECT } from './PageGrid';
 import { PreviewPageDetail } from './PreviewPageDetail';
-import { STRATEGY_LABELS } from './strategyLabels';
+import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
+import { strategyLabel } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'OrganizePreview'>;
 type OrganizeStrategy = Exclude<SortStrategy, 'custom'>;
@@ -61,6 +65,8 @@ interface Snapshot {
   rows: OverviewRow[];
   faces: Map<string, CardFaceInfo>;
   layout: BinderLayout;
+  /** Template binders only: what the collection owns, so missing cards draw in greyscale. */
+  owned: OwnedLookup | null;
   /** Colour store version the plan was built against; a newer one offers Refresh. */
   readingsVersion: number;
 }
@@ -82,16 +88,25 @@ function overviewRows(sections: PreviewSection[]): OverviewRow[] {
   return rows;
 }
 
-function buildSnapshot(
+async function buildSnapshot(
   binderId: string,
   strategy: OrganizeStrategy,
   groupOrder: readonly string[] | undefined,
-): Snapshot {
+): Promise<Snapshot> {
   const readingsVersion = useColourStore.getState().readingsVersion;
-  const plan = buildOrganizePlan(db, binderId, strategy, groupOrder);
+  const plan = await planOrganize(db, binderId, strategy, groupOrder);
   const { sections, summary } = buildPreview(plan);
-  const [binder] = db.select({ layout: binders.layout }).from(binders).where(eq(binders.id, binderId)).all();
+  const [binder] = db
+    .select({ layout: binders.layout, kind: binders.kind })
+    .from(binders)
+    .where(eq(binders.id, binderId))
+    .all();
   if (!binder) throw new Error(`binder ${binderId} not found`);
+  // Template pockets hold every card in scope, owned or not; the preview greys the missing ones.
+  const owned =
+    binder.kind === 'template'
+      ? ownedLookupFrom(await db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection))
+      : null;
   const cardIds = plan.target.flatMap((contents) => (contents === null ? [] : [contents.cardId]));
   return {
     plan,
@@ -100,6 +115,7 @@ function buildSnapshot(
     rows: overviewRows(sections),
     faces: readCardFacesSync(db, cardIds),
     layout: binder.layout,
+    owned,
     readingsVersion,
   };
 }
@@ -115,23 +131,27 @@ interface MiniPageProps {
   pocketWidth: number;
   pocketHeight: number;
   faces: ReadonlyMap<string, CardFaceInfo>;
+  owned: OwnedLookup | null;
   onOpen(pageNumber: number): void;
 }
 
 function MiniPocket({
   pocket,
   face,
+  owned,
   width,
   height,
 }: {
   pocket: PreviewPocket;
   face: CardFaceInfo | undefined;
+  owned: OwnedLookup | null;
   width: number;
   height: number;
 }) {
   if (pocket.contents === null) return <View style={[styles.miniPocket, styles.miniEmpty, { width, height }]} />;
+  const Face = owned && !owned.owns(pocket.contents.cardId, pocket.contents.variant) ? GreyscaleCardFace : CardFace;
   return (
-    <CardFace
+    <Face
       name={face?.name ?? null}
       number={null}
       imageUri={face?.imageSmallUri ?? null}
@@ -141,7 +161,7 @@ function MiniPocket({
   );
 }
 
-const MiniPage = memo(function MiniPage({ page, cols, pocketWidth, pocketHeight, faces, onOpen }: MiniPageProps) {
+const MiniPage = memo(function MiniPage({ page, cols, pocketWidth, pocketHeight, faces, owned, onOpen }: MiniPageProps) {
   const gridWidth = cols * pocketWidth + (cols - 1) * MINI_GAP;
   return (
     <Pressable
@@ -156,6 +176,7 @@ const MiniPage = memo(function MiniPage({ page, cols, pocketWidth, pocketHeight,
               key={slot}
               pocket={pocket}
               face={pocket.contents ? faces.get(pocket.contents.cardId) : undefined}
+              owned={owned}
               width={pocketWidth}
               height={pocketHeight}
             />
@@ -174,7 +195,16 @@ const MiniPage = memo(function MiniPage({ page, cols, pocketWidth, pocketHeight,
 export function OrganizePreviewScreen({ route, navigation }: Props) {
   const { binderId, strategy, returnPage } = route.params;
   const { width: windowWidth } = useWindowDimensions();
-  const label = STRATEGY_LABELS.find(([value]) => value === strategy)?.[1] ?? strategy;
+  // Read once: a binder's kind and scope never change while its preview is open.
+  const [flexibleTemplate] = useState(() => {
+    const [binder] = db
+      .select({ kind: binders.kind, templateScope: binders.templateScope })
+      .from(binders)
+      .where(eq(binders.id, binderId))
+      .all();
+    return binder ? isFlexibleTemplateBinder(binder) : false;
+  });
+  const label = strategyLabel(strategy, flexibleTemplate);
   const grouped = isGroupedStrategy(strategy);
 
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -222,21 +252,24 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
       // A 3,000-card binder takes a moment to plan; let "Sorting…" paint first.
       afterNextPaint(() => {
         if (!mountedRef.current || token !== buildTokenRef.current) return;
-        let next: Snapshot;
-        try {
-          next = buildSnapshot(binderId, strategy, order);
-        } catch (e) {
-          failAndLeave(e);
-          return;
-        }
-        if (groupOrderRef.current === null && isGroupedStrategy(strategy)) {
-          const tail = tailKeys(strategy);
-          const keys = (next.plan.groupOrder ?? []).filter((key) => !tail.includes(key));
-          groupOrderRef.current = keys;
-          setGroupOrder(keys);
-        }
-        setSnapshot(next);
-        setBuilding(false);
+        buildSnapshot(binderId, strategy, order).then(
+          (next) => {
+            // The plan is async now, so re-check: a newer build or a closed screen wins.
+            if (!mountedRef.current || token !== buildTokenRef.current) return;
+            if (groupOrderRef.current === null && isGroupedStrategy(strategy)) {
+              const tail = tailKeys(strategy);
+              const keys = (next.plan.groupOrder ?? []).filter((key) => !tail.includes(key));
+              groupOrderRef.current = keys;
+              setGroupOrder(keys);
+            }
+            setSnapshot(next);
+            setBuilding(false);
+          },
+          (e: unknown) => {
+            if (!mountedRef.current || token !== buildTokenRef.current) return;
+            failAndLeave(e);
+          },
+        );
       });
     },
     [binderId, strategy, failAndLeave],
@@ -326,6 +359,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
             pocketWidth={pocketWidth}
             pocketHeight={pocketHeight}
             faces={snapshot?.faces ?? EMPTY_FACES}
+            owned={snapshot?.owned ?? null}
             onOpen={openPage}
           />
         ))}
@@ -387,6 +421,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
           initialIndex={detailIndex}
           layout={snapshot.layout}
           faces={snapshot.faces}
+          owned={snapshot.owned}
           onClose={() => setDetailIndex(null)}
         />
       )}

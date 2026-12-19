@@ -24,7 +24,6 @@ import {
   stackVariants,
   unstackVariants,
 } from '../../db/stackingService';
-import type { GridGeometry } from '../../lib/binder/dnd';
 import { deletePageMessage } from '../../lib/binder/pageOps';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
@@ -40,7 +39,7 @@ import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { ColourStatusLine } from '../colour/ColourStatusLine';
 import { buildColourGroupSheet, colourGroupEntryLabel } from '../colour/colourGroupMenu';
-import { GRID_GAP, pocketSize } from './spreadLayout';
+import { GRID_GAP, pagerGridGeometry, pocketSize } from './spreadLayout';
 import { STRATEGY_LABELS } from './strategyLabels';
 import { useBinderDrag } from './useBinderDrag';
 import { useBinderSpread } from './useBinderSpread';
@@ -112,31 +111,6 @@ function requestStackingChange(binderId: string, stacking: boolean): void {
       ],
     );
   }
-}
-
-/**
- * The page grid's place inside the pager (the grid is centred in each page), for overlays
- * drawn in the pager's own coordinates.
- */
-function pagerGridGeometry(
-  cols: number,
-  rows: number,
-  pocketWidth: number,
-  pocketHeight: number,
-  pagerWidth: number,
-  pagerHeight: number,
-): GridGeometry {
-  const gridWidth = cols * pocketWidth + (cols - 1) * GRID_GAP;
-  const gridHeight = rows * pocketHeight + (rows - 1) * GRID_GAP;
-  return {
-    originX: (pagerWidth - gridWidth) / 2,
-    originY: (pagerHeight - gridHeight) / 2,
-    pocketWidth,
-    pocketHeight,
-    gap: GRID_GAP,
-    rows,
-    cols,
-  };
 }
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;

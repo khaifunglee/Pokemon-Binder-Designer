@@ -29,7 +29,9 @@ import { variantLabel } from './variantLabels';
 type Props = NativeStackScreenProps<RootStackParamList, 'PickerSets'>;
 
 export function PickerSetsScreen({ route, navigation }: Props) {
-  const { binderId, slotId } = route.params;
+  const { binderId } = route.params;
+  // Add-card mode (no slot) is wired in a later task.
+  const slotId = 'slotId' in route.params ? route.params.slotId : null;
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
@@ -62,6 +64,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   }, [query, searching]);
 
   const pick = (card: CardRow, variant?: string) => {
+    if (slotId === null) return;
     placeIntoSlot(db, binderId, slotId, card, variant);
     navigation.goBack();
   };
@@ -130,11 +133,12 @@ export function PickerSetsScreen({ route, navigation }: Props) {
             <Pressable
               style={styles.row}
               onPress={() =>
-                navigation.navigate('PickerCards', {
-                  binderId,
-                  slotId,
-                  setId: item.id,
-                })
+                navigation.navigate(
+                  'PickerCards',
+                  slotId === null
+                    ? { binderId, addExtra: true, setId: item.id }
+                    : { binderId, slotId, setId: item.id },
+                )
               }
             >
               <Image

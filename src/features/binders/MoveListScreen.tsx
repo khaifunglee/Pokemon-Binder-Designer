@@ -1,5 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
+import { eq } from 'drizzle-orm';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,7 +12,9 @@ import {
   View,
 } from 'react-native';
 
+import { isFlexibleTemplateBinder } from '../../db/binderGuards';
 import { db } from '../../db/client';
+import { binders } from '../../db/schema';
 import { computeMovePlan } from '../../db/movePlan';
 import type { OrganizeMovePlan, TemplateMovePlan } from '../../db/movePlan';
 import { applyOrganizePlan, autoOrganize } from '../../db/organize';
@@ -22,7 +25,7 @@ import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
 import { requestColourWork } from '../colour/colourQueue';
-import { STRATEGY_LABELS } from './strategyLabels';
+import { strategyLabel } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ResortMoves'>;
 
@@ -47,6 +50,15 @@ export function MoveListScreen({ route, navigation }: Props) {
   const [plan, setPlan] = useState<TemplateMovePlan | OrganizeMovePlan | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
+  // Read once: a binder's kind and scope never change while its move list is open.
+  const [flexibleTemplate] = useState(() => {
+    const [binder] = db
+      .select({ kind: binders.kind, templateScope: binders.templateScope })
+      .from(binders)
+      .where(eq(binders.id, binderId))
+      .all();
+    return binder ? isFlexibleTemplateBinder(binder) : false;
+  });
 
   useEffect(() => {
     // Cards without a colour reading go under "Not sorted yet"; start working them out so the
@@ -59,7 +71,7 @@ export function MoveListScreen({ route, navigation }: Props) {
       title:
         strategy === null
           ? 'Restore order'
-          : `Re-sort: ${STRATEGY_LABELS.find(([s]) => s === strategy)?.[1] ?? strategy}`,
+          : `Re-sort: ${strategyLabel(strategy, flexibleTemplate)}`,
     });
     const planPromise =
       strategy === null
@@ -71,7 +83,7 @@ export function MoveListScreen({ route, navigation }: Props) {
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     });
-  }, [binderId, strategy, navigation]);
+  }, [binderId, strategy, navigation, flexibleTemplate]);
 
   const steps = useMemo<StepVM[]>(() => {
     if (!plan) return [];

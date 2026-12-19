@@ -29,7 +29,8 @@ import type { HomeFilter, HomeSort } from '../../lib/settings';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { BinderFormModal } from './BinderFormModal';
-import { STRATEGY_LABELS } from './strategyLabels';
+import { isFlexibleTemplateBinder } from '../../db/binderGuards';
+import { strategyLabelsFor } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
 import { showFailure } from '../template/showFailure';
 import { exportBinderCsv } from '../export/exportCsv';
@@ -163,7 +164,9 @@ export function BinderListScreen() {
       options: [
         { label: 'Rename', onPress: () => setRenaming(binder) },
         { label: 'Import to collection only…', onPress: () => navigation.navigate('Import') },
-        { label: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
+        isFlexibleTemplateBinder(binder)
+          ? { label: 'Physical re-sort…', onPress: () => showResortStrategies(binder) }
+          : { label: 'Restore order', onPress: () => void restoreTemplateOrder(binder) },
         { label: 'Export as CSV', onPress: () => void exportBinderCsv(binder) },
         { label: 'Delete', destructive: true, onPress: () => confirmDelete(binder) },
       ],
@@ -173,7 +176,7 @@ export function BinderListScreen() {
   const showResortStrategies = (binder: BinderRow) => {
     setSheet({
       title: 'Re-sort your physical binder by',
-      options: STRATEGY_LABELS.map(([strategy, label]) => ({
+      options: strategyLabelsFor(isFlexibleTemplateBinder(binder)).map(([strategy, label]) => ({
         label,
         onPress: () => navigation.navigate('ResortMoves', { binderId: binder.id, strategy }),
       })),

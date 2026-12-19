@@ -8,7 +8,9 @@ import { GROUP_LABELS } from '../../lib/binder/groupKeys';
 import { layoutSpec } from '../../lib/binder/layout';
 import type { PocketContents } from '../../lib/binder/organize';
 import type { PreviewPage } from '../../lib/binder/preview';
+import type { OwnedLookup } from '../../lib/template/ownership';
 import { CardFace } from '../cards/CardFace';
+import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
 import { CARD_ASPECT } from './PageGrid';
 
 const PAGE_PADDING = 16;
@@ -23,6 +25,8 @@ interface Props {
   initialIndex: number;
   layout: BinderLayout;
   faces: ReadonlyMap<string, CardFaceInfo>;
+  /** Template binders: cards the collection doesn't own show in greyscale. */
+  owned: OwnedLookup | null;
   onClose(): void;
 }
 
@@ -30,15 +34,17 @@ interface DetailPocketProps {
   contents: PocketContents | null;
   moved: boolean;
   face: CardFaceInfo | undefined;
+  owned: OwnedLookup | null;
   width: number;
   height: number;
 }
 
-function DetailPocket({ contents, moved, face, width, height }: DetailPocketProps) {
+function DetailPocket({ contents, moved, face, owned, width, height }: DetailPocketProps) {
   if (contents === null) return <View style={[styles.pocket, styles.emptyPocket, { width, height }]} />;
+  const Face = owned && !owned.owns(contents.cardId, contents.variant) ? GreyscaleCardFace : CardFace;
   return (
     <View style={[styles.pocket, { width, height }, moved && styles.moved]}>
-      <CardFace
+      <Face
         name={face?.name ?? null}
         number={face?.number ?? null}
         imageUri={face?.imageSmallUri ?? null}
@@ -53,7 +59,7 @@ function DetailPocket({ contents, moved, face, width, height }: DetailPocketProp
  * One preview page at full size, swipeable to its neighbours. Before shows today's pockets,
  * After the re-sorted ones with moved cards outlined.
  */
-export function PreviewPageDetail({ pages, initialIndex, layout, faces, onClose }: Props) {
+export function PreviewPageDetail({ pages, initialIndex, layout, faces, owned, onClose }: Props) {
   const [view, setView] = useState<DetailView>('after');
   const [index, setIndex] = useState(initialIndex);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -85,6 +91,7 @@ export function PreviewPageDetail({ pages, initialIndex, layout, faces, onClose 
                   contents={pocket?.contents ?? null}
                   moved={pocket?.moved ?? false}
                   face={pocket?.contents ? faces.get(pocket.contents.cardId) : undefined}
+                  owned={owned}
                   width={pocketWidth}
                   height={pocketHeight}
                 />
