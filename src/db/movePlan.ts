@@ -1,7 +1,9 @@
 import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import type { DiffPocket, Instruction } from '../lib/binder/diff';
 import type { Db } from './client';
+import { assertCollectionBinder, isFlexibleTemplateBinder } from './binderGuards';
 import { prepareBinderOrganizePlan } from './organize';
+import { readBinderSync } from './organizeSlots';
 import type { OrganizePlan } from './organize';
 import type { SortStrategy } from './schema';
 import { getTemplateState } from './templateService';
@@ -38,6 +40,10 @@ export async function computeMovePlan(
   binderId: string,
   strategy: Exclude<SortStrategy, 'custom'>,
 ): Promise<OrganizeMovePlan> {
+  // Set and Pokédex templates keep Restore order; their refusal message is unchanged.
+  const binder = readBinderSync(db, binderId);
+  if (!isFlexibleTemplateBinder(binder)) assertCollectionBinder(binder);
+
   const { plan, organizeSlots, sleeved } = await prepareBinderOrganizePlan(db, binderId, strategy);
 
   // A physical list assumes the binder on screen matches the real one; unacknowledged cards would not be in it.
