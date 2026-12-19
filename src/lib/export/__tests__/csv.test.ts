@@ -1,4 +1,4 @@
-import { escapeCsvField, toCsv } from '../csv';
+import { escapeCsvField, guardFormula, toCsv } from '../csv';
 import { parseCsv } from '../../import/csv';
 
 describe('escapeCsvField', () => {
@@ -13,12 +13,28 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField('a\nb')).toBe('"a\nb"');
   });
 
-  it.each(['=SUM(A1)', '+1', '-2', '@cmd'])('prefixes %s with an apostrophe', (value) => {
-    expect(escapeCsvField(value)).toBe(`'${value}`);
+  it('does not alter formula-looking values; guarding is the caller\'s choice', () => {
+    expect(escapeCsvField('-2')).toBe('-2');
+  });
+});
+
+describe('guardFormula', () => {
+  it.each(['=SUM(A1)', '+1', '-2', '@cmd', '\tcmd', '\rcmd'])('prefixes %j with an apostrophe', (value) => {
+    expect(guardFormula(value)).toBe(`'${value}`);
   });
 
-  it('prefixes first and then quotes when both apply', () => {
-    expect(escapeCsvField('=A1,B1')).toBe('"\'=A1,B1"');
+  it.each([' =SUM(A1)', '  @cmd', '\n+1'])('checks the first non-whitespace character of %j', (value) => {
+    expect(guardFormula(value)).toBe(`'${value}`);
+  });
+
+  it('leaves ordinary text alone', () => {
+    expect(guardFormula('Pikachu')).toBe('Pikachu');
+    expect(guardFormula('')).toBe('');
+    expect(guardFormula('   ')).toBe('   ');
+  });
+
+  it('prefixes first and then quoting applies', () => {
+    expect(escapeCsvField(guardFormula('=A1,B1'))).toBe('"\'=A1,B1"');
   });
 });
 

@@ -1,4 +1,4 @@
-import { normalizeVariant, normalizeNumber } from '../../import/formats';
+import { normalizeVariant, normalizeNumber, parseImportCsv } from '../../import/formats';
 import { KNOWN_VARIANTS } from '../../tcgdex/mappers';
 import { buildCollectionCsv, csvFileStem, EXPORT_HEADER, formatCardNumber, printingForVariant } from '../collectionCsv';
 
@@ -68,5 +68,47 @@ describe('csvFileStem', () => {
     expect(csvFileStem('../../etc/passwd')).toBe('etc-passwd');
     expect(csvFileStem('???')).toBe('binder');
     expect(csvFileStem('a'.repeat(100))).toHaveLength(40);
+  });
+});
+
+describe('buildCollectionCsv formula guard', () => {
+  const entry = {
+    setName: '=HYPERLINK("x")',
+    printedTotal: 0,
+    cardName: '@evil',
+    number: '-5',
+    rarity: null,
+    variant: 'normal',
+    quantity: 1,
+  };
+
+  it('guards the free-text columns, set name and product name', () => {
+    const [, row] = buildCollectionCsv([entry]).split('\r\n');
+    expect(row).toContain("\"'=HYPERLINK(\"\"x\"\")\"");
+    expect(row).toContain(",'@evil,");
+  });
+
+  it('does not guard the Number column', () => {
+    const [, row] = buildCollectionCsv([entry]).split('\r\n');
+    expect(row).toContain(',-5,');
+  });
+
+  it('round trips a guarded name through the importer', () => {
+    const parsed = parseImportCsv(buildCollectionCsv([entry]));
+    expect(parsed.rows[0].name).toBe('@evil');
+    expect(parsed.rows[0].setName).toBe('=HYPERLINK("x")');
+  });
+});
+
+describe('printingForVariant error', () => {
+  it('names the variant in the error', () => {
+    expect(() => printingForVariant('mystery')).toThrow('mystery');
+  });
+});
+
+describe('buildCollectionCsv unknown variant', () => {
+  it('reports the card id and variant', () => {
+    const entry = { cardId: 'sv1-5', setName: 'S', printedTotal: 0, cardName: 'C', number: '5', rarity: null, variant: 'mystery', quantity: 1 };
+    expect(() => buildCollectionCsv([entry])).toThrow(/sv1-5.*mystery/);
   });
 });

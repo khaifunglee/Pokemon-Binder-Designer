@@ -1,14 +1,25 @@
 /**
- * CSV writer (RFC 4180). Values that a spreadsheet would run as a formula get a leading
- * apostrophe, so a hostile card or binder name can't execute when the file is opened.
+ * CSV writer (RFC 4180). Free-text columns go through guardFormula first, so a hostile card or
+ * binder name can't run as a formula when the file is opened. Numeric columns are left alone.
  */
 
-const FORMULA_STARTS = ['=', '+', '-', '@'];
+const FORMULA_STARTS = ['=', '+', '-', '@', '\t', '\r'];
+
+/** Prefixes an apostrophe when the first non-whitespace (or the first) character starts a formula. */
+export function guardFormula(value: string): string {
+  const firstVisible = value.trimStart()[0];
+  const risky = [value[0], firstVisible].some((char) => char !== undefined && FORMULA_STARTS.includes(char));
+  return risky ? `'${value}` : value;
+}
+
+/** Undoes guardFormula on import, so a re-imported name matches the catalogue again. */
+export function stripFormulaGuard(value: string): string {
+  return value.startsWith("'") && guardFormula(value.slice(1)) !== value.slice(1) ? value.slice(1) : value;
+}
 
 export function escapeCsvField(value: string): string {
-  const safe = FORMULA_STARTS.some((start) => value.startsWith(start)) ? `'${value}` : value;
-  if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
-  return safe;
+  if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
 }
 
 /** Header plus rows, CRLF-terminated lines as RFC 4180 specifies. */

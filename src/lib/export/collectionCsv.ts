@@ -1,7 +1,9 @@
-import { toCsv } from './csv';
+import { guardFormula, toCsv } from './csv';
 
 /** One printed card + variant to write out. */
 export interface ExportEntry {
+  /** Only for error messages. */
+  cardId?: string;
   setName: string;
   /** 0 when the set has no printed total. */
   printedTotal: number;
@@ -45,6 +47,15 @@ export function printingForVariant(variant: string): string {
   return PRINTINGS[variant];
 }
 
+/** Same as printingForVariant, but the error names the card so the user and the log can find it. */
+function printingForEntry(entry: ExportEntry): string {
+  try {
+    return printingForVariant(entry.variant);
+  } catch {
+    throw new Error(`export: card ${entry.cardId ?? 'unknown'} has unsupported variant "${entry.variant}"`);
+  }
+}
+
 /** "086/086" for plain numbers in a set with a printed total; otherwise the number as stored. */
 export function formatCardNumber(number: string, printedTotal: number): string {
   if (!/^\d+$/.test(number) || printedTotal <= 0) return number;
@@ -56,12 +67,12 @@ export function buildCollectionCsv(entries: readonly ExportEntry[]): string {
     EXPORT_HEADER,
     entries.map((entry) => [
       'Pokemon',
-      entry.setName,
-      entry.cardName,
+      guardFormula(entry.setName),
+      guardFormula(entry.cardName),
       formatCardNumber(entry.number, entry.printedTotal),
       entry.rarity ?? '',
       'Near Mint',
-      printingForVariant(entry.variant),
+      printingForEntry(entry),
       String(entry.quantity),
     ]),
   );
