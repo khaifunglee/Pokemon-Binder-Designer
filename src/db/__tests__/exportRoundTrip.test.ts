@@ -85,6 +85,23 @@ describe('CSV export round trip', () => {
     expect(resolution.matched).toHaveLength(2);
   });
 
+  it('exports stacked variants of a stacking binder, and nothing extra when stacking is off', async () => {
+    own(t.raw, 'zsv10.5b-105', 'normal');
+    own(t.raw, 'zsv10.5b-105', 'reverseHolofoil');
+    seedBinder(t.raw, 'stacked', 1, true);
+    fillSlot(t.raw, 'stacked-p0-s0', 'zsv10.5b-105', 'normal');
+    seedBinder(t.raw, 'plain', 1, false);
+    fillSlot(t.raw, 'plain-p0-s0', 'zsv10.5b-105', 'normal');
+
+    const stacked = await exportBinderEntries(t.db, 'stacked');
+    expect(stacked.map((e) => [e.variant, e.quantity]).sort()).toEqual([
+      ['normal', 1],
+      ['reverseHolofoil', 1],
+    ]);
+    const plain = await exportBinderEntries(t.db, 'plain');
+    expect(plain.map((e) => [e.variant, e.quantity])).toEqual([['normal', 1]]);
+  });
+
   it('exports only the owned pockets of a template binder', async () => {
     const id = await createTemplateBinder(t.db, {
       name: 'Black Bolt',

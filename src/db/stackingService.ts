@@ -23,7 +23,7 @@ function loadStackSlots(db: DbOrTx, binderId: string): StackSlot[] {
 }
 
 /** Owned variants of the cards placed in this binder, in card-variant order. */
-function loadOwnedVariantsByCard(db: DbOrTx, binderId: string): Map<string, string[]> {
+export function loadOwnedVariantsByCard(db: DbOrTx, binderId: string): Map<string, string[]> {
   const rows = db
     .selectDistinct({
       cardId: collection.cardId,

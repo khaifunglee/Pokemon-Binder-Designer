@@ -4,6 +4,7 @@ import { KNOWN_VARIANTS } from '../lib/tcgdex/mappers';
 import type { ExportEntry } from '../lib/export/collectionCsv';
 import type { Db } from './client';
 import { binders, cards, collection, pages, sets, slots } from './schema';
+import { loadOwnedVariantsByCard } from './stackingService';
 import { getTemplateState } from './templateService';
 import { chunk } from './variantSources';
 
@@ -66,6 +67,15 @@ async function toEntries(db: Db, prints: readonly Print[]): Promise<ExportEntry[
   return [...merged.values()];
 }
 
+async function loadBaseVariants(db: Db, cardIds: string[]): Promise<Map<string, string>> {
+  const base = new Map<string, string>();
+  for (const ids of chunk(cardIds, READ_CHUNK_SIZE)) {
+    const rows = await db.select({ id: cards.id, variants: cards.variants }).from(cards).where(inArray(cards.id, ids));
+    for (const row of rows) if (row.variants[0] !== undefined) base.set(row.id, row.variants[0]);
+  }
+  return base;
+}
+
 /** The whole collection: one entry per collection row, 2 copies when it has spares. */
 export async function exportCollectionEntries(db: Db): Promise<ExportEntry[]> {
   const rows = await db
@@ -83,7 +93,9 @@ export async function exportCollectionEntries(db: Db): Promise<ExportEntry[]> {
  * holding it as the quantity. A template binder exports its owned pockets, one copy each.
  */
 export async function exportBinderEntries(db: Db, binderId: string): Promise<ExportEntry[]> {
-  const [binderRow] = await db.select({ kind: binders.kind }).from(binders).where(eq(binders.id, binderId));
+  const [binderRow] = await db
+    .select({ kind: binders.kind, variantStacking: binders.variantStacking })
+    .from(binders).where(eq(binders.id, binderId));
   if (!binderRow) throw new Error(`export: binder ${binderId} not found`);
   if (binderRow.kind === 'template') return exportTemplateEntries(db, binderId);
 
@@ -93,9 +105,19 @@ export async function exportBinderEntries(db: Db, binderId: string): Promise<Exp
     .innerJoin(pages, eq(slots.pageId, pages.id))
     .where(eq(pages.binderId, binderId))
     .orderBy(asc(pages.pageIndex), asc(slots.slotIndex));
+  // With stacking on, the owned variants of a placed card sit in its pocket as badges without
+  // slot rows of their own; they are part of what the binder holds, so they are exported too.
+  const stackedByCard = binderRow.variantStacking ? loadOwnedVariantsByCard(db, binderId) : new Map<string, string[]>();
+  const baseVariantByCard = await loadBaseVariants(db, [...stackedByCard.keys()]);
   const prints: Print[] = [];
   for (const pocket of pockets) {
-    if (pocket.cardId !== null) prints.push({ cardId: pocket.cardId, variant: pocket.variant, quantity: 1 });
+    if (pocket.cardId === null) continue;
+    prints.push({ cardId: pocket.cardId, variant: pocket.variant, quantity: 1 });
+    // An unset placed variant means the card's base print (see toEntries).
+    const placed = pocket.variant ?? baseVariantByCard.get(pocket.cardId) ?? 'normal';
+    for (const stacked of stackedByCard.get(pocket.cardId) ?? []) {
+      if (stacked !== placed) prints.push({ cardId: pocket.cardId, variant: stacked, quantity: 1 });
+    }
   }
   return toEntries(db, prints);
 }
