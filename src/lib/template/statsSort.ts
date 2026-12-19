@@ -18,6 +18,11 @@ export const STATS_SORT_LABELS: readonly (readonly [StatsSortKey, string])[] = [
   ['name', 'Name'],
 ];
 
+/** Pokédex templates list their missing cards by species; other scopes by set. null = scope not loaded yet. */
+export function defaultStatsSortKey(scopeType: string | null): StatsSortKey {
+  return scopeType === 'pokedex' ? 'pokedex' : 'set-number';
+}
+
 /** What the comparators read from one row (a missing pocket now, an owned card in step 8c). */
 export interface StatsSortItem {
   priceUsd: number | null;

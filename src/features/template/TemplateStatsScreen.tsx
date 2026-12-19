@@ -5,7 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import type { TemplateStatsData } from '../../db/templateStatsService';
 import { displayCost } from '../../lib/currency';
 import type { MissingPocket, UnpricedReason } from '../../lib/template/stats';
-import { sortStatsItems, STATS_SORT_LABELS } from '../../lib/template/statsSort';
+import { defaultStatsSortKey, sortStatsItems, STATS_SORT_LABELS } from '../../lib/template/statsSort';
 import type { StatsSortItem, StatsSortKey } from '../../lib/template/statsSort';
 import type { RootStackParamList } from '../../navigation/types';
 import { variantLabel } from '../cards/variantLabels';
@@ -137,7 +137,9 @@ export function TemplateStatsScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const view = useTemplateStats(binderId);
   const { data, currency, rate, pickCurrency } = view;
-  const [sortKey, setSortKey] = useState<StatsSortKey>('set-number');
+  // null until the user picks one, so the default can follow the scope once the data has loaded.
+  const [pickedSortKey, setSortKey] = useState<StatsSortKey | null>(null);
+  const sortKey = pickedSortKey ?? defaultStatsSortKey(data?.scopeType ?? null);
   const [sortSheet, setSortSheet] = useState<SheetSpec | null>(null);
   const sortedMissing = useMemo(
     () => (data === null ? [] : sortStatsItems(data.stats.missing, sortKey, (entry) => sortItemFor(entry, data))),

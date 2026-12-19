@@ -1,4 +1,4 @@
-import { sortStatsItems, STATS_SORT_LABELS } from '../statsSort';
+import { defaultStatsSortKey, sortStatsItems, STATS_SORT_LABELS } from '../statsSort';
 import type { StatsSortItem } from '../statsSort';
 
 const item = (id: string, partial: Partial<StatsSortItem>): StatsSortItem & { id: string } => ({
@@ -80,5 +80,15 @@ describe('sortStatsItems', () => {
       'Print date (newest first)',
       'Name',
     ]);
+  });
+});
+
+describe('defaultStatsSortKey', () => {
+  it('sorts Pokédex-scope templates by Pokédex number', () => {
+    expect(defaultStatsSortKey('pokedex')).toBe('pokedex');
+  });
+
+  it.each(['set', 'artist', null] as const)('keeps set + number for %s', (scopeType) => {
+    expect(defaultStatsSortKey(scopeType)).toBe('set-number');
   });
 });
