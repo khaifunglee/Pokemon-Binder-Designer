@@ -47,12 +47,20 @@ export function printingForVariant(variant: string): string {
   return PRINTINGS[variant];
 }
 
+/** A card's variant has no printing name, so its row can't be written. Callers detect it with instanceof. */
+export class UnsupportedVariantError extends Error {
+  constructor(cardId: string | undefined, variant: string) {
+    super(`export: card ${cardId ?? 'unknown'} has unsupported variant "${variant}"`);
+    this.name = 'UnsupportedVariantError';
+  }
+}
+
 /** Same as printingForVariant, but the error names the card so the user and the log can find it. */
 function printingForEntry(entry: ExportEntry): string {
   try {
     return printingForVariant(entry.variant);
   } catch {
-    throw new Error(`export: card ${entry.cardId ?? 'unknown'} has unsupported variant "${entry.variant}"`);
+    throw new UnsupportedVariantError(entry.cardId, entry.variant);
   }
 }
 

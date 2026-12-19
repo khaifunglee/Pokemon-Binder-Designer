@@ -1,6 +1,6 @@
 import { normalizeVariant, normalizeNumber, parseImportCsv } from '../../import/formats';
 import { KNOWN_VARIANTS } from '../../tcgdex/mappers';
-import { buildCollectionCsv, csvFileStem, EXPORT_HEADER, formatCardNumber, printingForVariant } from '../collectionCsv';
+import { buildCollectionCsv, csvFileStem, EXPORT_HEADER, formatCardNumber, printingForVariant, UnsupportedVariantError } from '../collectionCsv';
 
 describe('printingForVariant', () => {
   it.each(KNOWN_VARIANTS)('maps %s to a printing the import reads back', (variant) => {
@@ -129,5 +129,12 @@ describe('buildCollectionCsv unknown variant', () => {
   it('reports the card id and variant', () => {
     const entry = { cardId: 'sv1-5', setName: 'S', printedTotal: 0, cardName: 'C', number: '5', rarity: null, variant: 'mystery', quantity: 1 };
     expect(() => buildCollectionCsv([entry])).toThrow(/sv1-5.*mystery/);
+    let thrown: unknown;
+    try {
+      buildCollectionCsv([entry]);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(UnsupportedVariantError);
   });
 });

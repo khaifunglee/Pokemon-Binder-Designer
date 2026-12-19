@@ -5,7 +5,7 @@ import { Alert } from 'react-native';
 import { db } from '../../db/client';
 import { deletePickedFileCopy } from '../../db/pickedFileCopy';
 import { exportBinderEntries, exportCollectionEntries } from '../../db/exportService';
-import { buildCollectionCsv, csvFileStem } from '../../lib/export/collectionCsv';
+import { buildCollectionCsv, csvFileStem, UnsupportedVariantError } from '../../lib/export/collectionCsv';
 import type { ExportEntry } from '../../lib/export/collectionCsv';
 import { errorSummary } from '../../lib/errorSummary';
 
@@ -38,7 +38,7 @@ async function shareEntries(load: () => Promise<ExportEntry[]>, fileStem: string
     const ownMessage = e instanceof Error && e.message.startsWith('export: ') ? e.message : null;
     console.warn('[export] csv export failed', ownMessage ?? errorSummary(e));
     const detail =
-      ownMessage !== null && ownMessage.includes('has unsupported variant')
+      e instanceof UnsupportedVariantError
         ? " A card in this export has a printing the app can't write yet."
         : '';
     Alert.alert("Couldn't export", `Something went wrong. Nothing was exported.${detail}`);
