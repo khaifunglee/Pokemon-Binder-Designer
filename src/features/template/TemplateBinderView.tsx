@@ -135,7 +135,13 @@ export function TemplateBinderView({ route, navigation }: Props) {
           )
         : Promise.resolve();
       void acknowledged.then(reload).then((next) => {
-        if (!active || !next) return;
+        if (!active) return;
+        if (!next) {
+          // A failed reload leaves the moves unresolvable; drop them so the next successful
+          // focus doesn't replay a stale animation.
+          if (appliedMovesRef.current) navigation.setParams({ appliedMoves: undefined });
+          return;
+        }
         // The state is fresh now, so a pending card-move animation can resolve its slots.
         if (appliedMovesRef.current) setMovesReady(true);
         const wantsRestore = restoreOrderRef.current;
