@@ -6,7 +6,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import { runOnJS, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 
-import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
+import { edgeDirection, isHoldRelease, pocketAt } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import type { BinderPagerController } from './BinderPager';
 import type { GridPocket } from './PageGrid';
@@ -30,6 +30,11 @@ export interface BinderDragOptions<P extends GridPocket> {
   canDrag: (pocket: P) => boolean;
   /** The card was released over `target` (may be the source pocket itself). */
   onDrop: (source: P, target: P) => void;
+  /**
+   * The card was held and released over its own pocket. Templates use it to open the pocket menu,
+   * because this gesture's 350 ms hold cancels the Pressable's own long-press.
+   */
+  onHoldRelease?: (pocket: P) => void;
 }
 
 export interface BinderDrag<P extends GridPocket> {
@@ -58,6 +63,7 @@ export function useBinderDrag<P extends GridPocket>({
   layoutGrid,
   canDrag,
   onDrop,
+  onHoldRelease,
 }: BinderDragOptions<P>): BinderDrag<P> {
   const { width: windowWidth } = useWindowDimensions();
   const { rows, cols, pocketWidth, pocketHeight } = layoutGrid;
@@ -115,13 +121,17 @@ export function useBinderDrag<P extends GridPocket>({
           idx == null
             ? null
             : pagesRef.current[currentPageRef.current]?.pockets[idx];
-        if (target) onDrop(source, target);
+        if (target && onHoldRelease && isHoldRelease(source.slot.id, target.slot.id)) {
+          onHoldRelease(source);
+        } else if (target) {
+          onDrop(source, target);
+        }
       }
       draggingRef.current = null;
       setDragging(null);
       dragActive.value = 0;
     },
-    [onDrop, dragActive, currentPageRef, pagesRef],
+    [onDrop, onHoldRelease, dragActive, currentPageRef, pagesRef],
   );
 
   const cancelDrag = useCallback(() => {

@@ -90,3 +90,11 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
   result.splice(to, 0, item);
   return result;
 }
+
+/**
+ * A pick-up released over its own pocket without moving is a long-press, not a swap. The pager's
+ * pan gesture claims every hold after 350 ms, so Pressable.onLongPress (500 ms) never fires.
+ */
+export function isHoldRelease(sourceSlotId: string, targetSlotId: string | null): boolean {
+  return targetSlotId === sourceSlotId;
+}

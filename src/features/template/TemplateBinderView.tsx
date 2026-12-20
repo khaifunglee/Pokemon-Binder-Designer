@@ -272,6 +272,39 @@ export function TemplateBinderView({ route, navigation }: Props) {
   const layout = state?.binder.layout ?? '3x3';
   const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
 
+  const removeExtra = useCallback(
+    async (slotId: string) => {
+      try {
+        await removeTemplateExtra(db, binderId, slotId);
+      } catch (e) {
+        showFailure('remove failed', 'Could not remove this card', e, GENERIC_FAILURE);
+        return;
+      }
+      await reload();
+    },
+    [binderId, reload],
+  );
+
+  // The pager's pan gesture takes over every hold, so a held-and-released extra opens its menu
+  // from the drag's release instead of Pressable.onLongPress (see useBinderDrag onHoldRelease).
+  const onPocketHold = useCallback(
+    (pocket: TemplatePocketVM) => {
+      // Only hand-added cards have a menu; the other pockets belong to the scope.
+      if (!state?.removableSlotIds.has(pocket.slot.id)) return;
+      setSheet({
+        title: pocket.cardName ?? 'Card',
+        options: [
+          {
+            label: 'Remove from this binder',
+            destructive: true,
+            onPress: () => void removeExtra(pocket.slot.id),
+          },
+        ],
+      });
+    },
+    [state, removeExtra],
+  );
+
   const finishSwap = useCallback(
     (source: TemplatePocketVM, target: TemplatePocketVM) => {
       if (target.slot.id === source.slot.id) return;
@@ -303,6 +336,7 @@ export function TemplateBinderView({ route, navigation }: Props) {
     layoutGrid: { rows, cols, pocketWidth, pocketHeight },
     canDrag: canDragPocket,
     onDrop: finishSwap,
+    onHoldRelease: onPocketHold,
   });
 
   // A re-sort moves whole slot rows, so the card-move animation needs the reloaded state: the
@@ -341,33 +375,6 @@ export function TemplateBinderView({ route, navigation }: Props) {
     return ids;
   }, [cardMoveHiddenSlotIds, draggingSlotId]);
 
-  const removeExtra = useCallback(
-    async (slotId: string) => {
-      try {
-        await removeTemplateExtra(db, binderId, slotId);
-      } catch (e) {
-        showFailure('remove failed', 'Could not remove this card', e, GENERIC_FAILURE);
-        return;
-      }
-      await reload();
-    },
-    [binderId, reload],
-  );
-
-  const onPocketLongPress = (pocket: TemplatePocketVM) => {
-    // Only hand-added cards have a menu; the other pockets belong to the scope.
-    if (!state?.removableSlotIds.has(pocket.slot.id)) return;
-    setSheet({
-      title: pocket.cardName ?? 'Card',
-      options: [
-        {
-          label: 'Remove from this binder',
-          destructive: true,
-          onPress: () => void removeExtra(pocket.slot.id),
-        },
-      ],
-    });
-  };
 
   const onPocketPress = (pocket: TemplatePocketVM) => {
     // Until the card's details load, its variants are unknown, so the tap can't pick one.
@@ -432,7 +439,6 @@ export function TemplateBinderView({ route, navigation }: Props) {
             gap={GRID_GAP}
             hiddenSlotIds={flexible ? hiddenSlotIds : undefined}
             onPocketPress={onPocketPress}
-            onPocketLongPress={flexible ? onPocketLongPress : undefined}
           />
         )}
         pagerOverlay={
