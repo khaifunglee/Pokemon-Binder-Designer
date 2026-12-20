@@ -63,9 +63,9 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
 
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*`.
 - 8a fixes + hardening — built, PR #9 open
-- 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort — Status: built on feat/step8b-qol (2026-12-19), PR pending
-- 8c prices on collection binders (scope change D46) — Status: built on feat/step8c-collection-prices (2026-12-19), PR pending
-- 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47) — Status: built on feat/step8d-flexible-templates (2026-12-19), PR pending
+- 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort — Status: built on feat/step8b-qol (2026-12-19), PR #10 open (stacked on #9)
+- 8c prices on collection binders (scope change D46) — Status: built on feat/step8c-collection-prices (2026-12-19), PR #11 open (stacked on #10)
+- 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47) — Status: built on feat/step8d-flexible-templates (2026-12-19), PR #12 open (stacked on #11)
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), then 8e onboarding tour
 
 ## Out of scope (do not build, do not scaffold)
