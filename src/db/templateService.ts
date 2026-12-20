@@ -81,7 +81,8 @@ const scopeCardColumns = {
 
 /**
  * Changes whenever cards are added, a set is (re-)ingested or a release date moves (artist order
- * uses release dates). Does not see variant changes: only artist and Pokédex caches rely on it.
+ * uses release dates). Does not see variant changes: only the artist, Pokédex and
+ * Pokémon complete-mode caches rely on it.
  */
 async function catalogueVersion(db: Db): Promise<string> {
   const [{ cardCount }] = await db.select({ cardCount: count() }).from(cards);

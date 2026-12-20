@@ -38,7 +38,8 @@ export function PokemonScopePicker({ onChange }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    // Any scope loads the species index; the Pokédex one has no extras to fetch.
+    // Only Pokédex and Pokémon scopes load the species index (set and artist return an empty one);
+    // a one-Pokémon Pokédex range is the cheapest, with no extras to fetch.
     loadScopeCatalogue(db, { type: 'pokedex', from: 1, to: 1 })
       .then(({ species: index }) => {
         if (cancelled) return;
