@@ -179,6 +179,18 @@ describe('removeTemplateExtra', () => {
     expect(binderPockets(t.raw, id).find((p) => p.id === slotId)!.card_id).toBe('x-2');
   });
 
+  it('decides from the scope stored inside the transaction, not the pre-transaction load', async () => {
+    const id = await makeBinder(artist);
+    await addTemplateExtra(t.db, id, 'x-2', null);
+    const slotId = binderPockets(t.raw, id).find((p) => p.card_id === 'x-2')!.id;
+    // The removal reads the catalogue asynchronously; a competing write lands in that window and
+    // drops the extra from the stored scope, so this pocket is no longer a removable extra.
+    const removal = removeTemplateExtra(t.db, id, slotId);
+    t.raw.prepare('UPDATE binders SET template_scope = ? WHERE id = ?').run(JSON.stringify(artist), id);
+    await expect(removal).rejects.toThrow(Error);
+    expect(binderPockets(t.raw, id).find((p) => p.id === slotId)!.card_id).toBe('x-2');
+  });
+
   it('refuses a slot from another binder', async () => {
     const id = await makeBinder(artist);
     const other = await makeBinder(artist);

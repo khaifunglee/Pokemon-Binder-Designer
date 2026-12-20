@@ -487,14 +487,20 @@ export async function addTemplateExtra(
 /** Empties the pocket of a hand-added card and drops it from the scope; other pockets stay put. */
 export async function removeTemplateExtra(db: Db, binderId: string, slotId: string): Promise<void> {
   const { scope } = readFlexibleBinder(db, binderId);
-  const { extraIds } = await loadScopeCatalogue(db, scope);
+  const { inScope } = await loadScopeCatalogue(db, scope);
 
   db.transaction((tx) => {
+    // Decide on the scope stored now: a concurrent write may have changed the extras while the
+    // catalogue loaded.
     const { binder, scope: current } = readFlexibleBinder(tx, binderId);
     const pocket = readPocketsSync(tx, binder, current.type).find((candidate) => candidate.slotId === slotId);
     if (!pocket) throw new Error(`slot ${slotId} is not in binder ${binderId}`);
     const keyId = pocketKeyId(pocket.key);
-    if (!extraIds.has(keyId)) throw new Error('only added cards can be removed');
+    const inScopeNow = inScope.some((key) => pocketKeyId(key) === keyId);
+    const isStoredExtra = current.extras.some(
+      (extra) => pocketKeyId({ kind: 'card', cardId: extra.cardId, variant: extra.variant }) === keyId,
+    );
+    if (inScopeNow || !isStoredExtra) throw new Error('only added cards can be removed');
 
     const extras = current.extras.filter(
       (extra) => pocketKeyId({ kind: 'card', cardId: extra.cardId, variant: extra.variant }) !== keyId,
