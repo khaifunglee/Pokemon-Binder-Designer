@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -30,10 +30,19 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   const { binderId, setId } = route.params;
   const params = route.params;
   // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
-  const canChooseVariant = 'slotId' in params || addExtraUsesVariants(db, binderId);
+  // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
+  const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
+  // A quick double tap would add the card, then alert "Already in this binder".
+  const picking = useRef(false);
   const pick = async (card: CardRow, variant?: string) => {
     // Back past the set picker to the binder; stay put when the add was refused.
-    if (await pickCard(db, params, card, variant)) navigation.pop(2);
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      if (await pickCard(db, params, card, variant)) navigation.pop(2);
+    } finally {
+      picking.current = false;
+    }
   };
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);

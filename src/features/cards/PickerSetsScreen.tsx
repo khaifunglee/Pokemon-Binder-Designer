@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { desc } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -32,7 +32,10 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const params = route.params;
   // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
-  const canChooseVariant = 'slotId' in params || addExtraUsesVariants(db, binderId);
+  // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
+  const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
+  // A quick double tap would add the card, then alert "Already in this binder".
+  const picking = useRef(false);
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
@@ -65,7 +68,13 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   }, [query, searching]);
 
   const pick = async (card: CardRow, variant?: string) => {
-    if (await pickCard(db, params, card, variant)) navigation.goBack();
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      if (await pickCard(db, params, card, variant)) navigation.goBack();
+    } finally {
+      picking.current = false;
+    }
   };
 
   const pickVariant = (card: CardRow) => {
