@@ -45,7 +45,7 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 21. **Fresh install.** Delete the app from the Simulator, install this build → onboarding runs and the catalogue syncs → the app opens with no migration error.
 22. **Upgrade from the step-8a build.** Install the 8a build (`feat/step8a`), create a binder and own a few cards, then install this build over it → the app opens and the binder and collection are intact. Migration 0010 is comment-only; if the Expo migrator rejects it (startup error), change the file to `SELECT 1;`.
 23. **Pokédex template, Set + number sort.** Open "Pokédex 906–1025" → Stats → Missing → sort is "Set + number" → empty pockets (no card chosen yet) show without a crash and sit in a sensible place, not scrambled between real cards.
-24. **Search by set code or name.** In the card picker type `Pikachu sv3` (or another set's code) → Pikachu from that set shows; type `151` → cards from the set "151" and card #151 both show.
+24. **Search by set code or name.** In the card picker type `Charizard sv3` → Charizard from Obsidian Flames shows (`OBF` and `sv03` work too; or use another set's code); type `151` → cards from the set "151" and card #151 both show.
 
 ## 8c: prices on collection binders
 (added by 8c)

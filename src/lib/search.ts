@@ -97,6 +97,15 @@ export function numberForms(token: NumberToken): string[] {
   return forms;
 }
 
+/**
+ * Lowercase set-id forms a code-like token can take, for a SQL `IN` list. TCGdex zero-pads some
+ * ids (`sv03`) but not others (`swsh10`), so `sv3` must reach `sv03` while `swsh1` stays off `swsh10`.
+ * Only zeros after the letter prefix are added, so the forms never grow a different number.
+ */
+export function setIdForms(token: NumberToken): string[] {
+  return numberForms(token).map((form) => form.toLowerCase());
+}
+
 /** In-memory filter for one already-loaded set; an empty query keeps everything. */
 export function filterByTextAndNumber<T>(
   items: readonly T[],
