@@ -307,9 +307,15 @@ The per-set **checklist** screen and a set template binder are two views of the 
   for that binder only, straight away; nothing runs at app start, after placement, import or
   restore. Small images are read from expo-image's cache first.
 - **D50. Onboarding tour (8e).** A swipe-through tour on first launch while the catalogue
-  downloads, replayable from Settings. Topics: template vs collection binders, checklists, import,
-  sorting, mirror capture, physical re-sort, backup, settings, and the binder UI (stack variants,
-  add card, export, move/delete page, stats/owned list, colour groups).
+  downloads, replayable from Settings. 13 pages: welcome, template vs collection binders, checklists,
+  import, add a card, stack variants, page tools and export, sorting and colour groups, stats and
+  prices, mirror capture, physical re-sort, backups, settings. Binder pages (add card, stack variants,
+  page tools, colour groups, stats, re-sort) use mock-ups built from sample data, not screenshots; the
+  other pages are icon and text only. No auto-show for existing installs: the tour runs only on first
+  launch (the download screen) and from Settings. The add-card page describes the existing long-press
+  variant choice only. Picker "Add variant" was considered and deferred to backlog #47 (2026-12-21).
+  *Built 2026-12-21 on `feat/step8e-onboarding-tour` (8e); not yet merged, Simulator checklist
+  `docs/superpowers/plans/2026-12-21-step8e-simulator-checklist.md`.*
 - **D51. Flexible template rulings (8d, 2026-12-19).** Builder decisions taken while building D47.
   - Natural order puts extras last. `Release order` is the label for the template's canonical order.
   - Pocket sync is unchanged. `seen_card_id` moves with its pocket.
@@ -372,9 +378,9 @@ Each step gets its own plan → approval → tested commits.
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
    *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
 8. **Backlog sweep + device test pass** (D44): 8a fixes (*merged as PR #9*), 8b quick improvements (*merged as PR #10*), 8c
-   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), then 8e, the SDK upgrade (D52) and the device pass (D1: mirror capture and
-   physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row import,
-   D17), then 8e onboarding tour.
+   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *built 2026-12-21 on `feat/step8e-onboarding-tour`, not yet merged*), then the
+   SDK upgrade (D52) and the device pass (D1: mirror capture and physical re-sort on my two real
+   binders, plus the 60fps pass using a synthetic 3,000-row import, D17).
 9. **Release track**, unchanged:
    1. EAS dev build, then SDK upgrade branch (D11, D12).
    2. Branding (D13).

@@ -116,6 +116,8 @@ src/
     search.ts           Search parser: number tokens (105, 105/086, TG12) vs words; name, set and number matching
     export/             csv (RFC 4180 escaping, formula-injection guard), collectionCsv (TCGplayer columns,
                         printing names inverse of the import's variant map)
+    onboarding/         tourGate (what the first-launch screen shows; finish only after a successful download
+                        and a closed tour), tourPages (the 13 tour pages: copy caps, visual mapping; no React)
     currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
@@ -129,6 +131,9 @@ src/
     cards/              card picker (sets → cards), CardFace (image or name/number placeholder),
                         image cache helpers, placement, pickTarget
     catalogue/          OnboardingScreen (first-launch download), SyncStatusLine
+    onboarding/         TourPager (swipe pages, clamped index, Skip/Done), TourPageView, visuals/ (mock-ups
+                        from sample data, reusing PageGrid; looping ones show their end frame under reduce motion),
+                        DownloadStrip (progress / ready / paused under the tour), TourScreen (Settings replay)
     checklist/          per-set checklists with optimistic multi-tap toggles; ChecklistRow (shared row, set name
                         subtitle in search results), useVariantMenu (long-press variant sheet)
     export/             exportCsv.ts: binder and collection CSV share sheet (expo-sharing)
@@ -140,7 +145,7 @@ src/
                         used by template stats and the owned list), PriceStatusLines ("Updating prices… N of M", failure line)
     backup/             Backups screen: back up, restore (list or file), export, delete
     settings/           Settings screen (gear in the binder list header): two switches + Backups row
-  navigation/types.ts   RootStackParamList (typed route params)
+  navigation/types.ts   RootStackParamList (typed route params; `Tour` is the full-screen replay route)
   state/uiStore.ts      Zustand: "last placed pocket" signal for the sleeve animation
   state/syncStore.ts    Zustand: catalogue sync phase + message for onboarding and the status line
   state/colourStore.ts  Zustand: colour queue running / pending / readingsVersion
@@ -203,6 +208,9 @@ App → useDbReady
        ingestSets() (REST set list, Pocket lookup; fails → Retry screen)
        → syncSetCards() per set over GraphQL, 4 at a time, resumable
        → partial failure: Retry / Continue anyway → then runVariantTopUp() in background
+       The tour (tourGate.ts) covers the download: TourPager with DownloadStrip under it.
+       Success sets 'succeeded'; a single effect calls onFinished once the tour is closed.
+       Paused (error/partial) → the strip's Fix closes the tour and shows Retry / Continue.
   3. onboarded → render navigation; background runStartupSync():
        ingestSets() → sync unsynced sets → daily re-check (recent/image-less sets,
        re-opened top-ups, unpriced cards weekly) → runVariantTopUp()

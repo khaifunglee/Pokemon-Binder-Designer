@@ -6,7 +6,20 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-21): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Next is 8e (onboarding tour). The device pass waits for the Expo SDK upgrade, which comes after all implementation (8e and anything else planned). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-21): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is built on `feat/step8e-onboarding-tour` and not merged; its Simulator check is pending. The device pass waits for the Expo SDK upgrade, which comes after all implementation (8e and anything else planned). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 8e: onboarding tour (2026-12-21) — built on `feat/step8e-onboarding-tour`, not yet merged
+
+Spec: docs/superpowers/specs/2026-12-21-step8e-onboarding-tour-design.md. Plan: docs/superpowers/plans/2026-12-21-step8e-onboarding-tour.md. Decisions: docs/idea.md D50 (backlog #47 deferred). Simulator checks: docs/superpowers/plans/2026-12-21-step8e-simulator-checklist.md (E1–E35).
+
+- Commits: `39b031d` gate logic; `e729fa8` pager and copy; `b20681c` mock-up visuals; `5a364cf` tour on the first-launch download screen; `db3466b` replay from Settings.
+- Scope: 13 pages (`src/lib/onboarding/tourPages.ts`, copy capped at 28 / 300 characters, each gesture checked against the app). Binder pages use mock-ups from sample data; looping mock-ups show their end frame under reduce motion. No auto-show for existing installs.
+- Gate: `tourGate.ts` decides what the download screen shows. Onboarding finishes only when the download succeeded and the tour is closed. Retry closes the tour.
+- Replay: a `Tour` full-screen route from Settings ("Replay app tour"). Done or Skip returns to Settings.
+- No schema change, no migration, no backup change.
+- Verification (implementer's Task 5 run): `tsc` clean; `npm test` 123 suites, 2380 passed, 2 todo (baseline 121 suites / 2368 passed); lint 0 errors, 2 warnings (pre-existing); `npx expo export --platform ios` OK. Not run again in the docs commit.
+- NEEDS SIMULATOR (all of E1–E35 in the checklist): tour during the download, finishing early, download finishing mid-tour, Airplane mode pause and Retry, Settings replay and Skip, reduce-motion stills, iPhone SE fit of all 13 pages, copy accuracy (including the add-card long-press on a card with 2+ variants). Also unchecked: PageGrid and GreyscaleCardFace with null image URIs.
+- Known minors: the download strip only responds to a tap while paused; after the tour closes on success, one frame may show only the "Card catalogue" title before the app opens.
 
 ## Simulator pass and merge (2026-12-21): steps 8a–8d merged
 
