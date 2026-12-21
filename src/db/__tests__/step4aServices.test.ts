@@ -299,11 +299,11 @@ describe('placeIntoSlot', () => {
     expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'normal', has_spares: 0 }]);
   });
 
-  it('requests background colour work after a successful placement', () => {
+  it('does not start colour work after a placement (only a Colour preview does)', () => {
     seedBinder(t.raw, 'b1', 1, false);
     jest.mocked(requestColourWork).mockClear();
     placeIntoSlot(t.db, 'b1', slotId('b1', 0, 0), card('c1'));
-    expect(requestColourWork).toHaveBeenCalledTimes(1);
+    expect(requestColourWork).not.toHaveBeenCalled();
   });
 
   it('marks nothing owned with the setting off', () => {

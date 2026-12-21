@@ -2,7 +2,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   StyleSheet,
@@ -15,6 +14,8 @@ import { listSetCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
 import type { RootStackParamList } from '../../navigation/types';
+import { OptionSheet } from '../checklist/OptionSheet';
+import type { SheetSpec } from '../checklist/OptionSheet';
 import { CardFace } from './CardFace';
 import { placeIntoSlot } from './placement';
 import { variantLabel } from './variantLabels';
@@ -29,6 +30,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<SheetSpec | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,52 +67,53 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   }
 
   return (
-    <FlatList
-      data={cards}
-      keyExtractor={(c) => c.id}
-      numColumns={COLUMNS}
-      contentContainerStyle={styles.grid}
-      columnWrapperStyle={styles.gridRow}
-      renderItem={({ item }) => (
-        <Pressable
-          style={{ width: cardWidth }}
-          onPress={() => {
-            placeIntoSlot(db, binderId, slotId, item);
-            navigation.pop(2); // back past the set picker to the binder
-          }}
-          onLongPress={() => {
-            // Variant choice; a plain tap places the default variant.
-            if (item.variants.length < 2) return;
-            Alert.alert(
-              item.name,
-              'Choose a variant',
-              [
-                ...item.variants.map((variant) => ({
-                  text: variantLabel(variant),
+    <>
+      <FlatList
+        data={cards}
+        keyExtractor={(c) => c.id}
+        numColumns={COLUMNS}
+        contentContainerStyle={styles.grid}
+        columnWrapperStyle={styles.gridRow}
+        renderItem={({ item }) => (
+          <Pressable
+            style={{ width: cardWidth }}
+            onPress={() => {
+              placeIntoSlot(db, binderId, slotId, item);
+              navigation.pop(2); // back past the set picker to the binder
+            }}
+            onLongPress={() => {
+              // Variant choice; a plain tap places the default variant.
+              if (item.variants.length < 2) return;
+              // OptionSheet, not Alert: Android drops alert buttons past the third.
+              setSheet({
+                title: item.name,
+                message: 'Choose a variant',
+                options: item.variants.map((variant) => ({
+                  label: variantLabel(variant),
                   onPress: () => {
                     placeIntoSlot(db, binderId, slotId, item, variant);
                     navigation.pop(2);
                   },
                 })),
-                { text: 'Cancel', style: 'cancel' as const },
-              ],
-            );
-          }}
-        >
-          <CardFace
-            name={item.name}
-            number={item.number}
-            imageUri={item.imageSmallUri ?? item.imageLargeUri}
-            style={[styles.card, { width: cardWidth, height: cardWidth / (63 / 88) }]}
-            contentFit="contain"
-            transition={100}
-          />
-          <Text style={styles.caption} numberOfLines={1}>
-            #{item.number} {item.name}
-          </Text>
-        </Pressable>
-      )}
-    />
+              });
+            }}
+          >
+            <CardFace
+              name={item.name}
+              number={item.number}
+              imageUri={item.imageSmallUri ?? item.imageLargeUri}
+              style={[styles.card, { width: cardWidth, height: cardWidth / (63 / 88) }]}
+              contentFit="contain"
+              transition={100}
+            />
+            <Text style={styles.caption} numberOfLines={1}>
+              #{item.number} {item.name}
+            </Text>
+          </Pressable>
+        )}
+      />
+      <OptionSheet sheet={sheet} onClose={() => setSheet(null)} />
+    </>
   );
 }
 

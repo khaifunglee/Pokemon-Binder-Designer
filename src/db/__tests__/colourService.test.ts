@@ -31,12 +31,25 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-const ids = () => listColourTodos(t.db).map((todo) => todo.cardId);
+const todos = (binderId = 'col', limit = 100) => listColourTodos(t.db, { binderId, limit });
+const ids = (binderId = 'col') => todos(binderId).map((todo) => todo.cardId);
 
 describe('colour todos', () => {
-  it('lists distinct cards of collection binders only', () => {
+  it('lists distinct cards of the given binder', () => {
     expect(ids()).toEqual(['c1']);
-    expect(countColourTodos(t.db)).toBe(1);
+    expect(countColourTodos(t.db, 'col')).toBe(1);
+  });
+
+  it('listColourTodos only returns cards in the given binder', () => {
+    seedBinder(t.raw, 'col2', 1, false);
+    fillSlot(t.raw, 'col2-p0-s0', 'c3', 'normal');
+    expect(ids('col')).toEqual(['c1']);
+    expect(ids('col2')).toEqual(['c3']);
+    // Any binder kind works, so template binders can be sorted by colour later (step 8d).
+    expect(ids('tpl')).toEqual(['c2']);
+    expect(countColourTodos(t.db, 'col2')).toBe(1);
+    expect(countColourTodos(t.db, 'tpl')).toBe(1);
+    expect(ids('missing')).toEqual([]);
   });
 
   it('drops a card once it has a reading and brings it back when the image changes', () => {
@@ -44,7 +57,7 @@ describe('colour todos', () => {
     expect(ids()).toEqual([]);
     t.raw.prepare("UPDATE cards SET image_small_uri = 'https://img/new.webp' WHERE id = 'c1'").run();
     expect(ids()).toEqual(['c1']);
-    expect(countColourTodos(t.db)).toBe(1);
+    expect(countColourTodos(t.db, 'col')).toBe(1);
   });
 
   it('treats a reading from another algorithm version as a todo', () => {
@@ -55,7 +68,7 @@ describe('colour todos', () => {
 
   it('keeps a no-image reading for a card without an image, and retries when one appears', () => {
     t.raw.prepare("UPDATE cards SET image_small_uri = NULL WHERE id = 'c1'").run();
-    expect(listColourTodos(t.db)).toEqual([{ cardId: 'c1', imageUri: null }]);
+    expect(todos()).toEqual([{ cardId: 'c1', imageUri: null }]);
     saveColourReading(t.db, 'c1', '', 'no-image');
     expect(ids()).toEqual([]);
     t.raw.prepare("UPDATE cards SET image_small_uri = 'https://img/c1.webp' WHERE id = 'c1'").run();
@@ -64,7 +77,7 @@ describe('colour todos', () => {
 
   it('honours the limit', () => {
     fillSlot(t.raw, 'col-p0-s2', 'c3', 'normal');
-    expect(listColourTodos(t.db, 1)).toHaveLength(1);
+    expect(todos('col', 1)).toHaveLength(1);
   });
 
   it('upserts a reading in place', () => {

@@ -12,6 +12,7 @@ import type {
   MatchedImportRow,
 } from '../lib/import/types';
 import { appendPagesForSlotsSync } from './appendPages';
+import { assertCollectionBinder } from './binderGuards';
 import { listSetCards } from './cards';
 import type { Db } from './client';
 import { markOwnedSync } from './collectionService';
@@ -22,20 +23,14 @@ import { binders, pages, sets, slots } from './schema';
 export type { ImportProblem, ImportResolution, MatchedImportRow };
 
 /**
- * Read a picked CSV, checking its size first so a huge file is never read
- * into memory. Uses the picker's size when it gave one, else the size on disk.
+ * Read a picked CSV, checking its size on disk first so a huge file is never
+ * read into memory. The picker's own size isn't trusted: it can be missing or
+ * differ from the copy actually read.
  */
-export async function readImportText(
-  uri: string,
-  pickerSize: number | null | undefined,
-): Promise<string> {
-  if (pickerSize !== null && pickerSize !== undefined) {
-    assertImportFileFits(pickerSize);
-  } else {
-    const info = await FileSystem.getInfoAsync(uri);
-    // A missing file fails in the read below, with the screen's generic message.
-    if (info.exists) assertImportFileFits(info.size);
-  }
+export async function readImportText(uri: string): Promise<string> {
+  const info = await FileSystem.getInfoAsync(uri);
+  // A missing file fails in the read below, with the screen's generic message.
+  if (info.exists) assertImportFileFits(info.size);
   return FileSystem.readAsStringAsync(uri);
 }
 
@@ -98,6 +93,8 @@ export function applyImport(
   return db.transaction((tx) => {
     const [binder] = tx.select().from(binders).where(eq(binders.id, binderId)).all();
     if (!binder) throw new Error(`binder ${binderId} not found`);
+    // Templates take imports through applyImportOwnedOnly and their put-in list instead.
+    assertCollectionBinder(binder);
 
     const pockets = tx
       .select({ slotId: slots.id, cardId: slots.cardId, variant: slots.variant })

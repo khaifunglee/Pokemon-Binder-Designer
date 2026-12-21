@@ -1,6 +1,7 @@
 import { and, asc, count, eq, inArray, isNotNull, max } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
+import { slotFingerprint, type FingerprintSlot } from '../lib/binder/fingerprint';
 import { layoutSpec } from '../lib/binder/layout';
 import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import { buildBinder } from '../lib/binder/provision';
@@ -27,7 +28,7 @@ import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
 import { appendPagesForSlotsSync, type Tx } from './appendPages';
 import type { Db } from './client';
-import type { MovePlan } from './movePlan';
+import type { TemplateMovePlan } from './movePlan';
 import { binders, cards, collection, pages, sets, slots } from './schema';
 import type { BinderLayout, BinderRow } from './schema';
 
@@ -251,8 +252,9 @@ export async function createTemplateBinder(
   });
 }
 
-function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScope['type']): TemplatePocket[] {
-  const rows = tx
+/** The binder's slot rows in page/slot order: what pockets and the restore fingerprint are read from. */
+function readSlotRowsSync(tx: Tx | Db, binderId: string): FingerprintSlot[] {
+  return tx
     .select({
       slotId: slots.id,
       cardId: slots.cardId,
@@ -262,9 +264,12 @@ function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScop
     })
     .from(slots)
     .innerJoin(pages, eq(slots.pageId, pages.id))
-    .where(eq(pages.binderId, binder.id))
+    .where(eq(pages.binderId, binderId))
     .orderBy(asc(pages.pageIndex), asc(slots.slotIndex))
     .all();
+}
+
+function pocketsFromRows(rows: readonly FingerprintSlot[], scopeType: TemplateScope['type']): TemplatePocket[] {
   return rows.map((row, ordinal) => {
     const key = slotToPocketKey(row, scopeType);
     return {
@@ -276,6 +281,10 @@ function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScop
       seenCardId: row.seenCardId,
     };
   });
+}
+
+function readPocketsSync(tx: Tx | Db, binder: BinderRow, scopeType: TemplateScope['type']): TemplatePocket[] {
+  return pocketsFromRows(readSlotRowsSync(tx, binder.id), scopeType);
 }
 
 function readTemplateBinder(tx: Tx | Db, binderId: string): { binder: BinderRow; scope: TemplateScope } {
@@ -353,9 +362,19 @@ export async function getTemplateState(
   binderId: string,
   catalogue?: ScopeCatalogue,
 ): Promise<TemplateState> {
+  return (await readTemplateState(db, binderId, catalogue)).state;
+}
+
+/** The state plus the slot rows its pockets came from, so restore can fingerprint that exact read. */
+async function readTemplateState(
+  db: Db,
+  binderId: string,
+  catalogue?: ScopeCatalogue,
+): Promise<{ state: TemplateState; slotRows: FingerprintSlot[] }> {
   const { binder, scope } = readTemplateBinder(db, binderId);
   const { natural, species } = await catalogueFor(db, scope, catalogue);
-  const pockets = readPocketsSync(db, binder, scope.type);
+  const slotRows = readSlotRowsSync(db, binderId);
+  const pockets = pocketsFromRows(slotRows, scope.type);
   const owned = ownedLookupFrom(
     await db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
   );
@@ -374,13 +393,16 @@ export async function getTemplateState(
   }
 
   return {
-    binder,
-    scope,
-    pockets,
-    shownCardId,
-    pending: pendingEntries(pockets, owned, species),
-    outOfScope,
-    speciesNameByDex: species.nameByDex,
+    state: {
+      binder,
+      scope,
+      pockets,
+      shownCardId,
+      pending: pendingEntries(pockets, owned, species),
+      outOfScope,
+      speciesNameByDex: species.nameByDex,
+    },
+    slotRows,
   };
 }
 
@@ -561,13 +583,21 @@ async function readRestorePlan(db: Db, binderId: string) {
   // The binder list's menu opens Restore order without opening the binder, so sync here too:
   // both entry points then plan over the same pockets.
   await syncPocketsTolerant(db, binderId, catalogue);
-  const state = await getTemplateState(db, binderId, catalogue);
+  const { state, slotRows } = await readTemplateState(db, binderId, catalogue);
   if (state.pending.length > 0) throw new UserFacingError('Put away your new cards first.');
-  return { state, plan: restoreOrderPlan(state.pockets, catalogue.natural) };
+  return {
+    state,
+    plan: restoreOrderPlan(state.pockets, catalogue.natural),
+    fingerprint: slotFingerprint(slotRows),
+  };
 }
 
-export async function computeTemplateRestorePlan(db: Db, binderId: string): Promise<MovePlan> {
-  const { state, plan } = await readRestorePlan(db, binderId);
+/**
+ * The move list for Restore order. Its fingerprint covers the pockets the plan was built from;
+ * hand it back to applyTemplateRestore so Done applies exactly the plan the user followed.
+ */
+export async function computeTemplateRestorePlan(db: Db, binderId: string): Promise<TemplateMovePlan> {
+  const { state, plan, fingerprint } = await readRestorePlan(db, binderId);
   const { slotsPerPage } = layoutSpec(state.binder.layout);
 
   const seenIds = [
@@ -596,12 +626,25 @@ export async function computeTemplateRestorePlan(db: Db, binderId: string): Prom
     pagesToAdd: 0,
     nameByOrdinal,
     movingCount,
+    fingerprint,
   };
 }
 
-export async function applyTemplateRestore(db: Db, binderId: string): Promise<void> {
-  const { state, plan } = await readRestorePlan(db, binderId);
-  db.transaction((tx) => {
+/**
+ * Applies Restore order only if the pockets still match `expectedFingerprint` (from
+ * computeTemplateRestorePlan); otherwise it writes nothing and returns 'stale'. Pockets
+ * unchanged means the re-read plan is the one the user was shown.
+ */
+export async function applyTemplateRestore(
+  db: Db,
+  binderId: string,
+  expectedFingerprint: string,
+): Promise<'applied' | 'stale'> {
+  const { state, plan, fingerprint } = await readRestorePlan(db, binderId);
+  if (fingerprint !== expectedFingerprint) return 'stale';
+  return db.transaction((tx) => {
+    // Re-read inside the transaction: a write during the awaits above would otherwise slip through.
+    if (slotFingerprint(readSlotRowsSync(tx, binderId)) !== expectedFingerprint) return 'stale';
     // Slot ids stay; only what each slot holds changes, so the binder keeps its page layout.
     plan.order.forEach((source, i) => {
       const values = slotValuesForKey(source.key);
@@ -616,5 +659,6 @@ export async function applyTemplateRestore(db: Db, binderId: string): Promise<vo
         .run();
     });
     tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+    return 'applied';
   });
 }

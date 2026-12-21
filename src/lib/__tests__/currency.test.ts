@@ -59,6 +59,11 @@ describe('parseRatesResponse', () => {
   ])('rejects %s', (_label, body) => {
     expect(parseRatesResponse(body)).toBeNull();
   });
+
+  it('returns null for an empty rates object', () => {
+    // An empty response must not mark the rates cache fresh with nothing in it.
+    expect(parseRatesResponse({ rates: {} })).toBeNull();
+  });
 });
 
 describe('displayCost', () => {

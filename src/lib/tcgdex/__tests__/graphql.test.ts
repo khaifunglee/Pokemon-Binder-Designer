@@ -1,4 +1,5 @@
 import { fetchSetCards, GRAPHQL_URL, isGqlCard, postGraphql, sanitizeGqlCard } from '../graphql';
+import { MAX_TCGDEX_RESPONSE_BYTES } from '../api';
 import type { GqlCard } from '../types';
 
 const realFetch = global.fetch;
@@ -11,7 +12,7 @@ const respondWith = (body: unknown, status = 200) => {
   global.fetch = jest.fn().mockResolvedValue({
     ok: status >= 200 && status < 300,
     status,
-    json: async () => body,
+    text: async () => JSON.stringify(body),
   }) as jest.Mock;
 };
 
@@ -37,6 +38,22 @@ describe('postGraphql', () => {
   it('throws on GraphQL errors even when the status is 200', async () => {
     respondWith({ errors: [{ message: 'Cannot query field "x"' }], data: null });
     await expect(postGraphql('{ x }')).rejects.toThrow('Cannot query field');
+  });
+
+  it('graphql error logs are truncated to 200 characters', async () => {
+    const serverMessage = 'a'.repeat(5000);
+    respondWith({ errors: [{ message: serverMessage }], data: null });
+    const error = await postGraphql('{ x }').then(
+      () => null,
+      (e: unknown) => e as Error,
+    );
+    expect(error?.message).toBe(`TCGdex GraphQL error: ${'a'.repeat(200)}`);
+  });
+
+  it('rejects a response body larger than 2 MB', async () => {
+    const padding = 'x'.repeat(MAX_TCGDEX_RESPONSE_BYTES);
+    respondWith({ data: { cards: [] }, padding });
+    await expect(postGraphql('{ x }')).rejects.toThrow('too large');
   });
 
   it('throws when the response has no data', async () => {

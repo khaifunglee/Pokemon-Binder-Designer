@@ -52,7 +52,7 @@ describe('applyTemplateRestore', () => {
     own(t.raw, 's1-001', 'normal');
     const before = binderPockets(t.raw, id);
 
-    await expect(applyTemplateRestore(t.db, id)).rejects.toThrow('Put away your new cards first.');
+    await expect(applyTemplateRestore(t.db, id, 'any')).rejects.toThrow('Put away your new cards first.');
 
     expect(binderPockets(t.raw, id)).toEqual(before);
   });
@@ -66,7 +66,7 @@ describe('applyTemplateRestore', () => {
     });
 
     await expect(computeTemplateRestorePlan(t.db, id)).rejects.toThrow('disk exploded');
-    await expect(applyTemplateRestore(t.db, id)).rejects.toThrow('disk exploded');
+    await expect(applyTemplateRestore(t.db, id, 'any')).rejects.toThrow('disk exploded');
   });
 });
 

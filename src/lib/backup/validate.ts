@@ -475,19 +475,45 @@ function checkReferences(restore: RestoreData): void {
     'collection: duplicate card_id and variant',
   );
 
-  const layoutByBinder = new Map(restore.binders.map((binder) => [binder.id, binder.layout]));
-  const layoutByPage = new Map<string, BinderLayout>();
+  const binderById = new Map(restore.binders.map((binder) => [binder.id, binder]));
+  const binderByPage = new Map<string, (typeof restore.binders)[number]>();
   for (const page of restore.pages) {
-    const layout = layoutByBinder.get(page.binderId);
-    if (layout === undefined) damaged('pages: binder_id not found');
-    layoutByPage.set(page.id, layout);
+    const binder = binderById.get(page.binderId);
+    if (binder === undefined) damaged('pages: binder_id not found');
+    binderByPage.set(page.id, binder);
   }
+  const pocketsByPage = new Map<string, number>();
   for (const slot of restore.slots) {
-    const layout = layoutByPage.get(slot.pageId);
-    if (layout === undefined) damaged('slots: page_id not found');
-    if (slot.slotIndex < 0 || slot.slotIndex >= layoutSpec(layout).slotsPerPage) {
+    const binder = binderByPage.get(slot.pageId);
+    if (binder === undefined) damaged('slots: page_id not found');
+    if (slot.slotIndex < 0 || slot.slotIndex >= layoutSpec(binder.layout).slotsPerPage) {
       damaged('slots: slot_index out of range');
     }
+    checkTemplateColumns(slot, binder);
+    pocketsByPage.set(slot.pageId, (pocketsByPage.get(slot.pageId) ?? 0) + 1);
+  }
+  // The app always writes every pocket of a page, and the grid code assumes it. Indexes are
+  // unique and in range by now, so a lower count means missing pockets.
+  for (const [pageId, binder] of binderByPage) {
+    if ((pocketsByPage.get(pageId) ?? 0) < layoutSpec(binder.layout).slotsPerPage) {
+      damaged('pages: fewer pockets than the layout');
+    }
+  }
+}
+
+/**
+ * What templateService writes: only Pokedex template pockets have dex_number, and only template
+ * pockets (set and artist ones too, for the acknowledged card) have seen_card_id.
+ */
+function checkTemplateColumns(
+  slot: RestoreData['slots'][number],
+  binder: RestoreData['binders'][number],
+): void {
+  if (slot.dexNumber != null && binder.templateScope?.type !== 'pokedex') {
+    damaged('slots: dex_number outside a pokedex template');
+  }
+  if (slot.seenCardId != null && binder.kind !== 'template') {
+    damaged('slots: seen_card_id on a collection binder');
   }
 }
 

@@ -6,6 +6,7 @@ export const BACKUP_FORMAT = 'pokebinder-backup';
 export const MIN_SCHEMA_VERSION = 6;
 // Drizzle applies one journal entry per migration, so the count is the version.
 export const CURRENT_SCHEMA_VERSION: number = journal.entries.length;
+// Checked on disk before reading and again on the text before parsing.
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 export const KEEP_BACKUPS = 5;
 // Stored as 'true' / 'false'; the validator rejects anything else for these keys.

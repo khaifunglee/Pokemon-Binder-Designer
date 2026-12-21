@@ -66,6 +66,7 @@ src/
     colourService.ts    card_colours readings, colour to-do list, colour overrides
     restoreWrites.ts    The restore's table writes (shared by restore and its tests)
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
+    pickedFileCopy.ts   Guarded delete of the document picker's cache copy (import CSV, restored backup)
     stackingService.ts statsService.ts      Variant (un)stacking; statsService.loadOwnedList (collection binder owned list)
     priceService.ts     Per-card REST price refresh (24h TTL, missing cards only), replaces stored prices
     templateStatsService.ts  Loads template stats from pockets + stored prices
@@ -109,7 +110,7 @@ src/
     search.ts currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
-    binders/            list, binder spread (PageGrid, DragOverlay, PageTurnOverlay,
+    binders/            list, binder spread (BinderPager shared with templates, PageGrid, DragOverlay, PageTurnOverlay,
                         CardMoveOverlay, MovePageModal), OrganizePreviewScreen (+ GroupChipStrip,
                         PreviewPageDetail), StatsScreen (dispatches by binder kind), OwnedListScreen
                         (collection binders), mirror capture, move list
@@ -185,7 +186,7 @@ App → useDbReady
   3. onboarded → render navigation; background runStartupSync():
        ingestSets() → sync unsynced sets → daily re-check (recent/image-less sets,
        re-opened top-ups, unpriced cards weekly) → runVariantTopUp()
-     then requestColourWork() (also after onboarding, a placement and an import)
+     (colour work no longer starts here: only a Colour preview starts it, D49)
   Progress: useSyncStore (SyncStatusLine) + `[catalogue]` console lines (dev).
 ```
 
@@ -233,8 +234,10 @@ Every REST card write stores and replaces prices. Checklists and collection bind
   pockets, added pages, `sort_strategy`, `group_order` and `updated_at`. The preview
   `popTo`s the binder with `appliedMoves` (`lib/binder/pageMoves`) and `CardMoveOverlay`
   animates that page (≤ 2 × pockets sprites; destination pockets hidden until it ends).
-- **Colour work:** `features/colour/colourQueue` (single-flight, debounced 3 s) takes
-  `colourService.listColourTodos` in batches of 10 → `fetchImageBytes` (15 s timeout) →
+- **Colour work:** the Colour preview and a colour physical re-sort call `requestColourWork(db, binderId)`
+  (starts at once, not cancelled on leave; a request for another binder switches after the
+  current batch); `features/colour/colourQueue` (single-flight) takes that binder's
+  `colourService.listColourTodos({ binderId })` in batches of 10, reading expo-image's cache first → `fetchImageBytes` (15 s timeout) →
   Skia decode → `lib/colour/classify` → `saveColourReading`. Failures stay pending and are
   logged; a 404 is stored as no-image. `useColourStore` drives the status line and the
   preview's refresh offer.
@@ -258,7 +261,8 @@ Every REST card write stores and replaces prices. Checklists and collection bind
 - **Checklist toggles:** optimistic override map in the screen. Writes are
   serialized through a promise queue, and overrides clear only when the DB echo
   matches.
-- **Stats:** StatsScreen dispatches by binder kind. Template binders: `useTemplateStats` →
+- **Stats:** StatsScreen dispatches by binder kind. Template binders: `useTemplateStats`
+  (refresh loop in `lib/prices/refreshRunner`, shared `priceRequestsInFlight`) →
   `templateStatsService` (pockets + stored prices) → `lib/template/stats`; prices and rates
   refresh on demand. Collection binders: `statsService.loadOwnedList` → `lib/binder/ownedList`
   (By set / Newest first), no prices. Currency conversion happens only at display time (USD is

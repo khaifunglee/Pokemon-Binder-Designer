@@ -1,4 +1,4 @@
-import { fnv1a32, pocketFingerprint } from '../fingerprint';
+import { fnv1a32, pocketFingerprint, slotFingerprint } from '../fingerprint';
 
 const pocket = (cardId: string, variant: string | null = 'normal', condition: string | null = null) => ({
   cardId,
@@ -52,5 +52,36 @@ describe('pocketFingerprint', () => {
   it('is stable for a binder with no pockets', () => {
     expect(pocketFingerprint([])).toBe(pocketFingerprint([]));
     expect(pocketFingerprint([])).toMatch(/^0:[0-9a-f]{8}$/);
+  });
+});
+
+describe('slotFingerprint', () => {
+  const slot = (
+    slotId: string,
+    cardId: string | null = null,
+    variant: string | null = null,
+    seenCardId: string | null = null,
+    dexNumber: number | null = null,
+  ) => ({ slotId, cardId, variant, seenCardId, dexNumber });
+  const base = [slot('s0', 'a'), slot('s1', null, null, null, 25), slot('s2', 'b', 'holo', 'b')];
+
+  it('gives the same value for the same pockets, prefixed with the count', () => {
+    expect(slotFingerprint(base.map((s) => ({ ...s })))).toBe(slotFingerprint(base));
+    expect(slotFingerprint(base)).toMatch(/^3:[0-9a-f]{8}$/);
+  });
+
+  it.each([
+    ['slot id', { slotId: 'sX' }],
+    ['card', { cardId: 'z' }],
+    ['variant', { variant: 'reverse' }],
+    ['seen card', { seenCardId: 'a' }],
+    ['dex number', { dexNumber: 7 }],
+  ])('changes when a pocket\'s %s changes', (_label, change) => {
+    const changed = [{ ...base[0], ...change }, base[1], base[2]];
+    expect(slotFingerprint(changed)).not.toBe(slotFingerprint(base));
+  });
+
+  it('changes when two pockets swap places', () => {
+    expect(slotFingerprint([base[1], base[0], base[2]])).not.toBe(slotFingerprint(base));
   });
 });
