@@ -1,10 +1,9 @@
 export type DownloadState = 'running' | 'succeeded' | 'error' | 'partial';
 export type StripState = 'progress' | 'ready' | 'paused';
 
-export interface TourGateView {
-  show: 'tour' | 'download';
-  strip: StripState | null;
-}
+export type TourGateView =
+  | { show: 'tour'; strip: StripState }
+  | { show: 'download'; strip: null };
 
 /** What the first-launch screen renders: the tour (with a status strip) or the download view. */
 export function tourGateView(tourOpen: boolean, download: DownloadState): TourGateView {

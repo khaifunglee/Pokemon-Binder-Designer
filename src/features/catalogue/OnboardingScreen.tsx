@@ -75,7 +75,7 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
   const progress = total > 0 ? Math.min(1, done / total) : 0;
   const gate = tourGateView(tourOpen, outcome);
 
-  if (gate.show === 'tour' && gate.strip) {
+  if (gate.show === 'tour') {
     return (
       <TourPager
         onClose={() => setTourOpen(false)}
@@ -90,6 +90,10 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
       />
     );
   }
+
+  // The tour has just closed after a successful download: onboarding is about to finish, so
+  // render a blank screen rather than flashing the "Card catalogue" title for a frame.
+  if (outcome === 'succeeded') return <View style={styles.screen} />;
 
   return (
     <View style={styles.screen}>
