@@ -321,6 +321,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
   204 sets, Chinese (Trad.) 7,436, Thai 2,921, Indonesian 2,788, Chinese (Simpl.) 877, Korean 239,
   vs 21,804 English non-Pocket), landscape orientation, #6–#9.
 - **Physical re-sort:** whether it's practical is judged in the device pass on the user's real binders.
+- **D52. Device pass waits for the Expo SDK upgrade (2026-12-21, amends D44).** The user's phone runs the current Expo Go, which no longer runs SDK 54, so the app can't open on the phone until the SDK is upgraded. Order: 8e (onboarding tour) → any remaining implementation → Expo SDK upgrade → device pass. Until then, testing stays on the iOS Simulator with SDK 54.
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -534,6 +535,17 @@ Each step gets its own plan → approval → tested commits.
     and SQL folds.
 43. **Card-move animation after a template sort** (added 2026-12-19, 8d). The animation shows missing
     cards in colour, not greyscale.
+44. **Template owned/total on home rows** (added 2026-12-21). Show "45 / 120 cards" on
+    template rows. Deferred because it needs the same per-template work as opening Stats: out-of-scope
+    and hand-added exclusion, and the Pokédex species index matching cards by name. If picked up,
+    compute it in the background after the list shows and cache it, invalidated on collection or
+    catalogue change.
+45. **Dotted set ids in search** (added 2026-12-21). `sv3.5` doesn't find `sv03.5`,
+    because `parseSearchQuery`'s NUMBER_TOKEN has no `.`, so dotted set ids aren't matched as ids.
+    Needs a small parser change.
+46. **8c owned list redraws every row on each price tick** (added 2026-12-21). Each
+    progress tick (~2s) redraws all rows. It wasn't noticeable on the Simulator. Fix with `React.memo`
+    on `OwnedRowView` only if the device pass shows it.
 
 ### Deferred minors (low risk, from reviews)
 
