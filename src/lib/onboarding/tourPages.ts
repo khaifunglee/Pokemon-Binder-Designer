@@ -37,7 +37,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     key: 'binderKinds',
     icon: '🗂️',
     title: 'Two kinds of binders',
-    body: 'Template binders cover a set, a Pokédex range, an artist or one Pokémon, and fill themselves from what you own: owned cards in colour, missing ones in black and white. Collection binders hold only the cards you place.',
+    body: 'Template binders are for master setters: pick a set, Pokédex range, artist or Pokémon, and it fills itself with what you own. Collection binders mirror your real binder: place any cards, owned or not, to find the design you like.',
     visual: 'binderKinds',
   },
   {
