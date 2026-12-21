@@ -27,6 +27,8 @@ backups without hunting.
 - The tour is never shown automatically to installs that are already onboarded. They can replay it
   from Settings. *(My call: today the only existing install is the developer's.)*
 - No new dependency. No DB migration, no backup change, no "tour seen" flag.
+- Beyond the tour, 8e makes one feature change, at the user's request (2026-12-21): **Add variant
+  in the add-card picker** (see below). Nothing else in the app changes.
 - No real card art in the mock-ups.
 
 ## Anti-goals (failure even if it "works")
@@ -93,7 +95,7 @@ an in-memory sample binder fed into the binder screen).
 | 2 | Two kinds of binders | mock: a template grid (colour + B&W) beside a collection grid | Template binders (a set, Pokédex range, artist or one Pokémon) fill themselves from what you own. Collection binders hold only what you place. |
 | 3 | Checklists | icon | ☑ on the home page: tick the cards you own, set by set, and template binders fill in. **Long-press a card row → Add variant** for a variant TCGdex doesn't list (e.g. Unlimited, Unlimited Holo). |
 | 4 | Import | icon | Bring an existing collection in from a CSV (TCGplayer, pkmnbindr, Collectr). **Import from the Checklists screen to mark cards owned** (template binders fill in), or from a collection binder's ⋯ menu to place them in that binder. |
-| 5 | Add a card | mock: a grid with one empty pocket highlighted | Tap an empty pocket → pick the set → pick the card. Long-press a card in the picker to choose which variant goes in. |
+| 5 | Add a card | mock: a grid with one empty pocket highlighted | Tap an empty pocket → pick the set → pick the card. **Long-press a card in the picker to choose its variant, or Add variant for one TCGdex doesn't list.** |
 | 6 | Stack variants | mock + small loop: two variant pockets merge into one with a badge | The stacking switch puts a card's variants in one pocket. |
 | 7 | Page tools | mock: a grid with page-tool and export buttons called out | Move or delete a page from the page tools. Export the page as a PNG snapshot. |
 | 8 | Sorting & colour groups | mock + small loop: cards settle into colour groups, chip strip | Collection binders sort by energy type, colour, rarity, Pokédex, master set or custom: pick a sort, preview, Apply. Colour groups: full art first, chips reorder groups. **Emphasis: set a card's colour group by hand (pocket menu → Colour group…) so a colour sort files it in the right group.** |
@@ -143,6 +145,44 @@ That is acceptable, and it is why no flag is needed.
   `presentation: 'fullScreenModal'` and no header.
 - It renders `TourPager` with no footer. `onClose` calls `navigation.goBack()`.
 - A new Settings row, "Replay app tour ›", matches the Backups / Export rows.
+
+### Add variant in the add-card picker (user decision, 2026-12-21)
+
+Today the checklist row's long-press offers **Add variant** (`useVariantMenu` → `addManualVariant`), but
+the add-card picker's long-press (`PickerSetsScreen` search results and `PickerCardsScreen`) only
+**chooses** between existing variants. It is only offered when `canChooseVariant` is true and the card
+has 2+ variants. 8e adds Add variant to the picker.
+
+- **The long-press sheet** (both picker screens, one shared hook in `src/features/cards/`, e.g.
+  `usePickerVariantMenu`):
+  - first, the card's existing variants, one "pick with this variant" option each, exactly as today.
+    These are listed only when `canChooseVariant` is true and the card has 2+ variants.
+  - then **Add variant…**, shown whenever `addableVariants(card.variants)` is non-empty.
+  - If neither applies, the long-press does nothing (today's behaviour).
+- **Add variant…** opens the second sheet, the same as the checklist's ("Add variant", "For variants
+  TCGdex doesn't list.", the `addableVariants` list). Picking one:
+  - calls `addManualVariant(db, card.id, variant)`;
+  - then, **if `canChooseVariant`**, places the card with that variant through the normal `pick()`
+    path (including the double-tap guard and the navigation back). That makes adding a missing
+    variant and placing it one flow: long-press → Add variant… → pick.
+  - **If not `canChooseVariant`** (complete-mode or artist extras, where the variant isn't stored),
+    it only adds the variant and stays on the picker. *(My call: placing it would ignore the
+    variant anyway.)*
+  - `pickCard` receives a `CardRow` whose `variants` predate the add. The builder confirms
+    `pickCard` doesn't reject a variant missing from that stale list. If it does, the builder
+    re-reads the card first.
+- **Errors:** the same as the checklist: log `errorSummary` only and show the fixed alert "Variant not
+  changed". If the add fails, nothing is placed.
+- **No "Remove" option in the picker.** Removal stays on the checklist. *(My call: the picker is for
+  adding cards.)*
+- **Out of scope:** no change to `variantService`, `mergeVariants` or backups. Manual variants are
+  already backed up (`cards.manual_variants`).
+- **Tests:**
+  - Put the sheet-building logic (which options appear, in what order, for a given card and
+    `canChooseVariant`) in a pure function under `src/lib/` and unit-test it: 0, 1 and 2+ variants;
+    nothing addable; both `canChooseVariant` values.
+  - Simulator check: add a missing variant from the picker on a collection binder, and on a
+    master-mode template extra; it lands in the pocket with the right badge.
 
 ### Testing
 
