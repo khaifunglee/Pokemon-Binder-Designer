@@ -20,9 +20,10 @@ export const MAX_TITLE_LENGTH = 28;
 // Keeps the longest page readable on a small phone before the body has to scroll.
 export const MAX_BODY_LENGTH = 300;
 
-// Every gesture and label here is checked against the app: the home header (⚙, Checklists, ＋),
-// the binder ⋯ menus, the binder header (％ stats, ⇅ sort), the page-tools label under the pager,
-// the ⇪ PNG export, the pocket menu's "Colour group…" and the checklist long-press variant menu.
+// The gesture and menu-item names here were checked against the code (home header ⚙ / Checklists / ＋,
+// the long-press binder-row menu, the binder header ％ and ⇅, the page-tools label, ⇪ PNG export,
+// the pocket menu's "Colour group…", the checklist long-press variant menu). The Simulator pass
+// confirms them on screen.
 export const TOUR_PAGES: readonly TourPageCopy[] = [
   {
     key: 'welcome',
@@ -49,7 +50,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     key: 'import',
     icon: '📥',
     title: 'Import a collection',
-    body: 'Bring a CSV in from TCGplayer, pkmnbindr or Collectr. Import from the Checklists screen to mark cards owned, and template binders fill in. Or use a collection binder’s ⋯ menu to place the cards into that binder.',
+    body: 'Bring a CSV in from TCGplayer, pkmnbindr or Collectr. Import from the Checklists screen to mark cards owned, and template binders fill in. Or long-press a collection binder on the home page and choose Import CSV… to place the cards into that binder.',
     visual: 'none',
   },
   {
@@ -77,7 +78,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     key: 'colourGroups',
     icon: '🎨',
     title: 'Sorting and colour groups',
-    body: 'Tap ⇅ in a collection binder to sort, preview the result, then Apply. A colour sort files cards by colour group. To fix one, open the pocket menu, choose Colour group… and pick the right group by hand.',
+    body: 'Tap ⇅, pick a sort, check the preview, then Apply. A colour sort files cards by colour group. To fix one, tap a card, choose Colour group… and pick its group by hand.',
     visual: 'colourGroups',
   },
   {
@@ -91,14 +92,14 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     key: 'mirrorCapture',
     icon: '📷',
     title: 'Mirror your real binder',
-    body: 'Open a collection binder’s ⋯ menu and choose Mirror capture… to copy the layout of your physical binder into the app, pocket by pocket.',
+    body: 'On the home page, long-press a collection binder and choose Mirror capture… to copy the layout of your physical binder into the app, pocket by pocket.',
     visual: 'none',
   },
   {
     key: 'physicalResort',
     icon: '🔀',
     title: 'Re-sort your real binder',
-    body: 'Open a binder’s ⋯ menu and choose Physical re-sort… for a step-by-step move list that rearranges your real binder to match the app.',
+    body: 'Long-press a collection binder (or an artist or Pokémon template) on the home page and choose Physical re-sort… for a step-by-step move list that rearranges your real binder to match the app.',
     visual: 'moveList',
   },
   {
