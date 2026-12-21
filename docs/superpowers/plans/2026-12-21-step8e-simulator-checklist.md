@@ -28,12 +28,12 @@ Turn on Settings → Accessibility → Motion → Reduce Motion in the Simulator
 For each page: the title, icon, body and visual fit on screen with no clipping. If the body is longer than the screen, it scrolls and the pager's Next / Done button stays visible. Use Replay app tour (Settings) to reach each page.
 
 - [ ] **E10. Page 1: Welcome to PokéBinder.**
-- [ ] **E11. Page 2: Two kinds of binders.** The binder-kinds visual fits.
-- [ ] **E12. Page 3: Checklists.**
+- [ ] **E11. Page 2: Two kinds of binders.** The binder-kinds visual fits. The template grid shows Base Set 1-9 (owned in colour, missing in black and white) and the collection grid shows six real illustration-rare cards plus three empty pockets, all with images, also in Airplane mode. The body reads "Template binders are for master setters…" and "Collection binders mirror your real binder…".
+- [ ] **E12. Page 3: Checklists.** Three checklist rows replace the icon: Alakazam not owned (empty circle), Blastoise owned (green row), Charizard owned with the ">1" spares chip on. Each has its card image, also in Airplane mode, and tapping the rows does nothing.
 - [ ] **E13. Page 4: Import a collection.**
-- [ ] **E14. Page 5: Add a card.** The add-card visual fits.
-- [ ] **E15. Page 6: Stack variants.** The looping visual fits.
-- [ ] **E16. Page 7: Page tools and export.**
+- [ ] **E14. Page 5: Add a card.** The add-card visual fits and every filled pocket shows a card image (offline too); the middle pocket is empty and highlighted.
+- [ ] **E15. Page 6: Stack variants.** The looping visual fits. Both pockets show the Base Set Pikachu image, labelled Normal and 1st Edition, and merge into one pocket with the badge "+1st".
+- [ ] **E16. Page 7: Page tools and export.** All nine pockets of the grid show card images (offline too).
 - [ ] **E17. Page 8: Sorting and colour groups.** The colour-groups visual fits.
 - [ ] **E18. Page 9: Stats and prices.** The stats visual fits.
 - [ ] **E19. Page 10: Mirror your real binder.**
@@ -46,7 +46,7 @@ For each page: the title, icon, body and visual fit on screen with no clipping. 
 - [ ] **E23. Checklists (page 3).** Tap the "Checklists" header button on home → tick a card → it shows as owned. Long-press a card row → the "Add variant" choice is in the menu.
 - [ ] **E24. Import (page 4).** Import from the Checklists screen marks cards owned. On the home page, long-press a collection binder → "Import CSV…" places the cards into that binder.
 - [ ] **E25. Add a card (page 5).** Tap an empty pocket → pick the set → pick the card → it lands in the pocket. Then, on a card with two or more variants, long-press it → the variant choice appears → pick one → the placed card has that variant. A plain tap places the default variant.
-- [ ] **E26. Stack variants (page 6).** The "Stack variants" switch is under a binder's pages. Turn it on → a card's variants share one pocket with a "+" badge (for example "+Unl Holo"), like the tour mock-up.
+- [ ] **E26. Stack variants (page 6).** The "Stack variants" switch is under a binder's pages. Turn it on → a card's variants share one pocket with a "+" badge (for example "+1st"), like the tour mock-up.
 - [ ] **E27. Page tools and export (page 7).** Tap the "Page N of M" label → Move page… and Delete page… appear. The ⇪ button beside it exports the page as a PNG share sheet.
 - [ ] **E28. Sorting and colour groups (page 8).** In a collection binder, tap ⇅ → sort → preview → Apply. Open a pocket's menu → "Colour group…" appears and lets you pick a group.
 - [ ] **E29. Stats (page 9).** Both a collection binder and a template binder show ％ in the header (not the word "Stats"); tap it → the stats screen opens. A template shows owned against missing; a collection binder shows owned cards with prices, an estimated total and a sort.

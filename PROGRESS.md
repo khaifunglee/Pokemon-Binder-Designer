@@ -16,6 +16,7 @@ Spec: docs/superpowers/specs/2026-12-21-step8e-onboarding-tour-design.md. Plan: 
 - Scope: 13 pages (`src/lib/onboarding/tourPages.ts`, copy capped at 28 / 300 characters, each gesture checked against the app). Binder pages use mock-ups from sample data; looping mock-ups show their end frame under reduce motion. No auto-show for existing installs.
 - Gate: `tourGate.ts` decides what the download screen shows. Onboarding finishes only when the download succeeded and the tour is closed. Retry closes the tour.
 - Replay: a `Tour` full-screen route from Settings ("Replay app tour"). Done or Skip returns to Settings.
+- Tour images: 16 TCGdex card images (about 380 KB) are bundled in `assets/tour-cards/` (credits in its `SOURCES.md`) so the mock-ups show real cards offline; the checklist page shows three real `ChecklistRow`s.
 - No schema change, no migration, no backup change.
 - Verification (implementer's Task 5 run): `tsc` clean; `npm test` 123 suites, 2380 passed, 2 todo (baseline 121 suites / 2368 passed); lint 0 errors, 2 warnings (pre-existing); `npx expo export --platform ios` OK. Not run again in the docs commit.
 - NEEDS SIMULATOR (all of E1–E35 in the checklist): tour during the download, finishing early, download finishing mid-tour, Airplane mode pause and Retry, Settings replay and Skip, reduce-motion stills, iPhone SE fit of all 13 pages, copy accuracy (including the add-card long-press on a card with 2+ variants). Also unchecked: PageGrid and GreyscaleCardFace with null image URIs.
