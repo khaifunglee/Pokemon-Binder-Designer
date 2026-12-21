@@ -6,9 +6,25 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-19): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a; 8c (prices on collection binders) is built on `feat/step8c-collection-prices` (2026-12-19), stacked on 8b; 8d (flexible templates) is built on `feat/step8d-flexible-templates` (2026-12-19), stacked on 8c. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-21): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Next is 8e (onboarding tour). The device pass waits for the Expo SDK upgrade, which comes after all implementation (8e and anything else planned). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Roadmap step 8d: flexible templates (2026-12-19) — built on `feat/step8d-flexible-templates`, PR pending
+## Simulator pass and merge (2026-12-21): steps 8a–8d merged
+
+- Simulator pass on iPhone SE (3rd gen), iOS 17.5, Expo Go, on `feat/step8d-flexible-templates`:
+  - 8a: all 14 checks pass.
+  - 8b: all 24 checks pass, including 21 (fresh install; the backup restored onto it) and 22 (upgrade from 8a: migrations 0010 and 0011 applied, and the app made 2 pre-update backups).
+  - 8c: all 13 checks pass.
+  - 8d: all 13 checks pass, plus R1 (picker double-tap adds the card once) and R2 (collection drag, edge flip and the card-move animation still work).
+  - The Expo Go launch crash fix (`SELECT 1;` in migrations 0010 and 0011) is confirmed on the Simulator.
+- Two follow-up commits, made on 8b and merged up to 8c and 8d (no force-push):
+  - `291e462` fix: search matches zero-padded set ids (`sv3` finds `sv03`; `swsh1` doesn't match `swsh10`). Pure helper `setIdForms` in `src/lib/search.ts`.
+  - `766b2d8` feat: collection rows on the home list show "N cards" in place of "N pockets/page". Template rows keep "pockets/page".
+- Merged into master with merge commits, in order: #9 → `e41de3d`, #10 → `9762650`, #11 → `6cfccc9`, #12 → `0954d3c`.
+- Verified on master `0954d3c`: master's files match the 8d branch; tsc clean; Jest 121 suites, 2368 passed, 2 todo; lint 0 errors (2 existing warnings); `npx expo export --platform ios` OK.
+- Device pass deferred until after the Expo SDK upgrade (`docs/idea.md` D52).
+- New backlog items: #44 (template owned/total on home rows), #45 (dotted set ids in search), #46 (8c owned list redraws on each price tick).
+
+## Roadmap step 8d: flexible templates (2026-12-19) — built on `feat/step8d-flexible-templates`, merged as PR #12 (2026-12-21)
 
 Plan: docs/superpowers/plans/2026-12-19-step8d-flexible-templates.md (commit 8db9239). Decisions: docs/idea.md D47 (amends D24, D25), D51. Simulator checks: section 8d of docs/superpowers/plans/2026-12-18-step8-simulator-checklist.md.
 
@@ -24,7 +40,7 @@ Plan: docs/superpowers/plans/2026-12-19-step8d-flexible-templates.md (commit 8db
 - Not yet checked on the Simulator: drag, card-move animation, picker add-card, create flow. Simulator pass after review.
 - Verification (2026-12-19, at aa49a59, before the docs commit): `tsc` clean; `npm test` 119 suites, 2342 passed, 2 todo; lint 0 errors, 2 warnings (pre-existing, `src/navigation/types.ts`); `expo export --platform ios` OK. Review pending.
 
-## Roadmap step 8c: prices on collection binders (2026-12-19) — built on `feat/step8c-collection-prices`, PR pending
+## Roadmap step 8c: prices on collection binders (2026-12-19) — built on `feat/step8c-collection-prices`, merged as PR #11 (2026-12-21)
 
 Spec: docs/superpowers/specs/2026-12-18-step8c-collection-prices-design.md. Plan: docs/superpowers/plans/2026-12-19-step8c-collection-prices.md. Decisions: docs/idea.md D46 (amends D19, D32). Simulator checks: section 8c of docs/superpowers/plans/2026-12-18-step8-simulator-checklist.md.
 
@@ -36,7 +52,7 @@ Spec: docs/superpowers/specs/2026-12-18-step8c-collection-prices-design.md. Plan
 - Not in 8c: cost-to-complete on collection binders; prices in checklists, the picker, binder pages or the home page.
 - Verification (2026-12-19): `tsc` clean; `npm test` 116 suites, 2219 passed, 2 todo; lint 0 errors, 2 warnings (pre-existing, `src/navigation/types.ts`); `expo export --platform ios` OK. Security review pending.
 
-## Roadmap step 8b: quick improvements (2026-12-18 – 2026-12-19) — built on `feat/step8b-qol`, PR pending
+## Roadmap step 8b: quick improvements (2026-12-18 – 2026-12-19) — built on `feat/step8b-qol`, merged as PR #10 (2026-12-21)
 
 Spec: docs/superpowers/specs/2026-12-18-step8b-qol-design.md. Plan: docs/superpowers/plans/2026-12-18-step8b-qol.md. Decisions: docs/idea.md D45, D48. Simulator checks: section 8b of the step 8 checklist.
 
@@ -51,7 +67,7 @@ Spec: docs/superpowers/specs/2026-12-18-step8b-qol-design.md. Plan: docs/superpo
 - Not in 8b: prices on collection binders (8c), wishlist and missing set images (backlog #39, #40).
 - Verification (2026-12-19): `tsc` clean; `npm test` 116 suites, 2201 passed, 2 todo; lint 0 errors, 2 warnings; `expo export --platform ios` OK. Security review pending.
 
-## Roadmap step 8a: fixes and hardening (2026-12-18) — built, PR pending
+## Roadmap step 8a: fixes and hardening (2026-12-18) — built on `chore/step8a-fixes`, merged as PR #9 (2026-12-21)
 
 Spec: docs/superpowers/specs/2026-12-18-step8a-fixes-design.md. Plan: docs/superpowers/plans/2026-12-18-step8a-fixes.md. Decisions: D44–D50.
 
