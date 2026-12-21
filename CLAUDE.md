@@ -59,21 +59,21 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   (Apply writes in one transaction, refused if the binder changed, then the move animation plays).
 - 60fps on animations; profile on low-end Android, not just the simulator.
 
-## Roadmap (steps 1–7 merged; see `PROGRESS.md`)
+## Roadmap (steps 1–8d merged; see `PROGRESS.md`)
 
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*`.
-- 8a fixes + hardening — built, PR #9 open
-- 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort — Status: built on feat/step8b-qol (2026-12-19), PR #10 open (stacked on #9)
-- 8c prices on collection binders (scope change D46) — Status: built on feat/step8c-collection-prices (2026-12-19), PR #11 open (stacked on #10)
-- 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47) — Status: built on feat/step8d-flexible-templates (2026-12-19), PR #12 open (stacked on #11)
-- Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), then 8e onboarding tour
+- 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
+- 8e onboarding tour (next)
+- Any remaining implementation
+- Expo SDK upgrade, only after all coding is done (the phone's Expo Go no longer runs SDK 54)
+- Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after the SDK upgrade
 
 ## Out of scope (do not build, do not scaffold)
 
 - Accounts, auth, cloud sync, any backend (Phase 2); shareable web links (PNG export only)
 - AI features (Phase 2); camera card scanning (Phase 3)
 - Backlog only: merged slots + custom slot images, Pokédex gaps prompt, want lists for
-  collection binders, cameo card data (hand-added cameos exist since 8d), checklist rapid-tap lag fix, apostrophe-insensitive search
+  collection binders, cameo card data (hand-added cameos exist since 8d), checklist rapid-tap lag fix, apostrophe-insensitive search, template owned/total on home rows
 
 ## Workflow
 
@@ -109,6 +109,6 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 
 - Never `npm audit fix --force`: it jumps Expo SDK majors and breaks Metro, tsc and Jest.
   Plain `npm audit fix` is safe.
-- SDK 54 is pinned on purpose (Expo Go). `react-native-worklets` must be EXACTLY the version in
+- SDK 54 is pinned on purpose (Expo Go). The SDK upgrade is scheduled after all implementation and before the device pass. `react-native-worklets` must be EXACTLY the version in
   `node_modules/expo/bundledNativeModules.json` (0.5.1); re-check on any SDK change.
 - Don't add `expo-image` to `app.json` plugins on SDK 54 (no config plugin; breaks start/export).
