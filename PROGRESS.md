@@ -6,7 +6,22 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 8b: quick improvements (2026-12-18 – 2026-12-19) — built on `feat/step8b-qol`, PR pending
+
+Spec: docs/superpowers/specs/2026-12-18-step8b-qol-design.md. Plan: docs/superpowers/plans/2026-12-18-step8b-qol.md. Decisions: docs/idea.md D45, D48. Simulator checks: section 8b of the step 8 checklist.
+
+- Search (`src/lib/search.ts`): `parseSearchQuery` splits number tokens (`105`, `105/086`, `TG12`, `SWSH050`) from words; `searchCardsByQuery` in `src/db/cards.ts` matches name, set name or `ptcgoCode`, with the number and `printedTotal` checks. Used by the picker set list, the checklist set list, and the in-set filters (`PickerCardsScreen`, `ChecklistScreen`, in memory). Rows rank name matches first, then newest set, then number. Limit 50.
+- Checklist search rows (`ChecklistRow`, `useVariantMenu`, `src/features/checklist/`): tap toggles owned, long-press opens the variant menu, subtitle shows the set name.
+- Colour sort (D45): inside a colour group, rarity buckets 3–6 (full art) come before the framed buckets 0–2 and 7 (`src/lib/binder/sort.ts`, `rarity.ts`). Same pages, no migration.
+- 4x3 layout (`src/lib/binder/layout.ts`, `BINDER_LAYOUTS`): 4 columns × 3 rows, 12 pockets. Migration 0010 (`drizzle/0010_step8b-4x3-layout.sql`) is a no-op that moves the backup schema version to 11 (journal entries), so an older app says "made by a newer version" instead of "damaged". Identity `UPGRADES` entry; validator test with a 4x3 binder.
+- Home page (`src/lib/binder/homeList.ts`, `BinderListScreen`): kind labels, "N binders · M cards owned" (one query for the count), All / Template / Collection filter, Last modified / Date created / Name sort, search by name. Filter and sort persist in `app_settings` (not backed up).
+- "Last modified" (`30a1465`): the bump moved into the db write (`binders`, `slots`, mirror capture), not the UI layer. Automatic template pocket sync does not bump it. Test: `src/db/__tests__/lastModified.test.ts`.
+- CSV export (`src/lib/export/` `csv.ts` RFC 4180 escaping with formula-injection guard, `collectionCsv.ts` TCGplayer columns; `src/db/exportService.ts`; `src/features/export/exportCsv.ts`): binder menu → "Export as CSV" (both kinds), Settings → "Export collection as CSV". Round-trip test: an exported file re-imports through `resolveImport` with no problems (`exportRoundTrip.test.ts`).
+- Stats sort (`src/lib/template/statsSort.ts`): six keys for the template missing list; unpriced last in both price sorts; pure and reusable by 8c. Screen state only.
+- Not in 8b: prices on collection binders (8c), wishlist and missing set images (backlog #39, #40).
+- Verification (2026-12-19): `tsc` clean; `npm test` 116 suites, 2201 passed, 2 todo; lint 0 errors, 2 warnings; `expo export --platform ios` OK. Security review pending.
 
 ## Roadmap step 8a: fixes and hardening (2026-12-18) — built, PR pending
 

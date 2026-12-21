@@ -12,11 +12,13 @@ import {
   View,
 } from 'react-native';
 
-import { browsableSet, searchCards } from '../../db/cards';
+import { browsableSet, searchCardsByQuery } from '../../db/cards';
+import type { CardSearchHit } from '../../db/cards';
 import { db } from '../../db/client';
 import { sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
-import { likePattern } from '../../lib/search';
+import { errorSummary } from '../../lib/errorSummary';
+import { parseSearchQuery, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
@@ -32,9 +34,10 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<CardRow[]>([]);
+  const [results, setResults] = useState<CardSearchHit[]>([]);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
-  const searching = likePattern(query) !== null;
+  const parsed = parseSearchQuery(query);
+  const searching = parsed.words.length > 0 || parsed.number !== null;
 
   useEffect(() => {
     if (!searching) {
@@ -43,9 +46,14 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     }
     let stale = false;
     const timer = setTimeout(() => {
-      searchCards(db, { name: query, limit: 50 }).then((rows) => {
-        if (!stale) setResults(rows);
-      });
+      searchCardsByQuery(db, query, 50)
+        .then((rows) => {
+          if (!stale) setResults(rows);
+        })
+        .catch((e: unknown) => {
+          console.warn('[picker] search failed', errorSummary(e));
+          if (!stale) setResults([]);
+        });
     }, 150);
     return () => {
       stale = true;
@@ -75,23 +83,24 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     <View style={styles.container}>
       <TextInput
         style={styles.search}
-        placeholder="Search downloaded cards by name…"
+        placeholder="Search name, set or number (e.g. Pikachu 025/165)"
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       {searching ? (
         <FlatList
           data={results}
-          keyExtractor={(c) => c.id}
+          keyExtractor={(hit) => hit.card.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.hint}>
               No matches in downloaded sets. Browse a set below to download it.
             </Text>
           }
-          renderItem={({ item }) => (
+          renderItem={({ item: { card: item, setName } }) => (
             <Pressable
               style={styles.row}
               onPress={() => pick(item)}
@@ -106,7 +115,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
               <View style={styles.rowText}>
                 <Text style={styles.rowTitle}>{item.name}</Text>
                 <Text style={styles.rowSub}>
-                  {item.setId} · #{item.number}
+                  {setName} · #{item.number}
                 </Text>
               </View>
             </Pressable>

@@ -350,6 +350,30 @@ describe('buildSequence — group order and spans', () => {
     ]);
   });
 
+  it('puts full-art cards before framed ones inside a colour group, keeping each tier order', () => {
+    const c = (hue: number) => ({ group: 'red' as const, hue, lightness: 0.5 });
+    const entries = [
+      entry('s1', 'framedEarlyHue', { rarity: 'Common', colour: c(0) }),
+      entry('s2', 'sirLateHue', { rarity: 'Special Illustration Rare', colour: c(200) }),
+      entry('s3', 'promo', { rarity: 'Promo', colour: c(10) }),
+      entry('s4', 'noRarity', { rarity: null, colour: c(20) }),
+      entry('s5', 'irEarlyHue', { rarity: 'Illustration Rare', colour: c(5) }),
+      entry('s6', 'ex', { rarity: 'Double Rare', colour: c(2) }),
+    ];
+    const { sequence, groups } = buildSequence(entries, 'colour-gradient', ctx());
+    expect(ids(sequence)).toEqual(['irEarlyHue', 'sirLateHue', 'framedEarlyHue', 'ex', 'promo', 'noRarity']);
+    // One group span: the tier boundary does not start a new page.
+    expect(groups).toEqual([{ key: 'red', start: 0, end: 6 }]);
+  });
+
+  it('leaves the rarity and energy sorts alone', () => {
+    const entries = [
+      entry('s1', 'c', { rarity: 'Common', types: ['Grass'], colour: { group: 'red', hue: 0, lightness: 0.5 } }),
+      entry('s2', 'sir', { rarity: 'Special Illustration Rare', types: ['Grass'], colour: { group: 'red', hue: 0, lightness: 0.5 } }),
+    ];
+    expect(ids(buildSequence(entries, 'energy-type', ctx()).sequence)).toEqual(['c', 'sir']);
+  });
+
   it('treats a missing colour field as pending', () => {
     const { groups } = buildSequence([entry('s1', 'a')], 'colour-gradient', ctx());
     expect(groups).toEqual([{ key: 'pending', start: 0, end: 1 }]);

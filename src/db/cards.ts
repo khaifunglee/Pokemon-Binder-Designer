@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
-import { likePattern } from '../lib/search';
+import { escapeLike, likePattern, numberForms, parseSearchQuery, setIdForms } from '../lib/search';
 import type { Db } from './client';
 import { cards, sets } from './schema';
 import type { CardRow } from './schema';
@@ -57,6 +58,96 @@ export async function searchCards(
     .orderBy(asc(cards.name), ...numberOrder)
     .limit(filter.limit ?? 100)
     .offset(filter.offset ?? 0);
+}
+
+export interface CardSearchHit {
+  card: CardRow;
+  setName: string;
+  setReleaseDate: string;
+}
+
+/**
+ * SQLite's LIKE is only ASCII case-insensitive, so é/É are folded in SQL to match the JS fold of the query.
+ * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
+ * Re-check this when a new language or set family is added.
+ */
+const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
+  sql`replace(replace(${column}, 'é', 'e'), 'É', 'E')`;
+
+/**
+ * Search by name, set name, set code and collector number, e.g. "seismitoad 105/086".
+ * Every word must appear in the card name, set name or set code; a number token must equal
+ * the card's number and `/total` the set's printed total. Cards whose own name holds all the
+ * words come first, then newest set first. Ingested cards only (offline-first).
+ */
+export async function searchCardsByQuery(
+  db: Db,
+  raw: string,
+  limit = 50,
+): Promise<CardSearchHit[]> {
+  const { words, number, numberAsWord } = parseSearchQuery(raw);
+  if (words.length === 0 && number === null) return [];
+
+  const conds: SQL[] = [];
+  const nameConds: SQL[] = [];
+  for (const word of words) {
+    const pattern = `%${escapeLike(word)}%`;
+    nameConds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
+    conds.push(
+      sql`(${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'
+        OR ${folded(sets.name)} LIKE ${pattern} ESCAPE '\\'
+        OR ${sets.ptcgoCode} LIKE ${pattern} ESCAPE '\\')`,
+    );
+  }
+  if (number !== null) {
+    const forms = numberForms(number);
+    const numberCond = sql`UPPER(${cards.number}) IN (${sql.join(forms.map((form) => sql`${form}`), sql`, `)})`;
+    if (numberAsWord === null) {
+      conds.push(numberCond);
+    } else {
+      // `sv3` or `151` may be a set code or set name rather than a collector number. Whole-word
+      // matching keeps a bare "5" from hitting the set named "151".
+      const exact = escapeLike(numberAsWord);
+      const wordLike = (column: SQL) =>
+        sql`(${column} LIKE ${exact} ESCAPE '\\' OR ${column} LIKE ${`${exact} %`} ESCAPE '\\'
+          OR ${column} LIKE ${`% ${exact}`} ESCAPE '\\' OR ${column} LIKE ${`% ${exact} %`} ESCAPE '\\')`;
+      conds.push(
+        sql`(${numberCond}
+          OR ${wordLike(folded(cards.name))}
+          OR ${wordLike(folded(sets.name))}
+          OR LOWER(${sets.ptcgoCode}) = ${numberAsWord}
+          OR LOWER(${sets.id}) IN (${sql.join(setIdForms(number).map((form) => sql`${form}`), sql`, `)}))`,
+      );
+    }
+    if (number.total !== null) conds.push(sql`${sets.printedTotal} = ${number.total}`);
+  }
+  const nameRank =
+    nameConds.length === 0
+      ? // A bare integer in ORDER BY would be read as a column position.
+        sql`(0 + 0)`
+      : sql`CASE WHEN ${sql.join(nameConds, sql` AND `)} THEN 0 ELSE 1 END`;
+
+  const rows = await db
+    .select({
+      card: cards,
+      // Aliased: the node:sqlite test shim collapses duplicate column names in a join.
+      setName: sql<string>`${sets.name}`.as('hit_set_name'),
+      setReleaseDate: sql<string>`${sets.releaseDate}`.as('hit_set_release_date'),
+    })
+    .from(cards)
+    .innerJoin(sets, eq(cards.setId, sets.id))
+    .where(and(...conds))
+    .orderBy(
+      asc(nameRank),
+      desc(sets.releaseDate),
+      ...numberOrder,
+    )
+    .limit(limit);
+  return rows.map((row) => ({
+    card: row.card,
+    setName: row.setName,
+    setReleaseDate: row.setReleaseDate ?? '',
+  }));
 }
 
 export async function getCard(db: Db, cardId: string): Promise<CardRow | null> {

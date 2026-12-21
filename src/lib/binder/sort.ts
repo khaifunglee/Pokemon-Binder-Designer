@@ -1,6 +1,6 @@
 import type { SortStrategy } from '../../db/schema';
 import type { ResolvedGroup } from '../colour/resolve';
-import { rarityBucket, rarityRank } from './rarity';
+import { isFullArt, rarityBucket, rarityRank } from './rarity';
 
 /**
  * Sort comparators for auto-organize. Pure: callers join slot contents
@@ -130,8 +130,12 @@ function compareRarity(a: SortableEntry, b: SortableEntry): number {
  * Inside one colour group: measured cards by shifted hue (red wraps, so +20
  * keeps pinkish reds beside reds), light to dark; achromatic cards (no hue)
  * after hued ones; unmeasured cards last. Ties fall back to master-set order.
+ * Full-art cards (rarity buckets 3-6) come before framed ones, so the tiers are sorted apart.
  */
 function compareColourGradient(a: SortableEntry, b: SortableEntry): number {
+  // Full art first so the chase cards sit together; each tier keeps the order below.
+  const fullArtA = isFullArt(a.rarity);
+  if (fullArtA !== isFullArt(b.rarity)) return fullArtA ? -1 : 1;
   const ca = a.colour ?? { group: 'pending', hue: null, lightness: null };
   const cb = b.colour ?? { group: 'pending', hue: null, lightness: null };
   const tier = (c: typeof ca) => (c.hue !== null ? 0 : c.lightness !== null ? 1 : 2);

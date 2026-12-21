@@ -11,7 +11,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
-export const BINDER_LAYOUTS = ['2x2', '3x3', '3x4', '4x4'] as const;
+export const BINDER_LAYOUTS = ['2x2', '3x3', '3x4', '4x3', '4x4'] as const;
 export type BinderLayout = (typeof BINDER_LAYOUTS)[number];
 
 export const SORT_STRATEGIES = [

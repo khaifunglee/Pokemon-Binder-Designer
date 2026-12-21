@@ -5,3 +5,20 @@ export const SHOW_VARIANT_BADGES_KEY = 'showVariantBadges';
 export function parseBoolSetting(value: string | null): boolean {
   return value !== 'false';
 }
+
+// Home list choices. Stored in app_settings but not backed up: they are UI preferences.
+export const HOME_FILTER_KEY = 'homeFilter';
+export const HOME_SORT_KEY = 'homeSort';
+
+export const HOME_FILTERS = ['all', 'template', 'collection'] as const;
+export const HOME_SORTS = ['modified', 'created', 'name'] as const;
+export type HomeFilter = (typeof HOME_FILTERS)[number];
+export type HomeSort = (typeof HOME_SORTS)[number];
+
+export function parseHomeFilter(value: string | null): HomeFilter {
+  return HOME_FILTERS.find((filter) => filter === value) ?? 'all';
+}
+
+export function parseHomeSort(value: string | null): HomeSort {
+  return HOME_SORTS.find((sort) => sort === value) ?? 'modified';
+}

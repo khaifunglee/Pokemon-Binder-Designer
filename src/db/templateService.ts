@@ -340,7 +340,8 @@ export async function syncTemplatePockets(
         .where(eq(slots.id, targetSlotIds[i]))
         .run();
     });
-    tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
+    // No updated_at bump: this runs on its own when the catalogue grows, and the home list's
+    // "Last modified" order must only change for things the user did.
     return { pocketsAdded: missing.length };
   });
 }
@@ -423,6 +424,10 @@ function binderIdForSlot(tx: Tx | Db, slotId: string): string {
     .all();
   if (!row) throw new Error(`slot ${slotId} not found`);
   return row.binderId;
+}
+
+function touchBinderSync(tx: Tx, binderId: string): void {
+  tx.update(binders).set({ updatedAt: new Date() }).where(eq(binders.id, binderId)).run();
 }
 
 function writeOwnedStateSync(
@@ -513,6 +518,7 @@ export async function flipPocketOwned(
     const owned = previous === null;
     writeOwnedStateSync(tx, cardId, variant, owned ? { spares: false } : null);
     recomputeSeenSync(tx, slotId, species);
+    touchBinderSync(tx, binderIdForSlot(tx, slotId));
     return { owned, undo: { slotId, cardId, variant, previous } };
   });
 }
@@ -523,6 +529,7 @@ export async function undoPocketToggle(db: Db, undo: PocketToggleUndo): Promise<
     // Absolute write: the card may have changed elsewhere since the toggle.
     writeOwnedStateSync(tx, undo.cardId, undo.variant, undo.previous);
     recomputeSeenSync(tx, undo.slotId, species);
+    touchBinderSync(tx, binderIdForSlot(tx, undo.slotId));
   });
 }
 
@@ -557,7 +564,10 @@ export async function setChaseCard(db: Db, slotId: string, cardId: string | null
       throw new Error('chase card is not of this species');
     }
   }
-  await db.update(slots).set({ cardId }).where(eq(slots.id, slotId));
+  db.transaction((tx) => {
+    tx.update(slots).set({ cardId }).where(eq(slots.id, slotId)).run();
+    touchBinderSync(tx, binder.id);
+  });
 }
 
 /**

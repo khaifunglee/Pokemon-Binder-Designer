@@ -1,4 +1,5 @@
 import { parseCsv } from './csv';
+import { stripFormulaGuard } from '../export/csv';
 import { MAX_IMPORT_CELL_LENGTH, MAX_IMPORT_ROWS } from './limits';
 import { UserFacingError } from '../userFacingError';
 import type { ImportFormat, ImportRow, ParsedImport, SkipKind } from './types';
@@ -248,13 +249,13 @@ export function parseImportCsv(text: string): ParsedImport {
       skipped.push({ line, kind: 'bad-quantity', reason: `bad quantity "${quantityText}"` });
       continue;
     }
-    const number = normalizeNumber(raw.number);
-    const name = raw.name ?? null;
+    const number = normalizeNumber(raw.number === undefined ? raw.number : stripFormulaGuard(raw.number));
+    const name = raw.name === undefined ? null : stripFormulaGuard(raw.name);
     const skipKind = skipKindFor({
       productLine: raw.productLine ?? null,
       condition: raw.condition ?? null,
       number,
-      rarity: raw.rarity ?? null,
+      rarity: raw.rarity === undefined ? null : stripFormulaGuard(raw.rarity),
       setCode: raw.setCode ?? null,
       format,
     });
@@ -278,7 +279,7 @@ export function parseImportCsv(text: string): ParsedImport {
       line,
       name,
       setCode: raw.setCode ?? null,
-      setName: raw.setName ?? null,
+      setName: raw.setName === undefined ? null : stripFormulaGuard(raw.setName),
       number,
       quantity: Math.floor(quantity),
       variantHint: isReverseHolo ? 'reverseHolofoil' : normalizeVariant(raw.variant),

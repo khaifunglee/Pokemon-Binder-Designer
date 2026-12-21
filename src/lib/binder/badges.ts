@@ -85,6 +85,44 @@ export interface BadgePocket {
 }
 
 /**
+ * Variants that have a pocket of their own in the binder, per card (e.g. from
+ * mirror capture). They are already visible, so a stack pocket doesn't repeat
+ * them as stacked variants.
+ */
+export function pocketedVariantsByCard(
+  pockets: readonly { cardId: string | null; variant: string | null }[],
+): Map<string, Set<string>> {
+  const pocketedByCard = new Map<string, Set<string>>();
+  for (const pocket of pockets) {
+    if (pocket.cardId === null || pocket.variant === null) continue;
+    const set = pocketedByCard.get(pocket.cardId) ?? new Set<string>();
+    set.add(pocket.variant);
+    pocketedByCard.set(pocket.cardId, set);
+  }
+  return pocketedByCard;
+}
+
+/**
+ * The variants a stacking binder holds without a pocket row of their own, per
+ * stack pocket (slot id): the card's owned variants minus those that have a
+ * pocket of their own. Further copies of a card get none. `pockets` must be in
+ * page then slot order.
+ */
+export function stackedVariantsBySlot(
+  pockets: readonly { slotId: string; cardId: string | null; variant: string | null }[],
+  ownedByCard: ReadonlyMap<string, readonly string[]>,
+): Map<string, string[]> {
+  const stackPockets = stackPocketByCard(pockets);
+  const pocketedByCard = pocketedVariantsByCard(pockets);
+  const result = new Map<string, string[]>();
+  for (const [cardId, slotId] of stackPockets) {
+    const pocketed = pocketedByCard.get(cardId);
+    result.set(slotId, (ownedByCard.get(cardId) ?? []).filter((variant) => !pocketed?.has(variant)));
+  }
+  return result;
+}
+
+/**
  * Badges for every pocket of a binder, keyed by slot id. `pockets` must be in
  * page then slot order. With stacking on, only each card's stack pocket (see
  * stackPocketByCard) shows "+" badges for its other owned variants, except
@@ -97,15 +135,7 @@ export function binderBadges(
   stacking: boolean,
 ): Map<string, string[]> {
   const stackPockets = stackPocketByCard(pockets);
-  // Variants with a pocket of their own here (e.g. from mirror capture) are
-  // already visible, so the stack pocket doesn't repeat them as "+" badges.
-  const pocketedByCard = new Map<string, Set<string>>();
-  for (const pocket of pockets) {
-    if (pocket.cardId === null || pocket.variant === null) continue;
-    const set = pocketedByCard.get(pocket.cardId) ?? new Set<string>();
-    set.add(pocket.variant);
-    pocketedByCard.set(pocket.cardId, set);
-  }
+  const pocketedByCard = pocketedVariantsByCard(pockets);
   const result = new Map<string, string[]>();
   for (const pocket of pockets) {
     const cardId = pocket.cardId;

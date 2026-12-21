@@ -71,6 +71,13 @@
       "when": 1797481829231,
       "tag": "0009_step7-collection-binders",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797576575054,
+      "tag": "0010_step8b-4x3-layout",
+      "breakpoints": true
     }
   ]
 }

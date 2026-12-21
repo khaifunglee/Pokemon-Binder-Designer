@@ -82,3 +82,9 @@ export function rarityBucket(rarity: string | null): number {
   if (rarity === null) return UNKNOWN_BUCKET;
   return STEP_BY_NAME.get(rarity.trim().toLowerCase())?.step.bucket ?? UNKNOWN_BUCKET;
 }
+
+/** Full-art buckets (Ultra Rare up to Hyper / Secret / Gold); everything else is a framed card. */
+export function isFullArt(rarity: string | null): boolean {
+  const bucket = rarityBucket(rarity);
+  return bucket >= 3 && bucket <= 6;
+}

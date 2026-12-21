@@ -52,7 +52,14 @@ describe('loadTemplateStats', () => {
     expect(data.stats.missing).toHaveLength(2);
     expect(data.stats.costUsd).toBeCloseTo(3.75);
     expect(data.stats.pricedMissing).toBe(2);
-    expect(data.cardInfo.get('s1-002')).toEqual({ name: 'B', number: '002', setName: 's1' });
+    expect(data.cardInfo.get('s1-002')).toEqual({
+      name: 'B',
+      number: '002',
+      setName: 's1',
+      setId: 's1',
+      releaseDate: '2026-01-01',
+      dexNumber: null,
+    });
     expect(data.cardInfo.has('s1-001')).toBe(false);
   });
 
@@ -147,7 +154,14 @@ describe('loadTemplateStats', () => {
     expect(data.stats.pricedMissing).toBe(3);
     expect(data.stats.oldestPriceAt).toEqual(new Date(1000));
     expect(data.cardInfo.size).toBe(1099);
-    expect(data.cardInfo.get(late.id)).toEqual({ name: 'Card 1050', number: '1050', setName: 'a3' });
+    expect(data.cardInfo.get(late.id)).toEqual({
+      name: 'Card 1050',
+      number: '1050',
+      setName: 'a3',
+      setId: 'a3',
+      releaseDate: '2022-01-01',
+      dexNumber: null,
+    });
     const byCard = new Map(data.stats.missing.map((m) => [m.priceCardId, m]));
     expect(byCard.get(artistCards[900].id)?.unpricedReason).toBe('noPrice');
     expect(byCard.get(artistCards[1099].id)?.unpricedReason).toBe('notLoaded');

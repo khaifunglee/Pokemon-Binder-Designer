@@ -14,6 +14,7 @@ describe('layoutSpec', () => {
     expect(layoutSpec('3x3')).toEqual({ rows: 3, cols: 3, slotsPerPage: 9 });
     expect(layoutSpec('3x4')).toEqual({ rows: 4, cols: 3, slotsPerPage: 12 });
     expect(layoutSpec('4x4')).toEqual({ rows: 4, cols: 4, slotsPerPage: 16 });
+    expect(layoutSpec('4x3')).toEqual({ rows: 3, cols: 4, slotsPerPage: 12 });
   });
 });
 
@@ -24,6 +25,8 @@ describe('slotPosition / slotIndexAt', () => {
     expect(slotPosition('3x3', 3)).toEqual({ row: 1, col: 0 });
     expect(slotPosition('3x3', 8)).toEqual({ row: 2, col: 2 });
     expect(slotPosition('3x4', 11)).toEqual({ row: 3, col: 2 });
+    expect(slotPosition('4x3', 5)).toEqual({ row: 1, col: 1 });
+    expect(slotIndexAt('4x3', 2, 3)).toBe(11);
   });
 
   it('round-trips for every slot of every layout', () => {
@@ -62,5 +65,12 @@ describe('pagesNeeded', () => {
     expect(pagesNeeded('3x3', 9)).toBe(1);
     expect(pagesNeeded('3x3', 10)).toBe(2);
     expect(pagesNeeded('4x4', 33)).toBe(3);
+  });
+});
+
+describe('4x3', () => {
+  it('holds 12 pockets a page across 4 columns and 3 rows', () => {
+    expect(pagesNeeded('4x3', 13)).toBe(2);
+    expect(addressForOrdinal('4x3', 12)).toEqual({ pageIndex: 1, slotIndex: 0 });
   });
 });

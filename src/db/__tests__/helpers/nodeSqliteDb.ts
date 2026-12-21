@@ -170,6 +170,11 @@ export function binderPockets(raw: DatabaseSync, binderId: string): { id: string
 export interface SeedSet {
   id: string;
   releaseDate: string;
+  /** Defaults to the id. */
+  name?: string;
+  /** Defaults to 1. */
+  printedTotal?: number;
+  ptcgoCode?: string | null;
 }
 
 export interface SeedCatalogueCard {
@@ -186,10 +191,12 @@ export interface SeedCatalogueCard {
 /** Sets and cards for template tests; sets are marked ingested so the species cache key moves. */
 export function seedCatalogue(raw: DatabaseSync, sets: SeedSet[], cards: SeedCatalogueCard[]): void {
   const insertSet = raw.prepare(
-    `INSERT OR IGNORE INTO sets (id, name, series, printed_total, total, release_date, cards_ingested_at)
-     VALUES (?, ?, 'Series', 1, 1, ?, 1)`,
+    `INSERT OR IGNORE INTO sets (id, name, series, printed_total, total, release_date, cards_ingested_at, ptcgo_code)
+     VALUES (?, ?, 'Series', ?, 1, ?, 1, ?)`,
   );
-  for (const set of sets) insertSet.run(set.id, set.id, set.releaseDate);
+  for (const set of sets) {
+    insertSet.run(set.id, set.name ?? set.id, set.printedTotal ?? 1, set.releaseDate, set.ptcgoCode ?? null);
+  }
   const insertCard = raw.prepare(
     `INSERT INTO cards (id, name, set_id, number, supertype, types, national_pokedex_numbers, illustrator, variants)
      VALUES (?, ?, ?, ?, ?, '[]', ?, ?, ?)`,

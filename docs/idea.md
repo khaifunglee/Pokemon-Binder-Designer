@@ -289,6 +289,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D45. Colour sort: full art before framed.** Inside each colour group, rarity buckets 3–6
   (Ultra / IR / SIR / Hyper-Secret) come first, then everything else (a full-art promo lands with
   the framed cards; accepted). Energy type, Pokédex and Rarity orders stay as they are.
+  *Built 2026-12-19 on `feat/step8b-qol` (8b); PR pending.*
 - **D46. Prices on collection binders (amends D19, D32).** The owned list shows per-card prices,
   an estimated total and a sort; same fetch rules as template stats (24h, on open). Built in 8c.
 - **D47. Flexible templates.** Artist and a new "master set by Pokémon" template (one species,
@@ -297,6 +298,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D48. Search** matches name, set name/code and number ("seismitoad 105/086") in the picker
   and checklists (8b). **Home page** gets kind labels, counts, filter, sort and search (8b).
   **4x3 layout** (4 columns × 3 rows) and **CSV export** (TCGplayer columns; PNG export kept) in 8b.
+  Stats sort (six keys on the missing list) also in 8b. *Built 2026-12-19 on `feat/step8b-qol`; PR pending.*
 - **D49. Lazy colour work (8a, #35).** Colour work starts when a binder's Colour preview opens,
   for that binder only, straight away; nothing runs at app start, after placement, import or
   restore. Small images are read from expo-image's cache first.
@@ -357,7 +359,7 @@ Each step gets its own plan → approval → tested commits.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
    *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
-8. **Backlog sweep + device test pass** (D44): 8a fixes, 8b quick improvements, 8c
+8. **Backlog sweep + device test pass** (D44): 8a fixes (*built on `chore/step8a-fixes`, PR #9 open*), 8b quick improvements (*built on `feat/step8b-qol`, PR pending*), 8c
    collection-binder prices, 8d flexible templates, then the device pass (D1: mirror capture and
    physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row import,
    D17), then 8e onboarding tour.
@@ -515,6 +517,9 @@ Each step gets its own plan → approval → tested commits.
     the picker and checklists, and some sets show no images (e.g. Pitch Black, MEP promos). Revisit
     the image source with #10 and #15.
 41. **Cameo cards data** stays backlog (#9); 8d's hand-added cards cover it manually.
+42. **Apostrophe-insensitive search** (added 2026-12-19). A typed straight apostrophe doesn't match
+    the curly ’ in about 63 catalogue names (e.g. "Bill’s Analysis"); fold ’ to ' in both the JS
+    and SQL folds.
 
 ### Deferred minors (low risk, from reviews)
 

@@ -11,13 +11,13 @@ import {
   View,
 } from 'react-native';
 
-import { addPages, touchBinder } from '../../db/binders';
+import { addPages } from '../../db/binders';
 import { searchCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
 import { clearSlot } from '../../db/slots';
 import { layoutSpec } from '../../lib/binder/layout';
-import { likePattern } from '../../lib/search';
+import { likePattern, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { CardFace } from '../cards/CardFace';
 import { placeIntoSlot } from '../cards/placement';
@@ -161,9 +161,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
             style={styles.controlBtn}
             // The physical pocket is empty: clear the digital one too.
             onPress={() => {
-              void clearSlot(db, currentPocket.slot.id).then(() =>
-                touchBinder(db, binderId),
-              );
+              void clearSlot(db, currentPocket.slot.id);
               void Haptics.selectionAsync();
               advance();
             }}
@@ -182,6 +180,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        maxLength={SEARCH_INPUT_MAX_LENGTH}
         clearButtonMode="while-editing"
       />
       <FlatList

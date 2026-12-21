@@ -7,6 +7,7 @@ import { setSetting } from '../../db/appSettings';
 import { db } from '../../db/client';
 import { appSettings } from '../../db/schema';
 import { errorSummary } from '../../lib/errorSummary';
+import { exportCollectionCsv } from '../export/exportCsv';
 import {
   PLACE_MARKS_OWNED_KEY,
   SHOW_VARIANT_BADGES_KEY,
@@ -56,6 +57,14 @@ export function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={styles.rowTitle}>Backups</Text>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+        <Pressable
+          style={styles.row}
+          onPress={() => void exportCollectionCsv()}
+          accessibilityRole="button"
+        >
+          <Text style={styles.rowTitle}>Export collection as CSV</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
       </View>
