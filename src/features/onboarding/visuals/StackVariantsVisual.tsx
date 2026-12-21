@@ -12,6 +12,8 @@ import Animated, {
 
 import { pocketBadges } from '../../../lib/binder/badges';
 import { CardFace } from '../../cards/CardFace';
+import { variantLabel } from '../../cards/variantLabels';
+import { tourCardImageUri } from './tourCardImages';
 import { CARD_ASPECT } from '../../binders/PageGrid';
 
 const POCKET_WIDTH = 60;
@@ -19,11 +21,15 @@ const POCKET_HEIGHT = POCKET_WIDTH / CARD_ASPECT;
 const GAP = 24;
 // Each pocket travels half the distance between the two, so they meet in the middle.
 const TRAVEL = (POCKET_WIDTH + GAP) / 2;
+// Base Set Pikachu (base1-58) as TCGdex lists it: a normal print and a 1st Edition print.
+const BASE_VARIANT = 'normal';
+const OTHER_VARIANT = '1stEditionNormal';
+const PIKACHU_IMAGE = tourCardImageUri('base1-58');
 // The real pocket badge for a stacked pocket: the base print gets none, the other variant "+Label".
 const BADGE_TEXT = pocketBadges({
-  placedVariant: 'unlimited',
-  baseVariant: 'unlimited',
-  ownedVariants: ['unlimited', 'unlimitedHolofoil'],
+  placedVariant: BASE_VARIANT,
+  baseVariant: BASE_VARIANT,
+  ownedVariants: [BASE_VARIANT, OTHER_VARIANT],
   stacking: true,
 }).join(' ');
 
@@ -69,18 +75,18 @@ export function StackVariantsVisual({ active }: { active: boolean }) {
     <View style={styles.wrap}>
       <View style={styles.stage}>
         <Animated.View style={[styles.pocket, styles.left, leftStyle]}>
-          <CardFace name="Pikachu" number="58" imageUri={null} style={styles.face} />
+          <CardFace name="Pikachu" number="58" imageUri={PIKACHU_IMAGE} style={styles.face} />
         </Animated.View>
         <Animated.View style={[styles.pocket, styles.right, rightStyle]}>
-          <CardFace name="Pikachu" number="58" imageUri={null} style={styles.face} />
+          <CardFace name="Pikachu" number="58" imageUri={PIKACHU_IMAGE} style={styles.face} />
         </Animated.View>
         <Animated.View style={[styles.badge, badgeStyle]} pointerEvents="none">
           <Text style={styles.badgeText}>{BADGE_TEXT}</Text>
         </Animated.View>
       </View>
       <Animated.View style={[styles.labels, labelsStyle]}>
-        <Text style={styles.label}>Unlimited</Text>
-        <Text style={styles.label}>Unlimited Holo</Text>
+        <Text style={styles.label}>{variantLabel(BASE_VARIANT)}</Text>
+        <Text style={styles.label}>{variantLabel(OTHER_VARIANT)}</Text>
       </Animated.View>
     </View>
   );

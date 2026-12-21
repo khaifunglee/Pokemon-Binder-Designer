@@ -1,14 +1,14 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { PageGrid } from '../../binders/PageGrid';
-import { collectionPage, pocketWidthFor } from './sampleData';
+import { fullPage, pocketWidthFor } from './sampleData';
 
 /** A grid with the footer controls the page copy talks about: ⇪ export and the page label. */
 export function PageToolsVisual({ width }: { width: number }) {
   const pocketWidth = pocketWidthFor(width, 3, 4, 38);
   return (
     <View style={styles.column}>
-      <PageGrid layout="3x3" pockets={collectionPage()} pocketWidth={pocketWidth} gap={4} />
+      <PageGrid layout="3x3" pockets={fullPage()} pocketWidth={pocketWidth} gap={4} />
       <View style={styles.footer}>
         <View style={styles.callout}>
           <Text style={styles.share}>⇪</Text>
