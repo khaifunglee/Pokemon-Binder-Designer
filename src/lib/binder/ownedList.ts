@@ -1,3 +1,4 @@
+import type { StatsSortItem } from '../template/statsSort';
 import { compareCollectorNumbers } from './sort';
 
 export interface OwnedRow {
@@ -9,6 +10,47 @@ export interface OwnedRow {
   setId: string;
   setName: string;
   releaseDate: string;
+  /** Lowest national Pokédex number on the card; null when it has none. */
+  dexNumber: number | null;
+  /** Stored TCGplayer market price (USD) of the placed variant; null when none is stored. */
+  priceUsd: number | null;
+  priceFetchedAt: Date | null;
+}
+
+export interface OwnedValue {
+  totalUsd: number;
+  pricedCount: number;
+  unpricedCount: number;
+  /** Oldest fetchedAt among the priced rows; null when none is priced. */
+  oldestPriceAt: Date | null;
+}
+
+/** Sums the stored prices of the pockets (one row = one pocket, so duplicates count each time). */
+export function ownedValue(rows: readonly OwnedRow[]): OwnedValue {
+  let totalUsd = 0;
+  let pricedCount = 0;
+  let oldestPriceAt: Date | null = null;
+  for (const row of rows) {
+    if (row.priceUsd === null) continue;
+    totalUsd += row.priceUsd;
+    pricedCount += 1;
+    if (row.priceFetchedAt !== null && (oldestPriceAt === null || row.priceFetchedAt < oldestPriceAt)) {
+      oldestPriceAt = row.priceFetchedAt;
+    }
+  }
+  return { totalUsd, pricedCount, unpricedCount: rows.length - pricedCount, oldestPriceAt };
+}
+
+/** What the shared stats sort reads from an owned row. */
+export function ownedSortItem(row: OwnedRow): StatsSortItem {
+  return {
+    priceUsd: row.priceUsd,
+    setReleaseDate: row.releaseDate,
+    setId: row.setId,
+    number: row.number,
+    dexNumber: row.dexNumber,
+    name: row.name,
+  };
 }
 
 /** Undated sets ('' when TCGdex omits the date) sort after every dated set, in either direction. */
@@ -35,14 +77,4 @@ export function ownedBySet(rows: readonly OwnedRow[]): { setId: string; setName:
   return [...bySet.values()]
     .sort((a, b) => compareReleaseDates(a.releaseDate, b.releaseDate, 'asc') || a.setId.localeCompare(b.setId))
     .map(({ setId, setName, data }) => ({ setId, setName, data: data.sort(compareWithinSet) }));
-}
-
-/** Flat owned list, newest set first. */
-export function ownedNewestFirst(rows: readonly OwnedRow[]): OwnedRow[] {
-  return [...rows].sort(
-    (a, b) =>
-      compareReleaseDates(a.releaseDate, b.releaseDate, 'desc') ||
-      a.setId.localeCompare(b.setId) ||
-      compareWithinSet(a, b),
-  );
 }

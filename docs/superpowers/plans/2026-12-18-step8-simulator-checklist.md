@@ -47,8 +47,21 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 23. **Pokédex template, Set + number sort.** Open "Pokédex 906–1025" → Stats → Missing → sort is "Set + number" → empty pockets (no card chosen yet) show without a crash and sit in a sensible place, not scrambled between real cards.
 24. **Search by set code or name.** In the card picker type `Charizard sv3` → Charizard from Obsidian Flames shows (`OBF` and `sv03` work too; or use another set's code); type `151` → cards from the set "151" and card #151 both show.
 
-## 8c: prices on collection binders
-(added by 8c)
+## 8c: prices on collection binders (`feat/step8c-collection-prices`)
+
+1. **Prices appear.** Use a small collection binder (e.g. "4x3 test"; place 3-4 cards if it is empty). Home ⋯ or the binder's ％ button → the list appears at once, then "Updating prices… N of M", then each row shows a price or `—` and the header reads "Estimated value: $X · TCGplayer market prices, as of <today>".
+2. **Price spot-check.** Pick 2-3 rows and compare with tcgplayer.com for that variant → each is within about $5.
+3. **Same card in two pockets.** Place the same card (same variant) in two pockets → the list shows two rows with the same price, and the total includes it twice (add the price twice by hand to check).
+4. **Stacking on.** With stacking on, a card owned in a second variant shows the "+" badge on the binder page → in the list the badge variant is not a row and the total does not include it.
+5. **Cards without a price.** When some rows show `—` (promos often have none) → the header shows "N cards without a price" ("1 card without a price" for one).
+6. **Sort.** Tap "Sort: Set + number ▾" → a sheet titled "Sort cards by" lists the six options. Set + number shows set headers. Price high to low puts `—` rows last. Print date (newest first) puts the newest set first. Go back and reopen → it resets to Set + number.
+7. **Currency.** Tap the currency in the header → pick EUR → the total and every row convert. Switch back to USD.
+8. **Reopen within 24h.** Close the list and reopen it → no "Updating prices…" line (nothing is stale) and prices show at once.
+9. **Leave mid-run.** Open ％ on "4b test" (a big binder), go back while "Updating prices…" shows, then reopen → it resumes, no duplicate work is visible, and the list scrolls smoothly while fetching.
+10. **Offline.** Turn the Mac's Wi-Fi off, open ％ on a collection binder not opened in the last 24h → stored prices stay and the header shows "Couldn't update prices. Showing prices from <date>." Turn Wi-Fi back on.
+11. **Empty binder.** Open ％ on an empty collection binder → "No cards in this binder yet."
+12. **Template stats still work.** Open "me06 master" → Stats → the progress reads "Updating prices… N of M" and cost-to-complete is unchanged.
+13. **No prices elsewhere.** Checklists, the card picker and binder pages show no prices.
 
 ## 8d: flexible templates
 (added by 8d)

@@ -131,7 +131,15 @@ export function createPriceRefreshRunner(deps: PriceRefreshRunnerDeps): PriceRef
           for (const id of batch) if (inFlight.get(id) === settled) inFlight.delete(id);
         }
         if (!isActive()) return;
-        if (shouldReload()) void deps.reload();
+        if (shouldReload()) {
+          // A reload that throws or rejects must not escape the loop as an unhandled rejection.
+          try {
+            const pendingReload = deps.reload();
+            if (pendingReload) void pendingReload.catch((e: unknown) => deps.onError?.(e));
+          } catch (e) {
+            deps.onError?.(e);
+          }
+        }
         state = { ...state, done: state.done + result.fetched + result.failed };
         emit(state);
         lastBatchFailed = isFailedBatch(result, batch.length);
@@ -179,6 +187,7 @@ export function createPriceRefreshRunner(deps: PriceRefreshRunnerDeps): PriceRef
     },
     cancel() {
       activeRun = null;
+      current = IDLE;
     },
     state: () => current,
   };

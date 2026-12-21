@@ -1,4 +1,4 @@
-import { ownedBySet, ownedNewestFirst, type OwnedRow } from '../ownedList';
+import { ownedBySet, ownedSortItem, ownedValue, type OwnedRow } from '../ownedList';
 
 function row(setId: string, releaseDate: string, number: string, variant = 'normal'): OwnedRow {
   return {
@@ -10,6 +10,9 @@ function row(setId: string, releaseDate: string, number: string, variant = 'norm
     setId,
     setName: `Name ${setId}`,
     releaseDate,
+    dexNumber: null,
+    priceUsd: null,
+    priceFetchedAt: null,
   };
 }
 
@@ -36,32 +39,11 @@ describe('ownedBySet', () => {
   });
 });
 
-describe('ownedNewestFirst', () => {
-  it('orders newest set first, undated last', () => {
-    const rows = [
-      row('undated', '', '1'),
-      row('old', '1999-01-09', '1'),
-      row('new', '2024-05-01', '10'),
-      row('new', '2024-05-01', '2'),
-    ];
-
-    const ordered = ownedNewestFirst(rows);
-
-    expect(ordered.map((r) => `${r.setId}:${r.number}`)).toEqual(['new:2', 'new:10', 'old:1', 'undated:1']);
-  });
-});
-
 describe('owned list edge cases', () => {
   it('orders plain, suffixed and prefixed collector numbers within a set', () => {
     const rows = ['TG05', 'SV001', '1a', '10', '1', 'TG1', '2'].map((n) => row('s', '2020-01-01', n));
     const order = ['1', '1a', '2', '10', 'SV001', 'TG1', 'TG05'];
     expect(ownedBySet(rows)[0].data.map((r) => r.number)).toEqual(order);
-    expect(ownedNewestFirst(rows).map((r) => r.number)).toEqual(order);
-  });
-
-  it('newest first keeps undated sets last and orders them by set id', () => {
-    const rows = [row('zeta', '', '1'), row('alpha', '', '1'), row('mid', '2010-01-01', '1')];
-    expect(ownedNewestFirst(rows).map((r) => r.setId)).toEqual(['mid', 'alpha', 'zeta']);
   });
 
   it('by set keeps undated sets last and orders them by set id', () => {
@@ -69,37 +51,58 @@ describe('owned list edge cases', () => {
     expect(ownedBySet(rows).map((s) => s.setId)).toEqual(['mid', 'alpha', 'zeta']);
   });
 
-  it('two sets released the same day are ordered by set id in both modes', () => {
+  it('two sets released the same day are ordered by set id', () => {
     const rows = [row('b-set', '2021-06-01', '1'), row('a-set', '2021-06-01', '2'), row('a-set', '2021-06-01', '1')];
     expect(ownedBySet(rows).map((s) => s.setId)).toEqual(['a-set', 'b-set']);
-    expect(ownedNewestFirst(rows).map((r) => `${r.setId}:${r.number}`)).toEqual(['a-set:1', 'a-set:2', 'b-set:1']);
-  });
-
-  it('newest first does not interleave cards of two sets', () => {
-    const rows = [
-      row('old', '2000-01-01', '1'),
-      row('new', '2020-01-01', '50'),
-      row('old', '2000-01-01', '2'),
-      row('new', '2020-01-01', '3'),
-    ];
-    expect(ownedNewestFirst(rows).map((r) => `${r.setId}:${r.number}`)).toEqual([
-      'new:3',
-      'new:50',
-      'old:1',
-      'old:2',
-    ]);
   });
 
   it('does not mutate the input rows', () => {
     const rows = [row('b', '2020-01-01', '2'), row('a', '2010-01-01', '1')];
     const snapshot = rows.map((r) => r.slotId);
-    ownedNewestFirst(rows);
     ownedBySet(rows);
     expect(rows.map((r) => r.slotId)).toEqual(snapshot);
   });
 
   it('empty input gives empty output', () => {
     expect(ownedBySet([])).toEqual([]);
-    expect(ownedNewestFirst([])).toEqual([]);
+  });
+});
+
+function priced(priceUsd: number | null, fetchedAt: Date | null, number = '1'): OwnedRow {
+  return { ...row('s', '2020-01-01', number), priceUsd, priceFetchedAt: fetchedAt };
+}
+
+describe('ownedValue', () => {
+  it('sums every priced pocket, duplicates per pocket', () => {
+    const at = new Date('2026-12-18');
+    const rows = [priced(2.5, at, '1'), priced(2.5, at, '1b'), priced(10, at, '2'), priced(null, null, '3')];
+    expect(ownedValue(rows)).toMatchObject({ totalUsd: 15, pricedCount: 3, unpricedCount: 1 });
+  });
+
+  it('oldestPriceAt is the oldest fetchedAt among priced rows', () => {
+    const rows = [
+      priced(1, new Date('2026-12-18'), '1'),
+      priced(1, new Date('2026-12-10'), '2'),
+      priced(null, null, '3'),
+    ];
+    expect(ownedValue(rows).oldestPriceAt).toEqual(new Date('2026-12-10'));
+  });
+
+  it('empty rows', () => {
+    expect(ownedValue([])).toEqual({ totalUsd: 0, pricedCount: 0, unpricedCount: 0, oldestPriceAt: null });
+  });
+});
+
+describe('ownedSortItem', () => {
+  it('maps releaseDate to setReleaseDate and keeps the sort fields', () => {
+    const item = ownedSortItem({ ...row('sv1', '2023-03-31', '7'), priceUsd: 3, dexNumber: 25 });
+    expect(item).toEqual({
+      priceUsd: 3,
+      setReleaseDate: '2023-03-31',
+      setId: 'sv1',
+      number: '7',
+      dexNumber: 25,
+      name: 'Card 7',
+    });
   });
 });

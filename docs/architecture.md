@@ -67,8 +67,8 @@ src/
     restoreWrites.ts    The restore's table writes (shared by restore and its tests)
     importService.ts collectionService.ts   CSV import apply, owned-collection writes
     pickedFileCopy.ts   Guarded delete of the document picker's cache copy (import CSV, restored backup)
-    stackingService.ts statsService.ts      Variant (un)stacking; statsService.loadOwnedList (collection binder owned list)
-    priceService.ts     Per-card REST price refresh (24h TTL, missing cards only), replaces stored prices
+    stackingService.ts statsService.ts      Variant (un)stacking; statsService.loadOwnedList (collection binder owned list, reads stored prices)
+    priceService.ts     Per-card REST price refresh: findStalePriceIds (24h TTL) + refreshPriceBatch, replaces stored prices
     templateStatsService.ts  Loads template stats from pockets + stored prices
     ratesService.ts                         FX rates + display currency (app_settings); validates and writes rates atomically
     backupService.ts    Backup I/O: write/list/share/prune files, atomic restore
@@ -81,7 +81,7 @@ src/
                         syncPocketsTolerant keeps pocket sync going past a bad pocket
     templateSetupService.ts  Loads the data the template create/setup screens need (sets, species, artists)
   lib/                  PURE logic, no React, Jest-tested (the important code)
-    binder/             layout, provision, dnd, stacking, sort, organize (sequences + plans), ownedList (By set / Newest first),
+    binder/             layout, provision, dnd, stacking, sort, organize (sequences + plans), ownedList (by-set grouping, ownedValue, sort item),
                         homeList (home page: filter, sort, name search, "N binders · M cards owned"),
                         completion, diff (move engine), moveText (phrasing),
                         badges (pocket variant badges + labels), groupKeys (group keys,
@@ -107,8 +107,8 @@ src/
                         order + append plan), ownership (pocket owned state), restoreOrder
                         (re-sort plan for the move list), pocketView (shown card + pending list),
                         stats (completion, missing list, cost-to-complete), statsSort (six missing-list
-                        sort keys, unpriced last in price sorts; reused by 8c)
-    prices/             freshness (which cards need a price refresh; 24h TTL)
+                        sort keys, unpriced last in price sorts; used by template stats and the owned list)
+    prices/             freshness (which cards need a price refresh; 24h TTL), refreshRunner (coalesced refresh loop)
     settings.ts         Setting keys + parseBoolSetting (placeMarksOwned, showVariantBadges)
     search.ts           Search parser: number tokens (105, 105/086, TG12) vs words; name, set and number matching
     export/             csv (RFC 4180 escaping, formula-injection guard), collectionCsv (TCGplayer columns,
@@ -132,6 +132,8 @@ src/
     template/           create wizard + set/Pokédex/artist scope pickers, setup, species
                         cards, TemplateBinderView (greyscale missing pockets), PendingSheet,
                         UndoToast, useTemplateSpread, TemplateStatsScreen + useTemplateStats
+    prices/             usePricedData (shared hook: serial reload queue, coalesced runner, rates, currency sheet;
+                        used by template stats and the owned list), PriceStatusLines ("Updating prices… N of M", failure line)
     backup/             Backups screen: back up, restore (list or file), export, delete
     settings/           Settings screen (gear in the binder list header): two switches + Backups row
   navigation/types.ts   RootStackParamList (typed route params)
@@ -223,9 +225,11 @@ topUpSet(setId) (placeholder-flag sets): REST per-card details → priceVariants
 Checklist ↻ → resyncSet (GraphQL + top-up when flagged). Long-press row → manual variant.
 Images: URIs stored in SQLite, loaded lazily and disk-cached by expo-image; CardFace
 shows name + number when there's no image or it fails to load.
-Prices (template stats only): priceService fetches REST details per card, for missing cards only
-(Pokédex pockets: the chase card only), when older than 24h; lib/prices/freshness picks the cards.
-Every REST card write stores and replaces prices. Checklists and collection binders show no prices.
+Prices: requested only when a binder's stats screen is open. Template stats fetch for missing cards
+(Pokédex pockets: the chase card only); the collection owned list fetches for the placed cards. Both
+use priceService, which fetches REST details per card when older than 24h; lib/prices/freshness picks
+the cards. Every REST card write stores and replaces prices. The owned list has a six-option sort and
+shows per-row prices plus an estimated value. Checklists, the picker, binder pages and the home page show none.
 ```
 
 ### Writes: user actions
@@ -274,8 +278,9 @@ Every REST card write stores and replaces prices. Checklists and collection bind
 - **Stats:** StatsScreen dispatches by binder kind. Template binders: `useTemplateStats`
   (refresh loop in `lib/prices/refreshRunner`, shared `priceRequestsInFlight`) →
   `templateStatsService` (pockets + stored prices) → `lib/template/stats`; prices and rates
-  refresh on demand. Collection binders: `statsService.loadOwnedList` → `lib/binder/ownedList`
-  (By set / Newest first), no prices. Currency conversion happens only at display time (USD is
+  refresh on demand. Collection binders: `statsService.loadOwnedList` (rows + stored prices) →
+  `lib/binder/ownedList`, with prices fetched on open via `usePricedData` (six-option sort, estimated
+  value). Currency conversion happens only at display time (USD is
   canonical).
 
 ### Performance notes

@@ -37,8 +37,8 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
 - `cards.variants` is always `mergeVariants(...)` of TCGdex flags + REST price keys + the
   user's hand-added variants. Never infer variants.
 - Prices: 24h TTL; every REST card write stores prices and `price_checked_at` means prices
-  were stored. Current scope is template-binder stats only; 8c (D46) widens it to
-  collection binders. Checklists make no price requests.
+  were stored. Requested only when a binder's stats screen is open (template stats, collection
+  owned list; D46). Checklists make no price requests.
 - Heavy work (re-sorting, diffing, import parsing, colour extraction) runs off the UI thread.
   Animations use fixed-cost proxies (~20 sprites, or the visible page's cards), never per-card.
 - Keep these binder fields independent, never conflate them: `kind` + `template_scope`,
@@ -62,7 +62,7 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*`.
 - 8a fixes + hardening — built, PR #9 open
 - 8b search, colour full-art tier, 4x3, home page, CSV export, stats sort — Status: built on feat/step8b-qol (2026-12-19), PR pending
-- 8c prices on collection binders (scope change D46)
+- 8c prices on collection binders (scope change D46) — Status: built on feat/step8c-collection-prices (2026-12-19), PR pending
 - 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), then 8e onboarding tour
 

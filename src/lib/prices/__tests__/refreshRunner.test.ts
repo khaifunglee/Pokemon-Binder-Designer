@@ -230,6 +230,53 @@ describe('createPriceRefreshRunner', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('a rejecting mid-run reload goes to onError and the run continues', async () => {
+    const err = new Error('db busy');
+    const onError = jest.fn();
+    const reload = jest.fn().mockRejectedValueOnce(err).mockResolvedValue(undefined);
+    const { runner, fake } = makeRunner({ reload, onError });
+    const done = runner.start(['a', 'b', 'c']);
+    await flush();
+    fake.finishNext();
+    await flush();
+    fake.finishNext();
+    await done;
+    expect(onError).toHaveBeenCalledWith(err);
+    expect(fake.calls).toEqual([['a', 'b'], ['c']]);
+    expect(runner.state().running).toBe(false);
+  });
+
+  it('a mid-run reload that throws synchronously goes to onError', async () => {
+    const err = new Error('sync');
+    const onError = jest.fn();
+    const reload = jest
+      .fn()
+      .mockImplementationOnce(() => {
+        throw err;
+      })
+      .mockResolvedValue(undefined);
+    const { runner, fake } = makeRunner({ reload, onError });
+    const done = runner.start(['a', 'b', 'c']);
+    await flush();
+    fake.finishNext();
+    await flush();
+    fake.finishNext();
+    await done;
+    expect(onError).toHaveBeenCalledWith(err);
+    expect(fake.calls).toEqual([['a', 'b'], ['c']]);
+    expect(runner.state().running).toBe(false);
+  });
+
+  it('cancel resets state() to idle', async () => {
+    const { runner, fake } = makeRunner();
+    void runner.start(['a', 'b', 'c']);
+    await flush();
+    fake.finishNext();
+    await flush();
+    runner.cancel();
+    expect(runner.state()).toEqual({ running: false, done: 0, total: 0, failed: false });
+  });
+
   it('fetches only the ids selectStale returns and skips the final reload when none are stale', async () => {
     const { runner, reload, fake } = makeRunner({ selectStale: async () => [] });
     await runner.start(['a', 'b']);
