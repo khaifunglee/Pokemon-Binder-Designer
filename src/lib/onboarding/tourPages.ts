@@ -1,6 +1,7 @@
 export type TourVisual =
   | 'none'
   | 'binderKinds'
+  | 'checklist'
   | 'addCard'
   | 'stackVariants'
   | 'pageTools'
@@ -44,7 +45,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     icon: '☑️',
     title: 'Checklists',
     body: 'Tap Checklists on the home page and tick the cards you own, set by set. Template binders fill in as you go. Long-press a card row, then choose Add variant, for a variant the catalogue does not list, like Unlimited or Unlimited Holo.',
-    visual: 'none',
+    visual: 'checklist',
   },
   {
     key: 'import',

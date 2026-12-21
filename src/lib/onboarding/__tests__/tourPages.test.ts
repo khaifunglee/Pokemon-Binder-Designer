@@ -44,6 +44,7 @@ describe('TOUR_PAGES', () => {
   test('maps pages to visuals', () => {
     const expected: Record<string, TourVisual> = {
       binderKinds: 'binderKinds',
+      checklists: 'checklist',
       addCard: 'addCard',
       stackVariants: 'stackVariants',
       pageTools: 'pageTools',

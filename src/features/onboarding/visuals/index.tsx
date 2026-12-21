@@ -3,6 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import type { TourVisual } from '../../../lib/onboarding/tourPages';
 import { AddCardVisual } from './AddCardVisual';
 import { BinderKindsVisual } from './BinderKindsVisual';
+import { ChecklistVisual } from './ChecklistVisual';
 import { ColourGroupsVisual } from './ColourGroupsVisual';
 import { MoveListVisual } from './MoveListVisual';
 import { PageToolsVisual } from './PageToolsVisual';
@@ -30,6 +31,8 @@ export function TourVisualView({
   switch (visual) {
     case 'binderKinds':
       return <BinderKindsVisual width={width} />;
+    case 'checklist':
+      return <ChecklistVisual width={width} />;
     case 'addCard':
       return <AddCardVisual width={width} />;
     case 'stackVariants':
