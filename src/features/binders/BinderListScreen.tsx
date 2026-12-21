@@ -6,6 +6,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'r
 
 import {
   createBinder,
+  placedCardCountsQuery,
   deleteBinder,
   duplicateBinder,
   updateBinder,
@@ -15,7 +16,7 @@ import { db } from '../../db/client';
 import { binders, collection } from '../../db/schema';
 import { getTemplateState } from '../../db/templateService';
 import type { BinderRow } from '../../db/schema';
-import { listForHome, summaryLine } from '../../lib/binder/homeList';
+import { binderSubtitle, listForHome, summaryLine } from '../../lib/binder/homeList';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
 import { SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
@@ -53,6 +54,12 @@ export function BinderListScreen() {
   // One COUNT over the collection; a card + variant is one row.
   const { data: ownedCountRows } = useLiveQuery(db.select({ owned: count() }).from(collection));
   const ownedCount = ownedCountRows?.[0]?.owned ?? 0;
+  // One grouped COUNT over filled pockets, not a query per row.
+  const { data: placedRows } = useLiveQuery(placedCardCountsQuery(db));
+  const placedByBinder = useMemo(
+    () => new Map((placedRows ?? []).map((row) => [row.binderId, row.placed])),
+    [placedRows],
+  );
   const [filter, setFilter] = useState<HomeFilter>('all');
   const [sort, setSort] = useState<HomeSort>('modified');
   const [query, setQuery] = useState('');
@@ -285,7 +292,12 @@ export function BinderListScreen() {
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>{item.name}</Text>
               <Text style={styles.rowSub}>
-                {item.kind === 'template' ? 'Template' : 'Collection'} · {item.layout} · {layoutSpec(item.layout).slotsPerPage} pockets/page
+                {binderSubtitle(
+                  item.kind,
+                  item.layout,
+                  placedByBinder.get(item.id) ?? 0,
+                  layoutSpec(item.layout).slotsPerPage,
+                )}
               </Text>
             </View>
             <Text style={styles.chevron}>›</Text>

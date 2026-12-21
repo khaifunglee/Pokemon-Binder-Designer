@@ -1,5 +1,5 @@
 import type { BinderRow } from '../../../db/schema';
-import { listForHome, summaryLine } from '../homeList';
+import { binderSubtitle, listForHome, summaryLine } from '../homeList';
 
 function binder(partial: Partial<BinderRow> & { id: string }): BinderRow {
   return {
@@ -74,5 +74,17 @@ describe('summaryLine', () => {
     expect(summaryLine(0, 0)).toBe('0 binders · 0 cards owned');
     expect(summaryLine(1, 1)).toBe('1 binder · 1 card owned');
     expect(summaryLine(3, 1204)).toBe('3 binders · 1204 cards owned');
+  });
+});
+
+describe('binderSubtitle', () => {
+  it('shows the placed card count on collection binders', () => {
+    expect(binderSubtitle('collection', '3x3', 42, 9)).toBe('Collection · 3x3 · 42 cards');
+    expect(binderSubtitle('collection', '3x3', 1, 9)).toBe('Collection · 3x3 · 1 card');
+    expect(binderSubtitle('collection', '4x3', 0, 12)).toBe('Collection · 4x3 · 0 cards');
+  });
+
+  it('keeps pockets per page on template binders', () => {
+    expect(binderSubtitle('template', '3x3', 0, 9)).toBe('Template · 3x3 · 9 pockets/page');
   });
 });
