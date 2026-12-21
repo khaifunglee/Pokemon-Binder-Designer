@@ -5,6 +5,7 @@ import {
   likePattern,
   normalizeQuery,
   numberForms,
+  setIdForms,
   numberMatches,
   MAX_SEARCH_WORDS,
   parseSearchQuery,
@@ -140,5 +141,25 @@ describe('parseSearchQuery number and words', () => {
     const parsed = parseSearchQuery('pikachu 25 165');
     expect(parsed.number).toEqual({ prefix: '', digits: '25', total: null });
     expect(parsed.words).toEqual(['pikachu', '165']);
+  });
+});
+
+describe('setIdForms', () => {
+  it('pads the digits after the prefix so sv3 reaches the zero-padded id sv03', () => {
+    expect(setIdForms({ prefix: 'SV', digits: '3', total: null })).toEqual(['sv3', 'sv03', 'sv003', 'sv0003']);
+  });
+
+  it('gives the same forms for an already padded token', () => {
+    expect(setIdForms({ prefix: 'SV', digits: '3', total: null })).toContain('sv03');
+  });
+
+  it('never turns swsh1 into swsh10', () => {
+    const forms = setIdForms({ prefix: 'SWSH', digits: '1', total: null });
+    expect(forms).toContain('swsh1');
+    expect(forms).not.toContain('swsh10');
+  });
+
+  it('keeps two-digit numbers unpadded then pads', () => {
+    expect(setIdForms({ prefix: 'SWSH', digits: '10', total: null })).toEqual(['swsh10', 'swsh010', 'swsh0010']);
   });
 });

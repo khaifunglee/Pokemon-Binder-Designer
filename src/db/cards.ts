@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import { escapeLike, likePattern, numberForms, parseSearchQuery } from '../lib/search';
+import { escapeLike, likePattern, numberForms, parseSearchQuery, setIdForms } from '../lib/search';
 import type { Db } from './client';
 import { cards, sets } from './schema';
 import type { CardRow } from './schema';
@@ -116,7 +116,7 @@ export async function searchCardsByQuery(
           OR ${wordLike(folded(cards.name))}
           OR ${wordLike(folded(sets.name))}
           OR LOWER(${sets.ptcgoCode}) = ${numberAsWord}
-          OR LOWER(${sets.id}) = ${numberAsWord})`,
+          OR LOWER(${sets.id}) IN (${sql.join(setIdForms(number).map((form) => sql`${form}`), sql`, `)}))`,
       );
     }
     if (number.total !== null) conds.push(sql`${sets.printedTotal} = ${number.total}`);

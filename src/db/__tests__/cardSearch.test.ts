@@ -10,6 +10,9 @@ beforeEach(() => {
       { id: 'zsv10.5b', name: 'Black Bolt', releaseDate: '2025-07-18', printedTotal: 86, ptcgoCode: 'BLK' },
       { id: 'sv1', name: 'Scarlet & Violet', releaseDate: '2023-03-31', printedTotal: 198, ptcgoCode: 'SVI' },
       { id: 'sv3', name: 'Obsidian Flames', releaseDate: '2023-08-11', printedTotal: 197, ptcgoCode: 'SV3' },
+      { id: 'sv03', name: 'Obsidian Flames (padded id)', releaseDate: '2023-08-11', printedTotal: 197, ptcgoCode: 'OBF' },
+      { id: 'swsh1', name: 'Sword & Shield', releaseDate: '2020-02-07', printedTotal: 202, ptcgoCode: 'SSH' },
+      { id: 'swsh10', name: 'Astral Radiance', releaseDate: '2022-05-27', printedTotal: 189, ptcgoCode: 'ASR' },
       { id: 'sv3pt5', name: '151', releaseDate: '2023-09-22', printedTotal: 165, ptcgoCode: 'MEW' },
       { id: 'swsh12.5', name: 'Crown Zenith', releaseDate: '2023-01-20', printedTotal: 159, ptcgoCode: null },
     ],
@@ -20,6 +23,9 @@ beforeEach(() => {
       { id: 'sv1-1', setId: 'sv1', number: '001', name: 'Flabébé', variants: ['normal'] },
       { id: 'sv1-2', setId: 'sv1', number: '002', name: 'Black Bolt Fan', variants: ['normal'] },
       { id: 'sv3-25', setId: 'sv3', number: '025', name: 'Pikachu', variants: ['normal'] },
+      { id: 'sv03-6', setId: 'sv03', number: '006', name: 'Charizard ex', variants: ['normal'] },
+      { id: 'swsh1-9', setId: 'swsh1', number: '009', name: 'Snorlax', variants: ['normal'] },
+      { id: 'swsh10-9', setId: 'swsh10', number: '009', name: 'Snorlax', variants: ['normal'] },
       { id: 'sv3pt5-1', setId: 'sv3pt5', number: '001', name: 'Bulbasaur', variants: ['normal'] },
       { id: 'sv3pt5-151', setId: 'sv3pt5', number: '151', name: 'Mew', variants: ['normal'] },
       { id: 'swsh12.5-GG01', setId: 'swsh12.5', number: 'GG01', name: 'Snivy', variants: ['normal'] },
@@ -50,6 +56,20 @@ describe('searchCardsByQuery accent folding', () => {
     ['cafe serie', 'cafe-1'],
   ])('a plain query %s matches the accented name', async (query, expected) => {
     expect(await ids(query)).toContain(expected);
+  });
+});
+
+describe('searchCardsByQuery zero-padded set ids', () => {
+  it('sv3 finds the set whose id is sv03', async () => {
+    expect(await ids('charizard sv3')).toEqual(['sv03-6']);
+  });
+
+  it('sv03 still finds sv03', async () => {
+    expect(await ids('charizard sv03')).toEqual(['sv03-6']);
+  });
+
+  it('swsh1 matches swsh1 but not swsh10', async () => {
+    expect(await ids('snorlax swsh1')).toEqual(['swsh1-9']);
   });
 });
 
