@@ -291,18 +291,18 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D45. Colour sort: full art before framed.** Inside each colour group, rarity buckets 3–6
   (Ultra / IR / SIR / Hyper-Secret) come first, then everything else (a full-art promo lands with
   the framed cards; accepted). Energy type, Pokédex and Rarity orders stay as they are.
-  *Built 2026-12-19 on `feat/step8b-qol` (8b); PR pending.*
+  *Built 2026-12-19 on `feat/step8b-qol` (8b); merged as PR #10 (2026-12-21).*
 - **D46. Prices on collection binders (amends D19, D32).** The owned list shows per-card prices,
   an estimated total and a sort; same fetch rules as template stats (24h, on open). Built in 8c.
-  *Built 2026-12-19 on `feat/step8c-collection-prices` (8c); PR pending.*
+  *Built 2026-12-19 on `feat/step8c-collection-prices` (8c); merged as PR #11 (2026-12-21).*
 - **D47. Flexible templates.** Artist and a new "master set by Pokémon" template (one species,
   all forms, complete/master) can be sorted (preview → Apply), dragged, and given hand-added
   cards (cameos). Set and Pokédex-range templates stay fixed. Built in 8d; amends D24/D25.
-  *Built 2026-12-19 on `feat/step8d-flexible-templates` (8d); PR pending.*
+  *Built 2026-12-19 on `feat/step8d-flexible-templates` (8d); merged as PR #12 (2026-12-21).*
 - **D48. Search** matches name, set name/code and number ("seismitoad 105/086") in the picker
   and checklists (8b). **Home page** gets kind labels, counts, filter, sort and search (8b).
   **4x3 layout** (4 columns × 3 rows) and **CSV export** (TCGplayer columns; PNG export kept) in 8b.
-  Stats sort (six keys on the missing list) also in 8b. *Built 2026-12-19 on `feat/step8b-qol`; PR pending.*
+  Stats sort (six keys on the missing list) also in 8b. *Built 2026-12-19 on `feat/step8b-qol`; merged as PR #10 (2026-12-21).*
 - **D49. Lazy colour work (8a, #35).** Colour work starts when a binder's Colour preview opens,
   for that binder only, straight away; nothing runs at app start, after placement, import or
   restore. Small images are read from expo-image's cache first.
@@ -371,8 +371,8 @@ Each step gets its own plan → approval → tested commits.
 7. **Collection binders:** split colour into energy type and colour gradient, then preview → Apply
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
    *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
-8. **Backlog sweep + device test pass** (D44): 8a fixes (*built on `chore/step8a-fixes`, PR #9 open*), 8b quick improvements (*built on `feat/step8b-qol`, PR pending*), 8c
-   collection-binder prices, 8d flexible templates, then the device pass (D1: mirror capture and
+8. **Backlog sweep + device test pass** (D44): 8a fixes (*merged as PR #9*), 8b quick improvements (*merged as PR #10*), 8c
+   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), then 8e, the SDK upgrade (D52) and the device pass (D1: mirror capture and
    physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row import,
    D17), then 8e onboarding tour.
 9. **Release track**, unchanged:
