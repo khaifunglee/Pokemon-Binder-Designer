@@ -546,6 +546,11 @@ Each step gets its own plan → approval → tested commits.
 46. **8c owned list redraws every row on each price tick** (added 2026-12-21). Each
     progress tick (~2s) redraws all rows. It wasn't noticeable on the Simulator. Fix with `React.memo`
     on `OwnedRowView` only if the device pass shows it.
+47. **Add variant from the add-card picker** (added 2026-12-21, from 8e brainstorming). Today the
+    picker's long-press only chooses between a card's existing variants (2+ needed); adding a variant
+    TCGdex doesn't list (e.g. Unlimited, Unlimited Holo) is only on the checklist row's long-press.
+    Idea: add "Add variant…" to the picker's sheet, reusing `useVariantMenu`'s add sheet, then place
+    the card with the new variant where the binder stores variants. Considered for 8e and deferred.
 
 ### Deferred minors (low risk, from reviews)
 
