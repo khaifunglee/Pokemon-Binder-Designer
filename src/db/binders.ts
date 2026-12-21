@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray, max } from 'drizzle-orm';
+import { asc, count, desc, eq, inArray, isNotNull, max } from 'drizzle-orm';
 import { randomUUID } from 'expo-crypto';
 
 import { layoutSpec } from '../lib/binder/layout';
@@ -185,4 +185,14 @@ export async function getBinderDetail(
   for (const slot of allSlots) slotsByPage.get(slot.pageId)?.push(slot);
 
   return { binder, pages: binderPages, slotsByPage };
+}
+
+/** Filled pockets per binder in one grouped query, for the home list (use with useLiveQuery). */
+export function placedCardCountsQuery(db: Db) {
+  return db
+    .select({ binderId: pages.binderId, placed: count() })
+    .from(slots)
+    .innerJoin(pages, eq(slots.pageId, pages.id))
+    .where(isNotNull(slots.cardId))
+    .groupBy(pages.binderId);
 }

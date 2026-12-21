@@ -34,3 +34,17 @@ export function summaryLine(binderCount: number, ownedCount: number): string {
   const cards = `${ownedCount} ${ownedCount === 1 ? 'card' : 'cards'} owned`;
   return `${binders} · ${cards}`;
 }
+
+/**
+ * A row's second line. Collection binders show how many cards are placed; template binders keep
+ * pockets/page because their owned/total would need the full Stats computation per row.
+ */
+export function binderSubtitle(
+  kind: BinderRow['kind'],
+  layout: string,
+  placedCards: number,
+  slotsPerPage: number,
+): string {
+  if (kind === 'template') return `Template · ${layout} · ${slotsPerPage} pockets/page`;
+  return `Collection · ${layout} · ${placedCards} ${placedCards === 1 ? 'card' : 'cards'}`;
+}
