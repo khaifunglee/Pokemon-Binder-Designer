@@ -174,6 +174,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           <Pressable
             onPress={() => navigation.navigate('BinderStats', { binderId })}
             hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Stats"
           >
             <Text style={styles.headerBtn}>％</Text>
           </Pressable>
