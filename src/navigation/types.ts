@@ -8,13 +8,15 @@ export type RootStackParamList = {
   BinderList: undefined;
   /**
    * restoreOrder (template binders): show the put-in list, then go on to Restore order.
-   * appliedMoves (collection binders): set by an applied re-sort; played once, then cleared.
+   * appliedMoves (collection binders and flexible templates): set by an applied re-sort; played once, then cleared.
    */
   Binder: { binderId: string; restoreOrder?: true; appliedMoves?: AppliedMoves };
   /** Card picker step 1: choose a set (or search by name). */
-  PickerSets: { binderId: string; slotId: string };
+  PickerSets: { binderId: string; slotId: string } | { binderId: string; addExtra: true };
   /** Card picker step 2: choose a card from the set. */
-  PickerCards: { binderId: string; slotId: string; setId: string };
+  PickerCards:
+    | { binderId: string; slotId: string; setId: string }
+    | { binderId: string; addExtra: true; setId: string };
   /** App preferences, with a link to Backups. */
   Settings: undefined;
   /** Local backups: back up, export, restore. */

@@ -6,7 +6,23 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-18): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a; 8c (prices on collection binders) is built on `feat/step8c-collection-prices` (2026-12-19), stacked on 8b. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-19): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44); 8a (fixes) is built on `chore/step8a-fixes`; 8b (quick improvements) is built on `feat/step8b-qol` (2026-12-19), stacked on 8a; 8c (prices on collection binders) is built on `feat/step8c-collection-prices` (2026-12-19), stacked on 8b; 8d (flexible templates) is built on `feat/step8d-flexible-templates` (2026-12-19), stacked on 8c. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Roadmap step 8d: flexible templates (2026-12-19) — built on `feat/step8d-flexible-templates`, PR pending
+
+Plan: docs/superpowers/plans/2026-12-19-step8d-flexible-templates.md (commit 8db9239). Decisions: docs/idea.md D47 (amends D24, D25), D51. Simulator checks: section 8d of docs/superpowers/plans/2026-12-18-step8-simulator-checklist.md.
+
+- Scope: a "master set by Pokémon" template (one species, all forms, complete or master) joins artist. Artist and Pokémon templates can be sorted (preview → Apply, `src/db/templateOrganize.ts`, slot loading in `src/db/organizeSlots.ts`), dragged and given hand-added cards. Set and Pokédex templates stay fixed.
+- Sort: `src/lib/template/templateSort.ts` (natural order with extras last). The sort uses the collection organize engine. Physical re-sort and pocket swap work for flexible templates; the label is `Release order`.
+- Drag: `useBinderDrag` and `useCardMovePlayback` are shared with the collection binder (refactor 8ce7bae). Drag gives no move list. `seen_card_id` moves with its pocket (D51).
+- Hand-added cards: `src/features/cards/pickTarget.ts` routes a picked card to a flexible template and adds it with `addTemplateExtra` (`src/db/templateService.ts`); complete-mode extras are stored with `variant: null`, master-mode extras take the card's variant (`null` only for a card with no variants).
+- Pokémon scope: `src/features/template/PokemonScopePicker.tsx`; pockets come from the species index. It reads `dex_ids` first and borrows a dex number from the cleaned card name only when `dex_ids` is empty (114 of 17,970 Pokémon cards on the 2026-12-19 catalogue, all in `me06`, placed by the fallback; D51).
+- Migration 0011 (`drizzle/0011_step8d-flexible-templates.sql`) is a no-op; the backup schema moves to version 12. The `UPGRADES` entry is an identity (no backed-up table changed shape).
+- Carry-over from 8c fixed (Task 5, c718679): the template Restore order plan goes stale when the catalogue's natural order changes (fingerprint = slot fingerprint | natural-order fingerprint).
+- Pokémon master in-scope keys are not cached, because card variants change without a `catalogueVersion` bump; complete and artist keys are cached.
+- `pagerGridGeometry` moved from `BinderScreen.tsx` to `src/lib/binder/spreadLayout.ts`.
+- Not yet checked on the Simulator: drag, card-move animation, picker add-card, create flow. Simulator pass after review.
+- Verification (2026-12-19, at aa49a59, before the docs commit): `tsc` clean; `npm test` 119 suites, 2342 passed, 2 todo; lint 0 errors, 2 warnings (pre-existing, `src/navigation/types.ts`); `expo export --platform ios` OK. Review pending.
 
 ## Roadmap step 8c: prices on collection binders (2026-12-19) — built on `feat/step8c-collection-prices`, PR pending
 

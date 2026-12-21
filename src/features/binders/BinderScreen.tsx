@@ -12,11 +12,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
-import { runOnJS, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
 import { addPages } from '../../db/binders';
-import { readCardFacesSync } from '../../db/cards';
 import { db } from '../../db/client';
 import { binders } from '../../db/schema';
 import { deletePage, movePage, pageCardCount } from '../../db/pageService';
@@ -27,8 +24,6 @@ import {
   stackVariants,
   unstackVariants,
 } from '../../db/stackingService';
-import { edgeDirection, pocketAt } from '../../lib/binder/dnd';
-import type { GridGeometry } from '../../lib/binder/dnd';
 import { deletePageMessage } from '../../lib/binder/pageOps';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
@@ -36,7 +31,6 @@ import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 import { TemplateBinderView } from '../template/TemplateBinderView';
 import { CardMoveOverlay } from './CardMoveOverlay';
-import type { AppliedMove } from './CardMoveOverlay';
 import { BinderPager, useBinderPager } from './BinderPager';
 import { DragOverlay } from './DragOverlay';
 import { MovePageModal } from './MovePageModal';
@@ -45,10 +39,12 @@ import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { ColourStatusLine } from '../colour/ColourStatusLine';
 import { buildColourGroupSheet, colourGroupEntryLabel } from '../colour/colourGroupMenu';
-import { GRID_GAP, pocketSize } from './spreadLayout';
+import { GRID_GAP, pagerGridGeometry, pocketSize } from './spreadLayout';
 import { STRATEGY_LABELS } from './strategyLabels';
+import { useBinderDrag } from './useBinderDrag';
 import { useBinderSpread } from './useBinderSpread';
 import type { PageVM, PocketVM } from './useBinderSpread';
+import { useCardMovePlayback } from './useCardMovePlayback';
 
 /**
  * Count for the confirm dialog, or null when the read failed. A failure must
@@ -117,49 +113,7 @@ function requestStackingChange(binderId: string, stacking: boolean): void {
   }
 }
 
-/**
- * The page grid's place inside the pager (the grid is centred in each page), for overlays
- * drawn in the pager's own coordinates.
- */
-function pagerGridGeometry(
-  cols: number,
-  rows: number,
-  pocketWidth: number,
-  pocketHeight: number,
-  pagerWidth: number,
-  pagerHeight: number,
-): GridGeometry {
-  const gridWidth = cols * pocketWidth + (cols - 1) * GRID_GAP;
-  const gridHeight = rows * pocketHeight + (rows - 1) * GRID_GAP;
-  return {
-    originX: (pagerWidth - gridWidth) / 2,
-    originY: (pagerHeight - gridHeight) / 2,
-    pocketWidth,
-    pocketHeight,
-    gap: GRID_GAP,
-    rows,
-    cols,
-  };
-}
-
 type Props = NativeStackScreenProps<RootStackParamList, 'Binder'>;
-
-const LONG_PRESS_MS = 350;
-const EDGE_WIDTH = 44;
-const EDGE_DWELL_MS = 450;
-const EDGE_COOLDOWN_MS = 650;
-/** Starts the Apply animation if the back transition's end event never arrives. */
-const CARD_MOVE_START_FALLBACK_MS = 700;
-
-/** The Apply animation on the page the user returned to from the preview. */
-interface CardMovePlayback {
-  moves: AppliedMove[];
-  images: Map<string, string | null>;
-  /** Destination pockets: empty underneath until their card lands. */
-  hiddenSlotIds: ReadonlySet<string>;
-  /** False while the screen transition back from the preview is still running. */
-  playing: boolean;
-}
 
 /**
  * Template binders get their own screen: they show owned state rather than placed cards, so
@@ -183,14 +137,11 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const pager = useBinderPager<PageVM>();
   const { currentPageRef, pagerRef, pagerHeight, flipBy: flipPage, jumpTo } = pager;
-  const [dragging, setDragging] = useState<PocketVM | null>(null);
   const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   // 1-based number of the page the Move page modal is open for; null = closed.
   const [movingPageNumber, setMovingPageNumber] = useState<number | null>(null);
-  const [cardMove, setCardMove] = useState<CardMovePlayback | null>(null);
 
-  const geometryRef = useRef<GridGeometry | null>(null);
   /**
    * Where to land once the live query delivers the page list that reflects a page
    * move or delete. `isReflected` tells the stale list from the new one.
@@ -198,13 +149,6 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const afterPageWriteRef = useRef<{ index: number; isReflected: (list: PageVM[]) => boolean } | null>(null);
   const pagesRef = useRef<PageVM[]>(pages);
   pagesRef.current = pages;
-  const draggingRef = useRef<PocketVM | null>(null);
-
-  const dragX = useSharedValue(0);
-  const dragY = useSharedValue(0);
-  const dragActive = useSharedValue(0);
-  const edgeDir = useSharedValue(0);
-  const edgeSince = useSharedValue(0);
 
   const pickStrategy = useCallback(() => {
     // OptionSheet, not Alert: Android drops alert buttons past the third.
@@ -254,23 +198,6 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const layout = binder?.layout ?? '3x3';
   const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
 
-  /** Grid origin is identical on every page; measured from the pager. */
-  const measureGeometry = useCallback(() => {
-    pagerRef.current?.measureInWindow((x, y, w, h) => {
-      const gridW = cols * pocketWidth + (cols - 1) * GRID_GAP;
-      const gridH = rows * pocketHeight + (rows - 1) * GRID_GAP;
-      geometryRef.current = {
-        originX: x + (w - gridW) / 2,
-        originY: y + (h - gridH) / 2,
-        pocketWidth,
-        pocketHeight,
-        gap: GRID_GAP,
-        rows,
-        cols,
-      };
-    });
-  }, [cols, rows, pocketWidth, pocketHeight, pagerRef]);
-
   const stackingRef = useRef(false);
   stackingRef.current = binder?.variantStacking ?? false;
 
@@ -298,92 +225,17 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     [],
   );
 
-  const beginDrag = useCallback(
-    (x: number, y: number) => {
-      const geom = geometryRef.current;
-      if (!geom) return;
-      const idx = pocketAt(geom, x, y);
-      if (idx == null) return;
-      const pocket = pagesRef.current[currentPageRef.current]?.pockets[idx];
-      if (!pocket || pocket.slot.cardId == null) return;
-      draggingRef.current = pocket;
-      setDragging(pocket);
-      dragActive.value = 1;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    },
-    [dragActive, currentPageRef],
-  );
+  const canDragPocket = useCallback((pocket: PocketVM) => pocket.slot.cardId != null, []);
 
-  const endDrag = useCallback(
-    (x: number, y: number) => {
-      const source = draggingRef.current;
-      const geom = geometryRef.current;
-      if (source && geom) {
-        const idx = pocketAt(geom, x, y);
-        const target =
-          idx == null
-            ? null
-            : pagesRef.current[currentPageRef.current]?.pockets[idx];
-        if (target) finishSwap(source, target);
-      }
-      draggingRef.current = null;
-      setDragging(null);
-      dragActive.value = 0;
-    },
-    [finishSwap, dragActive, currentPageRef],
-  );
-
-  const cancelDrag = useCallback(() => {
-    if (draggingRef.current === null) return;
-    draggingRef.current = null;
-    setDragging(null);
-    dragActive.value = 0;
-  }, [dragActive]);
-
-  const panGesture = Gesture.Pan()
-    .activateAfterLongPress(LONG_PRESS_MS)
-    .onStart((e) => {
-      dragX.value = e.absoluteX;
-      dragY.value = e.absoluteY;
-      edgeDir.value = 0;
-      edgeSince.value = 0;
-      runOnJS(beginDrag)(e.absoluteX, e.absoluteY);
-    })
-    .onUpdate((e) => {
-      dragX.value = e.absoluteX;
-      dragY.value = e.absoluteY;
-      // Track which edge (if any) the finger is on; the frame callback
-      // below fires the flip so a *still* finger still triggers dwell.
-      const dir = edgeDirection(e.absoluteX, windowWidth, EDGE_WIDTH);
-      if (dir !== edgeDir.value) {
-        edgeDir.value = dir;
-        edgeSince.value = Date.now();
-      }
-    })
-    .onEnd((e) => {
-      runOnJS(endDrag)(e.absoluteX, e.absoluteY);
-    })
-    .onFinalize(() => {
-      runOnJS(cancelDrag)();
-    });
-
-  // Edge-dwell watcher: checked every UI frame while dragging, so flips
-  // fire on schedule even when the finger rests motionless on the edge.
-  const edgeWatcher = useFrameCallback(() => {
-    if (dragActive.value !== 1) return;
-    const dir = edgeDir.value;
-    if (dir === 0) return;
-    const now = Date.now();
-    if (now - edgeSince.value > EDGE_DWELL_MS) {
-      edgeSince.value = now + EDGE_COOLDOWN_MS - EDGE_DWELL_MS;
-      runOnJS(flipPage)(dir);
-    }
-  }, false);
-  const edgeWatcherActive = dragging !== null;
-  useEffect(() => {
-    edgeWatcher.setActive(edgeWatcherActive);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeWatcherActive]);
+  const { panGesture, dragging, dragX, dragY, dragActive, measureGeometry } = useBinderDrag<PocketVM>({
+    pagesRef,
+    currentPageRef,
+    pagerRef,
+    flipPage,
+    layoutGrid: { rows, cols, pocketWidth, pocketHeight },
+    canDrag: canDragPocket,
+    onDrop: finishSwap,
+  });
 
   // Pages arrive through a live query after the write commits, so navigating right after
   // the write would scroll a stale list. Wait for the list that shows the change.
@@ -394,70 +246,28 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     jumpTo(Math.max(0, Math.min(pending.index, pages.length - 1)));
   }, [pages, jumpTo]);
 
-  // An applied re-sort sends its moves for the page the user was on. Consumed once: show that
-  // page, hold every moving card at its old pocket, and clear the param when the animation ends.
-  const appliedMoves = route.params.appliedMoves;
-  useEffect(() => {
-    if (!appliedMoves) return;
-    const pageCount = pagesRef.current.length;
-    if (pageCount > 0) {
-      jumpTo(Math.max(0, Math.min(appliedMoves.page, pageCount - 1)));
-    }
-
-    const page = pagesRef.current[appliedMoves.page];
-    let playback: CardMovePlayback | null = null;
-    if (page && appliedMoves.moves.length > 0) {
-      try {
-        const faces = readCardFacesSync(db, appliedMoves.moves.map((move) => move.cardId));
-        const images = new Map<string, string | null>();
-        for (const [cardId, face] of faces) images.set(cardId, face.imageSmallUri);
-        const hiddenSlotIds = new Set<string>();
-        for (const move of appliedMoves.moves) {
-          const slotId = move.to === null ? undefined : page.pockets[move.to]?.slot.id;
-          if (slotId !== undefined) hiddenSlotIds.add(slotId);
-        }
-        playback = { moves: appliedMoves.moves, images, hiddenSlotIds, playing: false };
-      } catch (e) {
-        // The sort is already saved; only the animation is skipped.
-        console.warn('[organize] card-move animation skipped', errorSummary(e));
-      }
-    }
-    if (playback) setCardMove(playback);
-    else navigation.setParams({ appliedMoves: undefined });
-  }, [appliedMoves, navigation, jumpTo]);
-
-  // Play once the preview has slid away, so the move isn't hidden behind the transition.
-  const cardMoveWaiting = cardMove !== null && !cardMove.playing;
-  useEffect(() => {
-    if (!cardMoveWaiting) return;
-    const start = () => setCardMove((prev) => (prev && !prev.playing ? { ...prev, playing: true } : prev));
-    const unsubscribe = navigation.addListener('transitionEnd', start);
-    const fallback = setTimeout(start, CARD_MOVE_START_FALLBACK_MS);
-    return () => {
-      unsubscribe();
-      clearTimeout(fallback);
-    };
-  }, [cardMoveWaiting, navigation]);
-
-  const finishCardMove = useCallback(() => {
-    setCardMove(null);
-    navigation.setParams({ appliedMoves: undefined });
-  }, [navigation]);
-
-  const cardMoveImages = cardMove?.images;
-  const cardMoveImageFor = useCallback(
-    (cardId: string) => cardMoveImages?.get(cardId) ?? null,
-    [cardMoveImages],
+  // An applied re-sort sends its moves for the page the user was on; played once.
+  const slotIdAt = useCallback(
+    (page: number, index: number) => pagesRef.current[page]?.pockets[index]?.slot.id,
+    [],
   );
+  const cardMovePlayback = useCardMovePlayback({
+    appliedMoves: route.params.appliedMoves,
+    pagesRef,
+    jumpTo,
+    navigation,
+    slotIdAt,
+    pagerHeight,
+  });
+  const { cardMove, shown: cardMoveShown } = cardMovePlayback;
+  const cardMoveHiddenSlotIds = cardMovePlayback.hiddenSlotIds;
 
-  // The overlay is drawn only once the pager has a size; until then nothing is hidden.
-  const cardMoveShown = cardMove !== null && pagerHeight > 0;
   const draggingSlotId = dragging?.slot.id ?? null;
   const hiddenSlotIds = useMemo(() => {
-    const ids = new Set<string>(cardMoveShown ? cardMove.hiddenSlotIds : []);
+    const ids = new Set<string>(cardMoveHiddenSlotIds);
     if (draggingSlotId !== null) ids.add(draggingSlotId);
     return ids;
-  }, [cardMoveShown, cardMove, draggingSlotId]);
+  }, [cardMoveHiddenSlotIds, draggingSlotId]);
 
   if (!binder) return <View style={styles.container} />;
 
@@ -604,12 +414,12 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           />
         )}
         pagerOverlay={
-          cardMoveShown && (
+          cardMoveShown && cardMove && (
             <CardMoveOverlay
               moves={cardMove.moves}
               geometry={pagerGridGeometry(cols, rows, pocketWidth, pocketHeight, windowWidth, pagerHeight)}
-              imageFor={cardMoveImageFor}
-              onDone={finishCardMove}
+              imageFor={cardMovePlayback.imageFor}
+              onDone={cardMovePlayback.finish}
               playing={cardMove.playing}
             />
           )

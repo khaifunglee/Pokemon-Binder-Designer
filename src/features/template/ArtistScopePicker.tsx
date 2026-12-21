@@ -63,7 +63,7 @@ export function ArtistScopePicker({ onChange }: Props) {
             style={[styles.row, selectedKey === item.key && styles.rowSelected]}
             onPress={() => {
               setSelectedKey(item.key);
-              onChange({ type: 'artist', artist: item.name });
+              onChange({ type: 'artist', artist: item.name, extras: [] });
             }}
           >
             <Text style={styles.rowTitle}>{item.name}</Text>

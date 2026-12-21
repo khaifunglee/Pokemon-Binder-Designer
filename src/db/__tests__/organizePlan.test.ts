@@ -364,7 +364,10 @@ describe('autoOrganize', () => {
   it('refuses a template binder', async () => {
     seedMasterSetBinder('bt');
     makeTemplate('bt');
-    await expect(autoOrganize(t.db, 'bt', 'master-set')).rejects.toThrow('collection binders only');
+    // Flexible templates sort too (step 8d), so the refusal names both; this template has no scope.
+    await expect(autoOrganize(t.db, 'bt', 'master-set')).rejects.toThrow(
+      'collection binders or flexible templates only',
+    );
   });
 });
 

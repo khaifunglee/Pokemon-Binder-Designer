@@ -1,3 +1,4 @@
+import type { TemplateScope } from '../../lib/template/scope';
 import {
   binderPockets,
   openTestDb,
@@ -157,7 +158,7 @@ describe('createTemplateBinder', () => {
       createTemplateBinder(t.db, {
         name: 'Bad',
         layout: '3x3',
-        scope: { type: 'artist', artist: 'Evil\u202Ename' },
+        scope: { type: 'artist', artist: 'Evil\u202Ename', extras: [] },
       }),
     ).rejects.toThrow("This binder can't be made from that choice. Pick again.");
     expect(binderCount()).toBe(0);
@@ -272,7 +273,7 @@ describe('catalogue loading', () => {
     );
     const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's2', mode: 'complete' });
     expect(bySet.natural).toEqual([{ kind: 'card', cardId: 'b', variant: null }]);
-    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
+    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X', extras: [] });
     expect(byArtist.natural).toEqual([{ kind: 'card', cardId: 'a', variant: null }]);
   });
 
@@ -281,7 +282,7 @@ describe('catalogue loading', () => {
       { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
     ]);
     const build = jest.spyOn(speciesModule, 'buildSpeciesIndex');
-    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X' });
+    const byArtist = await loadScopeCatalogue(t.db, { type: 'artist', artist: 'X', extras: [] });
     const bySet = await loadScopeCatalogue(t.db, { type: 'set', setId: 's1', mode: 'complete' });
     expect(build).not.toHaveBeenCalled();
     expect(byArtist.species.cardIdsByDex.size).toBe(0);
@@ -292,7 +293,7 @@ describe('catalogue loading', () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], [
       { id: 'a', setId: 's1', number: '1', name: 'A', illustrator: 'X', variants: ['normal'] },
     ]);
-    const scope = { type: 'artist', artist: 'X' } as const;
+    const scope: TemplateScope = { type: 'artist', artist: 'X', extras: [] };
     const natural = jest.spyOn(pocketsModule, 'naturalPocketKeys');
 
     await loadScopeCatalogue(t.db, scope);
@@ -335,7 +336,7 @@ describe('catalogue loading', () => {
         { id: 'b', setId: 's2', number: '1', name: 'B', illustrator: 'X', variants: ['normal'] },
       ],
     );
-    const scope = { type: 'artist', artist: 'X' } as const;
+    const scope: TemplateScope = { type: 'artist', artist: 'X', extras: [] };
     const before = await loadScopeCatalogue(t.db, scope);
     expect(before.natural.map((k) => (k.kind === 'card' ? k.cardId : ''))).toEqual(['a', 'b']);
 
@@ -349,7 +350,7 @@ describe('catalogue loading', () => {
       { id: 'a', setId: 's1', number: '1', name: 'Pikachu', dexIds: [25], illustrator: 'X', variants: ['normal'] },
       { id: 'b', setId: 's1', number: '2', name: 'Raichu', dexIds: [26], illustrator: 'X', variants: ['normal'] },
     ]);
-    const id = await createTemplateBinder(t.db, { name: 'X', layout: '3x3', scope: { type: 'artist', artist: 'X' } });
+    const id = await createTemplateBinder(t.db, { name: 'X', layout: '3x3', scope: { type: 'artist', artist: 'X', extras: [] } });
     const [first] = binderPockets(t.raw, id);
     // A cold cache, so any catalogue load would have to recompute the natural keys.
     clearCatalogueCache();
@@ -523,7 +524,7 @@ describe('pocket actions', () => {
     const id = await createTemplateBinder(t.db, {
       name: 'A',
       layout: '3x3',
-      scope: { type: 'artist', artist: 'Ken Sugimori' },
+      scope: { type: 'artist', artist: 'Ken Sugimori', extras: [] },
     });
     const [pocket] = binderPockets(t.raw, id);
     await flipPocketOwned(t.db, pocket.id, 's1-001', 'holo');
@@ -788,10 +789,110 @@ describe('restore order', () => {
   it("applyTemplateRestore returns 'applied' with the matching fingerprint", async () => {
     const id = await outOfOrderBinder();
     const plan = await computeTemplateRestorePlan(t.db, id);
-    expect(plan.fingerprint).toMatch(/^\d+:[0-9a-f]{8}$/);
+    expect(plan.fingerprint).toMatch(/^\d+:[0-9a-f]{8}\|[0-9a-f]{8}$/);
 
     await expect(applyTemplateRestore(t.db, id, plan.fingerprint)).resolves.toBe('applied');
 
     expect(binderPockets(t.raw, id).slice(0, 3).map((p) => p.card_id)).toEqual(['s1-001', 's1-002', 's1-003']);
+  });
+});
+
+describe('pokemon scopes and extras', () => {
+  const sets = [
+    { id: 'old', releaseDate: '2018-01-01' },
+    { id: 'new', releaseDate: '2020-01-01' },
+  ];
+  const pika = (id: string, setId: string, variants: string[], extra: Partial<SeedCatalogueCard> = {}): SeedCatalogueCard => ({
+    id,
+    setId,
+    number: '001',
+    name: 'Pikachu',
+    dexIds: [25],
+    variants,
+    ...extra,
+  });
+  const cardIdsOf = (binderId: string) => binderPockets(t.raw, binderId).map((p) => p.card_id).filter((c) => c !== null);
+
+  it('creates a pokemon master template with one pocket per card and variant, earliest print first', async () => {
+    seedCatalogue(t.raw, sets, [pika('n-1', 'new', ['normal', 'holofoil']), pika('o-1', 'old', [])]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'P',
+      layout: '3x3',
+      scope: { type: 'pokemon', dex: 25, mode: 'master', extras: [] },
+    });
+    const keyed = binderPockets(t.raw, id).filter((p) => p.card_id !== null);
+    expect(keyed.map((p) => `${p.card_id}:${p.variant}`)).toEqual(['o-1:null', 'n-1:normal', 'n-1:holofoil']);
+  });
+
+  it('a TAG TEAM card counts for each of its Pokémon', async () => {
+    seedCatalogue(t.raw, sets, [pika('tag', 'new', ['normal'], { name: 'Pikachu & Zekrom-GX', dexIds: [25, 644] })]);
+    for (const dex of [25, 644]) {
+      const id = await createTemplateBinder(t.db, {
+        name: `D${dex}`,
+        layout: '3x3',
+        scope: { type: 'pokemon', dex, mode: 'complete', extras: [] },
+      });
+      expect(cardIdsOf(id)).toEqual(['tag']);
+    }
+  });
+
+  it('extras get pockets after the in-scope cards', async () => {
+    seedCatalogue(t.raw, sets, [
+      pika('a-1', 'new', ['normal'], { illustrator: 'X' }),
+      pika('a-2', 'old', ['normal'], { illustrator: 'X' }),
+      pika('other', 'new', ['normal'], { illustrator: 'Y', name: 'Eevee', dexIds: [133] }),
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'A',
+      layout: '3x3',
+      scope: { type: 'artist', artist: 'X', extras: [{ cardId: 'other', variant: null }] },
+    });
+    expect(cardIdsOf(id)).toEqual(['a-2', 'a-1', 'other']);
+    const state = await getTemplateState(t.db, id);
+    const extraSlot = binderPockets(t.raw, id).find((p) => p.card_id === 'other');
+    expect([...state.removableSlotIds]).toEqual([extraSlot?.id]);
+  });
+
+  it('an extra already in scope adds no pocket and is not removable', async () => {
+    seedCatalogue(t.raw, sets, [pika('a-1', 'new', ['normal'], { illustrator: 'X' })]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'A',
+      layout: '3x3',
+      scope: { type: 'artist', artist: 'X', extras: [{ cardId: 'a-1', variant: null }] },
+    });
+    expect(cardIdsOf(id)).toEqual(['a-1']);
+    expect((await getTemplateState(t.db, id)).removableSlotIds.size).toBe(0);
+  });
+
+  it('an extra whose card is not in the catalogue gets no pocket until it is seeded', async () => {
+    seedCatalogue(t.raw, sets, [pika('a-1', 'new', ['normal'], { illustrator: 'X' })]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'A',
+      layout: '3x3',
+      scope: { type: 'artist', artist: 'X', extras: [{ cardId: 'later', variant: null }] },
+    });
+    expect(cardIdsOf(id)).toEqual(['a-1']);
+    await expect(getTemplateState(t.db, id)).resolves.toBeDefined();
+
+    seedCatalogue(t.raw, sets, [pika('later', 'new', ['normal'], { number: '002', illustrator: 'Y' })]);
+    await syncTemplatePockets(t.db, id);
+    expect(cardIdsOf(id)).toEqual(['a-1', 'later']);
+  });
+
+  it('a new in-scope card is appended at the end after the extras', async () => {
+    seedCatalogue(t.raw, sets, [
+      pika('p-1', 'old', ['normal']),
+      pika('e-1', 'old', ['normal'], { number: '002', name: 'Eevee', dexIds: [133] }),
+    ]);
+    const id = await createTemplateBinder(t.db, {
+      name: 'P',
+      layout: '3x3',
+      scope: { type: 'pokemon', dex: 25, mode: 'complete', extras: [{ cardId: 'e-1', variant: null }] },
+    });
+    const before = cardIdsOf(id);
+    expect(before).toEqual(['p-1', 'e-1']);
+    seedCatalogue(t.raw, sets, [pika('p-2', 'new', ['normal'], { number: '003' })]);
+    await syncTemplatePockets(t.db, id);
+    expect(cardIdsOf(id)).toEqual([...before, 'p-2']);
   });
 });

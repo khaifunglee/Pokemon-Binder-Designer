@@ -135,7 +135,7 @@ describe('loadTemplateStats', () => {
     const id = await createTemplateBinder(t.db, {
       name: 'Artist',
       layout: '4x4',
-      scope: { type: 'artist', artist: 'Big Artist' },
+      scope: { type: 'artist', artist: 'Big Artist', extras: [] },
     });
     const [first, middle, late, owned] = [artistCards[0], artistCards[600], artistCards[1050], artistCards[3]];
     own(t.raw, owned.id, 'normal');

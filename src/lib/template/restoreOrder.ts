@@ -1,3 +1,4 @@
+import { fnv1a32 } from '../binder/fingerprint';
 import type { DiffPocket } from '../binder/diff';
 import type { TemplatePocket } from './ownership';
 import { pocketKeyId, type PocketKey } from './pockets';
@@ -52,4 +53,14 @@ export function restoreOrderPlan(
     if (pocket.seenCardId !== null) targetSources.set(newOrdinal, pocket.ordinal);
   });
   return { order, diffPockets, targetSources };
+}
+
+/**
+ * Digest of the catalogue's natural pocket order. A Restore order plan is built against it,
+ * so a plan goes stale when the order changes (e.g. a set's release date), not only when
+ * the binder's slots do.
+ */
+export function naturalOrderFingerprint(natural: readonly PocketKey[]): string {
+  const canonical = JSON.stringify(natural.map(pocketKeyId));
+  return fnv1a32(canonical).toString(16).padStart(8, '0');
 }

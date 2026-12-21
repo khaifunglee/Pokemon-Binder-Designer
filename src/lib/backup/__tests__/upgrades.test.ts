@@ -147,3 +147,9 @@ describe('UPGRADES[10]: 4x3 layout', () => {
     expect(upgradeData(data, 10, 11)).toEqual(data);
   });
 });
+
+describe('UPGRADES[11]: flexible templates', () => {
+  it('leaves backup data untouched (old artist scopes parse with no extras)', () => {
+    expect(upgradeData(data, 11, 12)).toEqual(data);
+  });
+});

@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -19,7 +19,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { CardFace } from './CardFace';
-import { placeIntoSlot } from './placement';
+import { addExtraUsesVariants, pickCard } from './pickTarget';
 import { variantLabel } from './variantLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PickerCards'>;
@@ -27,7 +27,23 @@ type Props = NativeStackScreenProps<RootStackParamList, 'PickerCards'>;
 const COLUMNS = 3;
 
 export function PickerCardsScreen({ route, navigation }: Props) {
-  const { binderId, slotId, setId } = route.params;
+  const { binderId, setId } = route.params;
+  const params = route.params;
+  // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
+  // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
+  const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
+  // A quick double tap would add the card, then alert "Already in this binder".
+  const picking = useRef(false);
+  const pick = async (card: CardRow, variant?: string) => {
+    // Back past the set picker to the binder; stay put when the add was refused.
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      if (await pickCard(db, params, card, variant)) navigation.pop(2);
+    } finally {
+      picking.current = false;
+    }
+  };
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -95,23 +111,17 @@ export function PickerCardsScreen({ route, navigation }: Props) {
         renderItem={({ item }) => (
           <Pressable
             style={{ width: cardWidth }}
-            onPress={() => {
-              placeIntoSlot(db, binderId, slotId, item);
-              navigation.pop(2); // back past the set picker to the binder
-            }}
+            onPress={() => void pick(item)}
             onLongPress={() => {
               // Variant choice; a plain tap places the default variant.
-              if (item.variants.length < 2) return;
+              if (!canChooseVariant || item.variants.length < 2) return;
               // OptionSheet, not Alert: Android drops alert buttons past the third.
               setSheet({
                 title: item.name,
                 message: 'Choose a variant',
                 options: item.variants.map((variant) => ({
                   label: variantLabel(variant),
-                  onPress: () => {
-                    placeIntoSlot(db, binderId, slotId, item, variant);
-                    navigation.pop(2);
-                  },
+                  onPress: () => void pick(item, variant),
                 })),
               });
             }}

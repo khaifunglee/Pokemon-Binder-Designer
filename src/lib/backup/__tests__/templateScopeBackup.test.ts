@@ -126,3 +126,44 @@ describe('parseBackup of an older (v8) backup', () => {
     });
   });
 });
+
+describe('parseBackup of flexible template scopes', () => {
+  it('restores an older (v11) artist scope with no extras as an empty extras list', () => {
+    const file = templateBackup(JSON.stringify({ type: 'artist', artist: 'Ken Sugimori' }));
+    file.schemaVersion = 11;
+    // Only Pokédex pockets carry a dex number.
+    file.data.slots[0].dex_number = null;
+
+    const result = parseBackup(JSON.stringify(file));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.restore.binders[0].templateScope).toEqual({
+      type: 'artist',
+      artist: 'Ken Sugimori',
+      extras: [],
+    });
+  });
+
+  const extra = (cardId: string) => ({ cardId, variant: null });
+  it.each([
+    [
+      'a duplicate extra',
+      { type: 'artist', artist: 'X', extras: [extra('s1-001'), extra('s1-001')] },
+    ],
+    [
+      'a variant on an artist extra',
+      { type: 'artist', artist: 'X', extras: [{ cardId: 's1-001', variant: 'normal' }] },
+    ],
+    [
+      '501 extras',
+      {
+        type: 'artist',
+        artist: 'X',
+        extras: Array.from({ length: 501 }, (_, i) => extra(`s1-${i}`)),
+      },
+    ],
+  ])('refuses a current-version file with %s', (_label, scope) => {
+    expectDamaged(parseBackup(JSON.stringify(templateBackup(JSON.stringify(scope)))));
+  });
+});

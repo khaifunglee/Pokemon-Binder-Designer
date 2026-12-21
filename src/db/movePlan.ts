@@ -1,9 +1,13 @@
 import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import type { DiffPocket, Instruction } from '../lib/binder/diff';
 import type { Db } from './client';
-import { prepareOrganizePlan } from './organize';
+import { assertCollectionBinder, isFlexibleTemplateBinder } from './binderGuards';
+import { prepareBinderOrganizePlan } from './organize';
+import { readBinderSync } from './organizeSlots';
 import type { OrganizePlan } from './organize';
 import type { SortStrategy } from './schema';
+import { getTemplateState } from './templateService';
+import { UserFacingError } from '../lib/userFacingError';
 
 export interface MovePlan {
   instructions: Instruction[];
@@ -36,22 +40,34 @@ export async function computeMovePlan(
   binderId: string,
   strategy: Exclude<SortStrategy, 'custom'>,
 ): Promise<OrganizeMovePlan> {
-  const { plan, organizeSlots } = prepareOrganizePlan(db, binderId, strategy);
+  // Set and Pokédex templates keep Restore order; their refusal message is unchanged.
+  const binder = readBinderSync(db, binderId);
+  if (!isFlexibleTemplateBinder(binder)) assertCollectionBinder(binder);
+
+  const { plan, organizeSlots, sleeved } = await prepareBinderOrganizePlan(db, binderId, strategy);
+
+  // A physical list assumes the binder on screen matches the real one; unacknowledged cards would not be in it.
+  if (sleeved !== null && (await getTemplateState(db, binderId)).pending.length > 0) {
+    throw new UserFacingError('Put away your new cards first.');
+  }
+
+  // Template pockets without a sleeved card are only shown, not physical, so they never move.
+  const isSleeved = (ordinal: number) => sleeved === null || sleeved[ordinal] === true;
 
   // Every target ordinal is a usable pocket; ordinals past `current` are on pages the user will add.
   const pockets: DiffPocket[] = plan.target.map((_, ordinal) => ({
     ordinal,
-    occupied: ordinal < plan.current.length && plan.current[ordinal] !== null,
+    occupied: ordinal < plan.current.length && plan.current[ordinal] !== null && isSleeved(ordinal),
   }));
 
   const targetSources = new Map<number, number>();
   plan.targetSource.forEach((source, ordinal) => {
-    if (source !== null) targetSources.set(ordinal, source);
+    if (source !== null && isSleeved(source)) targetSources.set(ordinal, source);
   });
 
   const nameByOrdinal = new Map<number, string>();
   organizeSlots.forEach((s, ordinal) => {
-    if (s.contents === null || s.sortable === null) return;
+    if (s.contents === null || s.sortable === null || !isSleeved(ordinal)) return;
     nameByOrdinal.set(ordinal, s.sortable.cardName);
   });
 

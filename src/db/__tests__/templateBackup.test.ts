@@ -70,7 +70,7 @@ describe('template binder backup round trip', () => {
     const artistId = await createTemplateBinder(source.db, {
       name: 'Ken',
       layout: '4x4',
-      scope: { type: 'artist', artist: 'Ken Sugimori' },
+      scope: { type: 'artist', artist: 'Ken Sugimori', extras: [] },
     });
     own(source.raw, 's1-001', 'normal');
     own(source.raw, 's1-002', 'normal');
@@ -90,7 +90,7 @@ describe('template binder backup round trip', () => {
     const scopes = new Map(parsed.restore.binders.map((b) => [b.id, b.templateScope]));
     expect(scopes.get(setId)).toEqual({ type: 'set', setId: 's1', mode: 'master' });
     expect(scopes.get(dexId)).toEqual({ type: 'pokedex', from: 1, to: 2 });
-    expect(scopes.get(artistId)).toEqual({ type: 'artist', artist: 'Ken Sugimori' });
+    expect(scopes.get(artistId)).toEqual({ type: 'artist', artist: 'Ken Sugimori', extras: [] });
 
     const known = new Set(CARDS.map((card) => card.id));
     const { restore, missing } = partitionForCatalogue(parsed.restore, known);
@@ -107,5 +107,113 @@ describe('template binder backup round trip', () => {
     }
     const restoredDex = await getTemplateState(target.db, dexId);
     expect(restoredDex.pockets[0]).toMatchObject({ chaseCardId: 's1-002', seenCardId: 's1-002' });
+  });
+});
+
+function backupOf(t: TestDb, schemaVersion = CURRENT_SCHEMA_VERSION) {
+  return buildBackup(readRawExport(readerFor(t)), {
+    schemaVersion,
+    reason: 'manual',
+    now: new Date('2026-12-19T00:00:00.000Z'),
+    appVersion: '1.0.0',
+  });
+}
+
+describe('flexible template backups', () => {
+  it('a pokemon master template with extras round-trips', async () => {
+    seedCatalogue(source.raw, SETS, CARDS);
+    const binderId = await createTemplateBinder(source.db, {
+      name: 'Bulbasaur',
+      layout: '3x3',
+      scope: {
+        type: 'pokemon',
+        dex: 1,
+        mode: 'master',
+        extras: [
+          { cardId: 's1-003', variant: 'normal' },
+          { cardId: 's1-002', variant: 'normal' },
+        ],
+      },
+    });
+    own(source.raw, 's1-001', 'normal');
+    own(source.raw, 's1-003', 'normal');
+    await acknowledgePending(source.db, binderId);
+
+    const parsed = parseBackup(JSON.stringify(backupOf(source)));
+    if (!parsed.ok) throw new Error(`backup rejected: ${parsed.reason}`);
+    const { restore } = partitionForCatalogue(parsed.restore, new Set(CARDS.map((c) => c.id)));
+    seedCatalogue(target.raw, SETS, CARDS);
+    target.db.transaction((tx) => applyRestoreWrites(tx, restore));
+
+    const before = await getTemplateState(source.db, binderId);
+    const after = await getTemplateState(target.db, binderId);
+    expect(after.binder.templateScope).toEqual(before.binder.templateScope);
+    expect(after.pockets).toEqual(before.pockets);
+    expect(after.pockets.some((pocket) => pocket.seenCardId != null)).toBe(true);
+  });
+
+  it('an old backup with an artist template restores and opens', async () => {
+    seedCatalogue(source.raw, SETS, CARDS);
+    const binderId = await createTemplateBinder(source.db, {
+      name: 'Ken',
+      layout: '3x3',
+      scope: { type: 'artist', artist: 'Ken Sugimori', extras: [] },
+    });
+    // What a v11 app wrote: no extras key in the scope.
+    source.raw
+      .prepare('UPDATE binders SET template_scope = ? WHERE id = ?')
+      .run(JSON.stringify({ type: 'artist', artist: 'Ken Sugimori' }), binderId);
+
+    const parsed = parseBackup(JSON.stringify(backupOf(source, 11)));
+    if (!parsed.ok) throw new Error(`backup rejected: ${parsed.reason}`);
+    seedCatalogue(target.raw, SETS, CARDS);
+    target.db.transaction((tx) => applyRestoreWrites(tx, parsed.restore));
+
+    const state = await getTemplateState(target.db, binderId);
+    expect(state.binder.templateScope).toEqual({
+      type: 'artist',
+      artist: 'Ken Sugimori',
+      extras: [],
+    });
+    expect(state.pockets.length).toBeGreaterThan(0);
+  });
+
+  it('an extra whose card is missing on this device restores without error', async () => {
+    seedCatalogue(source.raw, SETS, CARDS);
+    const binderId = await createTemplateBinder(source.db, {
+      name: 'Bulbasaur',
+      layout: '3x3',
+      scope: {
+        type: 'pokemon',
+        dex: 1,
+        mode: 'master',
+        extras: [{ cardId: 's1-003', variant: 'normal' }],
+      },
+    });
+    own(source.raw, 's1-003', 'normal');
+    await acknowledgePending(source.db, binderId);
+    const extraPocketBefore = binderPockets(source.raw, binderId).find(
+      (pocket) => pocket.card_id === 's1-003',
+    );
+    expect(extraPocketBefore).toBeDefined();
+
+    const parsed = parseBackup(JSON.stringify(backupOf(source)));
+    if (!parsed.ok) throw new Error(`backup rejected: ${parsed.reason}`);
+    const present = CARDS.filter((card) => card.id !== 's1-003');
+    const { restore, missing } = partitionForCatalogue(
+      parsed.restore,
+      new Set(present.map((card) => card.id)),
+    );
+    expect(missing.cardCount).toBeGreaterThan(0);
+    seedCatalogue(target.raw, SETS, present);
+    target.db.transaction((tx) => applyRestoreWrites(tx, restore));
+
+    const state = await getTemplateState(target.db, binderId);
+    expect(state.binder.templateScope).toMatchObject({
+      extras: [{ cardId: 's1-003', variant: 'normal' }],
+    });
+    expect(binderPockets(target.raw, binderId).some((pocket) => pocket.card_id === 's1-003')).toBe(
+      false,
+    );
   });
 });

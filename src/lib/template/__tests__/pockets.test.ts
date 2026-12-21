@@ -4,6 +4,7 @@ import {
   outOfScopeIndexes,
   pocketKeyId,
   slotToPocketKey,
+  withExtras,
   type PocketKey,
   type ScopeCard,
 } from '../pockets';
@@ -96,7 +97,7 @@ describe('naturalPocketKeys', () => {
       card({ id: 'old-2', setId: 'old', releaseDate: '2019-01-01', number: '2', illustrator: 'Miki Tanaka / Other' }),
       card({ id: 'other', illustrator: 'Someone Else' }),
     ];
-    const keys = naturalPocketKeys({ type: 'artist', artist: 'Miki Tanaka' }, cards, emptySpecies);
+    const keys = naturalPocketKeys({ type: 'artist', artist: 'Miki Tanaka', extras: [] }, cards, emptySpecies);
     expect(ids(keys)).toEqual(['c:old-2:*', 'c:old-9:*', 'c:new-1:*']);
   });
 });
@@ -121,5 +122,44 @@ describe('missingPocketKeys and outOfScopeIndexes', () => {
       { kind: 'none' },
     ];
     expect([...outOfScopeIndexes(existing, natural)]).toEqual([1, 2, 3]);
+  });
+});
+
+describe('pokemon scope keys and withExtras', () => {
+  const pokemonCards = [
+    card({ id: 'a', releaseDate: '2020-01-01', variants: ['normal', 'holofoil'] }),
+    card({ id: 'b', name: 'Pikachu & Eevee-GX', releaseDate: '2018-01-01', dexIds: [25, 133], variants: [] }),
+  ];
+  const species = buildSpeciesIndex(pokemonCards);
+
+  it('complete: one any-variant key per card, earliest print first', () => {
+    const keys = naturalPocketKeys({ type: 'pokemon', dex: 25, mode: 'complete', extras: [] }, pokemonCards, species);
+    expect(ids(keys)).toEqual(['c:b:*', 'c:a:*']);
+  });
+
+  it('master: one key per variant, and any-variant for a card with none', () => {
+    const keys = naturalPocketKeys({ type: 'pokemon', dex: 25, mode: 'master', extras: [] }, pokemonCards, species);
+    expect(ids(keys)).toEqual(['c:b:*', 'c:a:normal', 'c:a:holofoil']);
+  });
+
+  it('a TAG TEAM card counts for each of its Pokémon', () => {
+    const keys = naturalPocketKeys({ type: 'pokemon', dex: 133, mode: 'complete', extras: [] }, pokemonCards, species);
+    expect(ids(keys)).toEqual(['c:b:*']);
+  });
+
+  it('ignores extras: withExtras adds them', () => {
+    const scope = { type: 'pokemon' as const, dex: 25, mode: 'complete' as const, extras: [{ cardId: 'z', variant: null }] };
+    expect(naturalPocketKeys(scope, pokemonCards, species)).toHaveLength(2);
+  });
+
+  it('withExtras appends in added order and skips keys already present', () => {
+    const natural: PocketKey[] = [{ kind: 'card', cardId: 'a', variant: null }];
+    const result = withExtras(natural, [
+      { cardId: 'c', variant: null },
+      { cardId: 'a', variant: null },
+      { cardId: 'd', variant: null },
+      { cardId: 'c', variant: null },
+    ]);
+    expect(ids(result)).toEqual(['c:a:*', 'c:c:*', 'c:d:*']);
   });
 });

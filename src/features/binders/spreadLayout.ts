@@ -1,4 +1,5 @@
 import type { BinderLayout } from '../../db/schema';
+import type { GridGeometry } from '../../lib/binder/dnd';
 import { layoutSpec } from '../../lib/binder/layout';
 import { CARD_ASPECT } from './PageGrid';
 
@@ -18,4 +19,29 @@ export function pocketSize(
     Math.min(availableWidth / cols, (availableHeight / rows) * CARD_ASPECT),
   );
   return { rows, cols, pocketWidth, pocketHeight: pocketWidth / CARD_ASPECT };
+}
+
+/**
+ * The page grid's place inside the pager (the grid is centred in each page), for overlays
+ * drawn in the pager's own coordinates.
+ */
+export function pagerGridGeometry(
+  cols: number,
+  rows: number,
+  pocketWidth: number,
+  pocketHeight: number,
+  pagerWidth: number,
+  pagerHeight: number,
+): GridGeometry {
+  const gridWidth = cols * pocketWidth + (cols - 1) * GRID_GAP;
+  const gridHeight = rows * pocketHeight + (rows - 1) * GRID_GAP;
+  return {
+    originX: (pagerWidth - gridWidth) / 2,
+    originY: (pagerHeight - gridHeight) / 2,
+    pocketWidth,
+    pocketHeight,
+    gap: GRID_GAP,
+    rows,
+    cols,
+  };
 }

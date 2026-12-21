@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { desc } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -23,13 +23,19 @@ import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { CARD_IMAGE_CACHE_POLICY } from './images';
-import { placeIntoSlot } from './placement';
+import { addExtraUsesVariants, pickCard } from './pickTarget';
 import { variantLabel } from './variantLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PickerSets'>;
 
 export function PickerSetsScreen({ route, navigation }: Props) {
-  const { binderId, slotId } = route.params;
+  const { binderId } = route.params;
+  const params = route.params;
+  // Complete-mode and artist extras take any variant, so only master-mode extras offer the menu.
+  // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
+  const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
+  // A quick double tap would add the card, then alert "Already in this binder".
+  const picking = useRef(false);
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
@@ -61,20 +67,25 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     };
   }, [query, searching]);
 
-  const pick = (card: CardRow, variant?: string) => {
-    placeIntoSlot(db, binderId, slotId, card, variant);
-    navigation.goBack();
+  const pick = async (card: CardRow, variant?: string) => {
+    if (picking.current) return;
+    picking.current = true;
+    try {
+      if (await pickCard(db, params, card, variant)) navigation.goBack();
+    } finally {
+      picking.current = false;
+    }
   };
 
   const pickVariant = (card: CardRow) => {
-    if (card.variants.length < 2) return;
+    if (!canChooseVariant || card.variants.length < 2) return;
     // OptionSheet, not Alert: Android drops alert buttons past the third.
     setSheet({
       title: card.name,
       message: 'Choose a variant',
       options: card.variants.map((variant) => ({
         label: variantLabel(variant),
-        onPress: () => pick(card, variant),
+        onPress: () => void pick(card, variant),
       })),
     });
   };
@@ -103,7 +114,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
           renderItem={({ item: { card: item, setName } }) => (
             <Pressable
               style={styles.row}
-              onPress={() => pick(item)}
+              onPress={() => void pick(item)}
               onLongPress={() => pickVariant(item)}
             >
               <Image
@@ -130,11 +141,12 @@ export function PickerSetsScreen({ route, navigation }: Props) {
             <Pressable
               style={styles.row}
               onPress={() =>
-                navigation.navigate('PickerCards', {
-                  binderId,
-                  slotId,
-                  setId: item.id,
-                })
+                navigation.navigate(
+                  'PickerCards',
+                  'slotId' in params
+                    ? { binderId, slotId: params.slotId, setId: item.id }
+                    : { binderId, addExtra: true, setId: item.id },
+                )
               }
             >
               <Image

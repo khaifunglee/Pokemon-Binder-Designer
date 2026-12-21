@@ -227,8 +227,10 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D24. New cards go at the end; existing pockets never move.** When a set gains cards or a
   Pokédex species gains a card, the new in-scope pockets are appended. The digital binder
   must keep matching the physical one, so nothing shifts on its own.
+  *Amended by D47 (8d): extras and new cards append; a sort places them.*
 - **D25. Restore order on request.** A button re-sorts a template into canonical order and
   produces a physical move list (same diff engine as collection binders). Never automatic.
+  *Amended by D47 (8d): flexible templates use sort + `Release order` instead of Restore order.*
 - **D26. Pokédex templates, option A.** Any card of the species fills the pocket. The shown
   card is the chase card if owned, else the acknowledged card (`slots.seen_card_id`) if still
   owned, else the earliest-printed owned card. So a newly owned card appears in the "put new
@@ -296,6 +298,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D47. Flexible templates.** Artist and a new "master set by Pokémon" template (one species,
   all forms, complete/master) can be sorted (preview → Apply), dragged, and given hand-added
   cards (cameos). Set and Pokédex-range templates stay fixed. Built in 8d; amends D24/D25.
+  *Built 2026-12-19 on `feat/step8d-flexible-templates` (8d); PR pending.*
 - **D48. Search** matches name, set name/code and number ("seismitoad 105/086") in the picker
   and checklists (8b). **Home page** gets kind labels, counts, filter, sort and search (8b).
   **4x3 layout** (4 columns × 3 rows) and **CSV export** (TCGplayer columns; PNG export kept) in 8b.
@@ -307,6 +310,13 @@ The per-set **checklist** screen and a set template binder are two views of the 
   downloads, replayable from Settings. Topics: template vs collection binders, checklists, import,
   sorting, mirror capture, physical re-sort, backup, settings, and the binder UI (stack variants,
   add card, export, move/delete page, stats/owned list, colour groups).
+- **D51. Flexible template rulings (8d, 2026-12-19).** Builder decisions taken while building D47.
+  - Natural order puts extras last. `Release order` is the label for the template's canonical order.
+  - Pocket sync is unchanged. `seen_card_id` moves with its pocket.
+  - Complete-mode extras are stored with `variant: null`. Master-mode extras take the card's variant (`null` only for a card with no variants).
+  - A drag gives no move list. Removing an extra leaves an empty pocket until the next sort.
+  - Pockets in the scope can't be removed. There is a 500 cap.
+  - The Pokémon scope uses the species index. It reads `dex_ids` first and borrows a dex number from the cleaned card name only when `dex_ids` is empty. On the 2026-12-19 catalogue, 114 of 17,970 Pokémon cards had empty `dex_ids`, all in `me06`, and the fallback placed all 114.
 - **Pushed to Phase 2+:** foreign-language cards (TCGdex on 2026-12-18: Japanese 13,361 cards /
   204 sets, Chinese (Trad.) 7,436, Thai 2,921, Indonesian 2,788, Chinese (Simpl.) 877, Korean 239,
   vs 21,804 English non-Pocket), landscape orientation, #6–#9.
@@ -379,10 +389,11 @@ Each step gets its own plan → approval → tested commits.
 ## Backlog (ranked, not to be built yet)
 1. **Camera card scanner.** Read the printed set number (e.g. "075/139") with on-device text
    recognition, not full image recognition. Needs the EAS dev build (D11). Phase 3 in CLAUDE.md.
-2. **"Master set by Pokémon" template scope**, e.g. all Pikachu cards. Built on TCGdex `dexId`,
+2. ~~**"Master set by Pokémon" template scope**, e.g. all Pikachu cards. Built on TCGdex `dexId`,
    which already lists every Pokémon on multi-Pokémon cards such as TAG TEAMs.
    *2026-12-17: re-raised as a step 5 follow-up, to revisit after step 7. It's for master
-   setters of one Pokémon, and a filter on `dex_ids` should cover it.*
+   setters of one Pokémon, and a filter on `dex_ids` should cover it.*~~
+   *Done 2026-12-19, 8d (D47, D51).*
 3. **Want list for collection binders, with prices.** Cards I'm hunting, shown as a priced
    list and as black-and-white placeholders where they'd sort into the binder. Reuses the
    template greyscale pockets and the price fetch.
@@ -521,6 +532,8 @@ Each step gets its own plan → approval → tested commits.
 42. **Apostrophe-insensitive search** (added 2026-12-19). A typed straight apostrophe doesn't match
     the curly ’ in about 63 catalogue names (e.g. "Bill’s Analysis"); fold ’ to ' in both the JS
     and SQL folds.
+43. **Card-move animation after a template sort** (added 2026-12-19, 8d). The animation shows missing
+    cards in colour, not greyscale.
 
 ### Deferred minors (low risk, from reviews)
 

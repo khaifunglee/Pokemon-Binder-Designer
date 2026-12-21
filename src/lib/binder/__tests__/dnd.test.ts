@@ -1,4 +1,4 @@
-import { chipDropIndex, edgeDirection, moveItem, pocketAt, pocketOrigin } from '../dnd';
+import { chipDropIndex, edgeDirection, isHoldRelease, moveItem, pocketAt, pocketOrigin } from '../dnd';
 import type { GridGeometry } from '../dnd';
 
 const geom: GridGeometry = {
@@ -104,5 +104,16 @@ describe('moveItem', () => {
   it('returns a copy unchanged for an index out of range', () => {
     expect(moveItem(['a', 'b'], 5, 0)).toEqual(['a', 'b']);
     expect(moveItem(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
+  });
+});
+
+describe('isHoldRelease', () => {
+  it('is true when the card is released over the pocket it was picked up from', () => {
+    expect(isHoldRelease('slot-1', 'slot-1')).toBe(true);
+  });
+
+  it('is false when released over another pocket or outside the grid', () => {
+    expect(isHoldRelease('slot-1', 'slot-2')).toBe(false);
+    expect(isHoldRelease('slot-1', null)).toBe(false);
   });
 });

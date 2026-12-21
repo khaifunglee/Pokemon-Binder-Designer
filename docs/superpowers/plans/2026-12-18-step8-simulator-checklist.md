@@ -63,5 +63,18 @@ matches one PR; run it on that PR's branch (or on 8d's branch for everything, si
 12. **Template stats still work.** Open "me06 master" → Stats → the progress reads "Updating prices… N of M" and cost-to-complete is unchanged.
 13. **No prices elsewhere.** Checklists, the card picker and binder pages show no prices.
 
-## 8d: flexible templates
-(added by 8d)
+## 8d: flexible templates (`feat/step8d-flexible-templates`)
+
+1. **Pokémon master set.** Home ＋ → Template → `Pokémon` → search `pika` → tap `#025 Pikachu` → `Master set` → Next → the name reads `Pikachu · Master set` → 3x3 → Create → Done. Pockets show earliest print first; owned cards in colour, missing cards in black and white.
+2. **Pokémon complete.** Repeat with `Complete` → the name reads `Pikachu · Complete` and the binder has fewer pockets (one per card).
+3. **Organize by colour.** On "Pikachu · Master set" tap ⇅ → the sheet `Organize by` lists Energy type, Colour, Rarity, Pokédex, `Release order` → tap Colour → the preview title reads `Preview: Colour`, group chips show, and missing cards are grey in the thumbnails. "Working out colours…" shows while readings arrive. Tap Apply → the card-move animation plays → the order matches the preview. Stats count is the same as before.
+4. **Drag to swap.** Long-press a pocket and drag it onto another pocket on the same page → the two swap, with a haptic. Drag to the screen edge → the page flips; drop → the card lands on the other page, swapped.
+5. **Release order.** ⇅ → `Release order` → Apply → the natural order is back (earliest print first).
+6. **Add a card.** On "Pikachu · Master set" tap `＋ card` → search `charizard` → tap any Charizard card (out of Pikachu's scope, standing in for a cameo) → back on the binder; the last page holds it in black and white (or colour if owned). Tap `＋ card` again and add the same Charizard → alert `Already in this binder.` Add a Pikachu card → same alert.
+7. **Variant on an added card.** On "Pikachu · Master set" tap `＋ card` → long-press a card with two variants → pick Reverse Holofoil → the added pocket shows that variant only.
+8. **Remove an added card.** Long-press the added card's pocket → sheet → `Remove from this binder` → the pocket is empty. In Checklists, the card's ownership is unchanged. Long-press an in-scope pocket → no menu; it starts a drag instead.
+9. **Physical re-sort.** Home → long-press "Pikachu · Master set" → `Physical re-sort…` → `Rarity` → the move list mentions only cards you have sleeved. Done → the binder matches the list.
+10. **Pending new cards.** In Checklists, tick one owned Pikachu card first (so it is unacknowledged). Home → long-press "Pikachu · Master set" → `Physical re-sort…` → alert `Put away your new cards first.`
+11. **Existing templates.** Open an artist template made before 8d → it opens unchanged, and the header shows ⇅ and `＋ card`. Open "me06 complete" → ⋯ still lists Restore order, and its pockets do not drag.
+12. **Backup and restore.** Settings → Backups → Back up now → Restore that backup → "Pikachu · Master set", its added card and its order all come back.
+13. **Stats with an added card.** Open "Pikachu · Master set" → Stats → the added card is counted and priced.
