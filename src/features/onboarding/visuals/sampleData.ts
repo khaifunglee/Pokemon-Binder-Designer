@@ -1,5 +1,4 @@
 import type { GridPocket } from '../../binders/PageGrid';
-import { CARD_ASPECT } from '../../binders/PageGrid';
 
 /** Mock-ups use null image URIs, so every pocket shows the placeholder card face. */
 const SAMPLE_NAMES = [
@@ -60,8 +59,4 @@ export function pageWithEmptyPocket(): GridPocket[] {
 /** Pocket width that fits `columns` pockets and their gaps in `width`, capped so grids stay small. */
 export function pocketWidthFor(width: number, columns: number, gap: number, maxWidth: number): number {
   return Math.min(maxWidth, Math.floor((width - gap * (columns - 1)) / columns));
-}
-
-export function pocketHeightFor(pocketWidth: number): number {
-  return pocketWidth / CARD_ASPECT;
 }

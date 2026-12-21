@@ -56,7 +56,9 @@ function TourPagerContent({ onClose, footer }: { onClose: () => void; footer?: R
         ref={listRef}
         data={TOUR_PAGES}
         keyExtractor={(page) => page.key}
-        renderItem={({ item }) => <TourPageView page={item} width={width} />}
+        renderItem={({ item, index: itemIndex }) => (
+          <TourPageView page={item} width={width} active={itemIndex === index} />
+        )}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}

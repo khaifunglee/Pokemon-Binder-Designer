@@ -4,12 +4,25 @@ import type { TourPageCopy } from '../../lib/onboarding/tourPages';
 import { TourVisualView } from './visuals';
 
 /** One tour page. The text area scrolls so long copy still fits a small phone. */
-export function TourPageView({ page, width }: { page: TourPageCopy; width: number }) {
+export function TourPageView({
+  page,
+  width,
+  active,
+}: {
+  page: TourPageCopy;
+  width: number;
+  active: boolean;
+}) {
   const contentWidth = width - 48;
   return (
     <View style={[styles.page, { width }]}>
-      <View style={styles.visual}>
-        <TourVisualView visual={page.visual} icon={page.icon} width={contentWidth} />
+      {/* Decorative mock-ups of other screens: hidden so a screen reader reads the title and body. */}
+      <View
+        style={styles.visual}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <TourVisualView visual={page.visual} icon={page.icon} width={contentWidth} active={active} />
       </View>
       <ScrollView
         style={styles.textArea}

@@ -1,19 +1,21 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 
 /** Static chips in GroupChipStrip's style. The real strip needs gesture-handler, which is absent on first launch. */
 const GROUPS = [
-  { name: 'Fire', colour: '#ef5350' },
-  { name: 'Water', colour: '#42a5f5' },
-  { name: 'Grass', colour: '#66bb6a' },
+  { name: 'Red', colour: '#ef5350' },
+  { name: 'Blue', colour: '#42a5f5' },
+  { name: 'Green', colour: '#66bb6a' },
 ] as const;
 
 // Blocks as they start (mixed up); `group` is the index in GROUPS, which is also the sorted order.
@@ -31,7 +33,7 @@ const END_INDEX: number[] = START_ORDER.map((group, startIndex) => {
   return before;
 });
 
-function Block({ startIndex, progress }: { startIndex: number; progress: { value: number } }) {
+function Block({ startIndex, progress }: { startIndex: number; progress: SharedValue<number> }) {
   const shift = (END_INDEX[startIndex] - startIndex) * STEP;
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: shift * progress.value }] }));
   return (
@@ -45,7 +47,7 @@ function Block({ startIndex, progress }: { startIndex: number; progress: { value
  * Coloured blocks settle into colour groups on a ~3s loop, UI thread. Reduced motion shows the
  * sorted end frame.
  */
-export function ColourGroupsVisual() {
+export function ColourGroupsVisual({ active }: { active: boolean }) {
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(reducedMotion ? 1 : 0);
 
@@ -54,6 +56,10 @@ export function ColourGroupsVisual() {
       progress.value = 1;
       return;
     }
+    // The pager keeps off-screen pages mounted, so loop only while this page is the visible one.
+    cancelAnimation(progress);
+    progress.value = 0;
+    if (!active) return;
     progress.value = withRepeat(
       withSequence(
         withTiming(0, { duration: 700 }),
@@ -63,7 +69,8 @@ export function ColourGroupsVisual() {
       ),
       -1,
     );
-  }, [reducedMotion, progress]);
+    return () => cancelAnimation(progress);
+  }, [reducedMotion, active, progress]);
 
   return (
     <View style={styles.wrap}>

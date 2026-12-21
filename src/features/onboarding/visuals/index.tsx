@@ -19,10 +19,13 @@ export function TourVisualView({
   visual,
   icon,
   width,
+  active,
 }: {
   visual: TourVisual;
   icon: string;
   width: number;
+  /** True only while this page is the one on screen; drives the looping animations. */
+  active: boolean;
 }) {
   switch (visual) {
     case 'binderKinds':
@@ -30,11 +33,11 @@ export function TourVisualView({
     case 'addCard':
       return <AddCardVisual width={width} />;
     case 'stackVariants':
-      return <StackVariantsVisual />;
+      return <StackVariantsVisual active={active} />;
     case 'pageTools':
       return <PageToolsVisual width={width} />;
     case 'colourGroups':
-      return <ColourGroupsVisual />;
+      return <ColourGroupsVisual active={active} />;
     case 'stats':
       return <StatsVisual width={width} />;
     case 'moveList':

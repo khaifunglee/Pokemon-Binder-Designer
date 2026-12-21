@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { pocketBadges } from '../../../lib/binder/badges';
 import { CardFace } from '../../cards/CardFace';
 import { CARD_ASPECT } from '../../binders/PageGrid';
 
@@ -17,12 +19,19 @@ const POCKET_HEIGHT = POCKET_WIDTH / CARD_ASPECT;
 const GAP = 24;
 // Each pocket travels half the distance between the two, so they meet in the middle.
 const TRAVEL = (POCKET_WIDTH + GAP) / 2;
+// The real pocket badge for a stacked pocket: the base print gets none, the other variant "+Label".
+const BADGE_TEXT = pocketBadges({
+  placedVariant: 'unlimited',
+  baseVariant: 'unlimited',
+  ownedVariants: ['unlimited', 'unlimitedHolofoil'],
+  stacking: true,
+}).join(' ');
 
 /**
  * Two variant pockets slide into one pocket with a badge, hold, then reset (about 3s).
  * Runs on the UI thread; reduced motion shows the merged end frame.
  */
-export function StackVariantsVisual() {
+export function StackVariantsVisual({ active }: { active: boolean }) {
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(reducedMotion ? 1 : 0);
 
@@ -31,6 +40,10 @@ export function StackVariantsVisual() {
       progress.value = 1;
       return;
     }
+    // The pager keeps off-screen pages mounted, so loop only while this page is the visible one.
+    cancelAnimation(progress);
+    progress.value = 0;
+    if (!active) return;
     progress.value = withRepeat(
       withSequence(
         withTiming(0, { duration: 700 }),
@@ -40,7 +53,8 @@ export function StackVariantsVisual() {
       ),
       -1,
     );
-  }, [reducedMotion, progress]);
+    return () => cancelAnimation(progress);
+  }, [reducedMotion, active, progress]);
 
   const leftStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: progress.value * TRAVEL }],
@@ -61,7 +75,7 @@ export function StackVariantsVisual() {
           <CardFace name="Pikachu" number="58" imageUri={null} style={styles.face} />
         </Animated.View>
         <Animated.View style={[styles.badge, badgeStyle]} pointerEvents="none">
-          <Text style={styles.badgeText}>2 variants</Text>
+          <Text style={styles.badgeText}>{BADGE_TEXT}</Text>
         </Animated.View>
       </View>
       <Animated.View style={[styles.labels, labelsStyle]}>
@@ -92,7 +106,6 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     bottom: 4,
-    alignSelf: 'center',
     left: (POCKET_WIDTH * 2 + GAP) / 2 - 38,
     width: 76,
     paddingVertical: 2,
