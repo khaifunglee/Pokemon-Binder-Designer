@@ -21,7 +21,7 @@ Turn on Settings → Accessibility → Motion → Reduce Motion in the Simulator
 
 - [ ] **E7. Looping visuals show a still.** Open the tour (Settings → Replay app tour) and go to "Stack variants" (page 6) and "Sorting and colour groups" (page 8). Each shows its end frame and does not animate. Take a screenshot of each.
 - [ ] **E8. Other pages unchanged.** Swipe through pages 1–13. Nothing moves except the page swipe itself.
-- [ ] **E9. Turn it off.** Turn Reduce Motion off, relaunch the tour → "Stack variants" and "Sorting and colour groups" animate again.
+- [ ] **E9. Turn it off.** Turn Reduce Motion off, relaunch the app, then open the tour → "Stack variants" and "Sorting and colour groups" animate again.
 
 ## iPhone SE fit (all 13 pages)
 
@@ -44,18 +44,18 @@ For each page: the title, icon, body and visual fit on screen with no clipping. 
 ## Copy accuracy (each gesture works as described)
 
 - [ ] **E23. Checklists (page 3).** Tap the "Checklists" header button on home → tick a card → it shows as owned. Long-press a card row → the "Add variant" choice is in the menu.
-- [ ] **E24. Import (page 4).** Import from the Checklists screen marks cards owned. A collection binder's ⋯ menu → the import option places the cards into that binder.
+- [ ] **E24. Import (page 4).** Import from the Checklists screen marks cards owned. On the home page, long-press a collection binder → "Import CSV…" places the cards into that binder.
 - [ ] **E25. Add a card (page 5).** Tap an empty pocket → pick the set → pick the card → it lands in the pocket. Then, on a card with two or more variants, long-press it → the variant choice appears → pick one → the placed card has that variant. A plain tap places the default variant.
-- [ ] **E26. Stack variants (page 6).** The "Stack variants" switch is under a binder's pages. Turn it on → a card's variants share one pocket with the "+" badge.
+- [ ] **E26. Stack variants (page 6).** The "Stack variants" switch is under a binder's pages. Turn it on → a card's variants share one pocket with a "+" badge (for example "+Unl Holo"), like the tour mock-up.
 - [ ] **E27. Page tools and export (page 7).** Tap the "Page N of M" label → Move page… and Delete page… appear. The ⇪ button beside it exports the page as a PNG share sheet.
 - [ ] **E28. Sorting and colour groups (page 8).** In a collection binder, tap ⇅ → sort → preview → Apply. Open a pocket's menu → "Colour group…" appears and lets you pick a group.
-- [ ] **E29. Stats (page 9).** Tap ％ in the binder header → the stats screen opens. A template shows owned against missing; a collection binder shows owned cards with prices, an estimated total and a sort.
-- [ ] **E30. Mirror capture (page 10).** A collection binder's ⋯ menu has "Mirror capture…".
-- [ ] **E31. Physical re-sort (page 11).** A binder's ⋯ menu has "Physical re-sort…" and it opens a move list.
+- [ ] **E29. Stats (page 9).** Both a collection binder and a template binder show ％ in the header (not the word "Stats"); tap it → the stats screen opens. A template shows owned against missing; a collection binder shows owned cards with prices, an estimated total and a sort.
+- [ ] **E30. Mirror capture (page 10).** On the home page, long-press a collection binder → the menu has "Mirror capture…".
+- [ ] **E31. Physical re-sort (page 11).** Long-press a collection binder (or an artist or Pokémon template) on the home page → the menu has "Physical re-sort…" and it opens a move list. Set and Pokédex templates show "Restore order" instead.
 - [ ] **E32. Backups (page 12).** Settings → Backups → the backup actions are there.
 - [ ] **E33. Settings (page 13).** Settings lists the toggles, "Export collection as CSV" and "Replay app tour".
 
 ## Known minors (check they are only as described)
 
 - [ ] **E34. Strip tap target.** The download strip only responds to a tap while the download is paused. Tapping it during progress does nothing.
-- [ ] **E35. Title flash.** When the tour closes on a finished download, one frame may show only the "Card catalogue" title before the app opens. Note it if it is visible for longer.
+- [ ] **E35. Title flash.** When the tour closes on a finished download, the app should open with no "Card catalogue" title flash (a blank frame is fine). Note it if you see the title.

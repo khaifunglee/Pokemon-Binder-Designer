@@ -95,25 +95,27 @@ an in-memory sample binder fed into the binder screen).
 | 1 | Welcome | icon | What PokéBinder is: design digital copies of your binders and track your collection. The catalogue is downloading below. |
 | 2 | Two kinds of binders | mock: a template grid (colour + B&W) beside a collection grid | Template binders (a set, Pokédex range, artist or one Pokémon) fill themselves from what you own. Collection binders hold only what you place. |
 | 3 | Checklists | icon | ☑ on the home page: tick the cards you own, set by set, and template binders fill in. **Long-press a card row → Add variant** for a variant TCGdex doesn't list (e.g. Unlimited, Unlimited Holo). |
-| 4 | Import | icon | Bring an existing collection in from a CSV (TCGplayer, pkmnbindr, Collectr). **Import from the Checklists screen to mark cards owned** (template binders fill in), or from a collection binder's ⋯ menu to place them in that binder. |
+| 4 | Import | icon | Bring an existing collection in from a CSV (TCGplayer, pkmnbindr, Collectr). **Import from the Checklists screen to mark cards owned** (template binders fill in), or by long-pressing a collection binder on the home page and choosing Import CSV…. |
 | 5 | Add a card | mock: a grid with one empty pocket highlighted | Tap an empty pocket → pick the set → pick the card. **Long-press a card in the picker to choose its variant** (offered when the card has 2+ variants; adding a missing variant is done on the checklist). |
 | 6 | Stack variants | mock + small loop: two variant pockets merge into one with a badge | The stacking switch puts a card's variants in one pocket. |
 | 7 | Page tools | mock: a grid with page-tool and export buttons called out | Move or delete a page from the page tools. Export the page as a PNG snapshot. |
 | 8 | Sorting & colour groups | mock + small loop: cards settle into colour groups, chip strip | Collection binders sort by energy type, colour, rarity, Pokédex, master set or custom: pick a sort, preview, Apply. Colour groups: full art first, chips reorder groups. **Emphasis: set a card's colour group by hand (pocket menu → Colour group…) so a colour sort files it in the right group.** |
 | 9 | Stats | mock rows (owned/total, a price) | **Both binder kinds** have a stats page (header button). Template binders: owned vs missing, with prices. Collection binders: the owned list with per-card prices, an estimated total and a sort. Prices load only while it's open. |
-| 10 | Mirror capture | icon | From a collection binder's ⋯ menu: copy your real binder's layout into the app, pocket by pocket. |
-| 11 | Physical re-sort | mock: three move-list rows | From a binder's ⋯ menu: get a step-by-step move list to re-sort the real binder to match. |
+| 10 | Mirror capture | icon | Long-press a collection binder on the home page, choose Mirror capture…: copy your real binder's layout into the app, pocket by pocket. |
+| 11 | Physical re-sort | mock: three move-list rows | Long-press a collection binder (or artist/Pokémon template), choose Physical re-sort…: get a step-by-step move list to re-sort the real binder to match. |
 | 12 | Backups | icon | The app is offline and on this device only. Make and restore backups in Settings → Backups. |
 | 13 | Settings & done | icon | Settings has the toggles, CSV export and "Replay app tour". Done. |
 
 The builder verifies every gesture and label against the code before writing copy. Known facts:
 - The home header has ☑ checklists, ⚙ settings and ＋ new binder.
-- A binder row's ⋯ menu has Import CSV…, Mirror capture…, Physical re-sort… and Export as CSV
+- A binder row's menu (opened by long-pressing the row; there is no ⋯ button on home rows) has Import CSV…, Mirror capture…, Physical re-sort… and Export as CSV
   (template rows: Restore order, no Import / Mirror capture).
 - The binder screen's page-tools button opens Move page… / Delete page… (Delete only with 2+ pages).
 - The pager has a PNG export button.
 - Sort: tap the header sort control (long-press re-picks the strategy).
-- Stats sit in the header (`BinderStats`).
+- Stats sit in the header (`BinderStats`) as ％ on both binder kinds (the template header used to say "Stats").
+- Correction: the home row menu opens on long-press, not a ⋯ button. Template rows with a flexible
+  scope (artist, Pokémon) get Physical re-sort…; set and Pokédex templates get Restore order.
 
 ### First launch: the download screen
 
