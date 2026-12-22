@@ -536,19 +536,19 @@ Each step gets its own plan → approval → tested commits.
     the picker and checklists, and some sets show no images (e.g. Pitch Black, MEP promos). Revisit
     the image source with #10 and #15.
 41. **Cameo cards data** stays backlog (#9); 8d's hand-added cards cover it manually.
-42. **Apostrophe-insensitive search** (added 2026-12-19). A typed straight apostrophe doesn't match
+42. ~~**Apostrophe-insensitive search** (added 2026-12-19). A typed straight apostrophe doesn't match
     the curly ’ in about 63 catalogue names (e.g. "Bill’s Analysis"); fold ’ to ' in both the JS
-    and SQL folds.
-43. **Card-move animation after a template sort** (added 2026-12-19, 8d). The animation shows missing
-    cards in colour, not greyscale.
+    and SQL folds.~~ *Done 2026-12-22, 8f (`fce0441`). Mirror capture search also folds now (`19e973a`).*
+43. ~~**Card-move animation after a template sort** (added 2026-12-19, 8d). The animation shows missing
+    cards in colour, not greyscale.~~ *Done 2026-12-22, 8f (`3ff1f8f`).*
 44. **Template owned/total on home rows** (added 2026-12-21). Show "45 / 120 cards" on
     template rows. Deferred because it needs the same per-template work as opening Stats: out-of-scope
     and hand-added exclusion, and the Pokédex species index matching cards by name. If picked up,
     compute it in the background after the list shows and cache it, invalidated on collection or
     catalogue change.
-45. **Dotted set ids in search** (added 2026-12-21). `sv3.5` doesn't find `sv03.5`,
+45. ~~**Dotted set ids in search** (added 2026-12-21). `sv3.5` doesn't find `sv03.5`,
     because `parseSearchQuery`'s NUMBER_TOKEN has no `.`, so dotted set ids aren't matched as ids.
-    Needs a small parser change.
+    Needs a small parser change.~~ *Done 2026-12-22, 8f (`ad7819b`).*
 46. **8c owned list redraws every row on each price tick** (added 2026-12-21). Each
     progress tick (~2s) redraws all rows. It wasn't noticeable on the Simulator. Fix with `React.memo`
     on `OwnedRowView` only if the device pass shows it.
