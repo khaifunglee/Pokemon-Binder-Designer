@@ -1,4 +1,12 @@
-import { chipDropIndex, edgeDirection, isHoldRelease, moveItem, pocketAt, pocketOrigin } from '../dnd';
+import {
+  chipDropIndex,
+  edgeDirection,
+  floatingCardOrigin,
+  isHoldRelease,
+  moveItem,
+  pocketAt,
+  pocketOrigin,
+} from '../dnd';
 import type { GridGeometry } from '../dnd';
 
 const geom: GridGeometry = {
@@ -115,5 +123,20 @@ describe('isHoldRelease', () => {
   it('is false when released over another pocket or outside the grid', () => {
     expect(isHoldRelease('slot-1', 'slot-2')).toBe(false);
     expect(isHoldRelease('slot-1', null)).toBe(false);
+  });
+});
+
+describe('floatingCardOrigin', () => {
+  const card = { width: 120, height: 168 };
+
+  it('centres the card on the finger when its container starts below a header', () => {
+    // The finger is in window coordinates, the card is drawn inside the container.
+    const origin = floatingCardOrigin({ x: 200, y: 400 }, { x: 0, y: 103 }, card);
+    const centreInWindow = { x: origin.x + 60, y: origin.y + 84 + 103 };
+    expect(centreInWindow).toEqual({ x: 200, y: 400 });
+  });
+
+  it('allows for a container that is inset from the left', () => {
+    expect(floatingCardOrigin({ x: 200, y: 400 }, { x: 20, y: 0 }, card)).toEqual({ x: 120, y: 316 });
   });
 });
