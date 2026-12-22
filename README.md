@@ -34,7 +34,7 @@ Everything runs on-device: no account, no backend, works offline after card data
 
 | Layer | Tech |
 |---|---|
-| App | React Native 0.81, Expo SDK 54 (managed), React 19, TypeScript strict |
+| App | React Native 0.88, Expo SDK 58 (managed), React 19, TypeScript strict |
 | Navigation | React Navigation 7 (native stack) |
 | Animation & gestures | Reanimated 4 + react-native-worklets, Gesture Handler, `@shopify/react-native-skia` |
 | Data | `expo-sqlite` + Drizzle ORM (migrations via drizzle-kit) |
@@ -71,7 +71,7 @@ More detail: [docs/architecture.md](docs/architecture.md) (code map and data flo
 ### Prerequisites
 
 - Node.js 22 (verified with 22.14.0) and npm 10
-- The **Expo Go** app on an iOS or Android device, on **SDK 54**. The project is pinned to SDK 54, and newer Expo Go clients won't load it.
+- The **Expo Go** app on an iOS or Android device, on **SDK 58**. The project is pinned to SDK 58, and an Expo Go client for another SDK won't load it.
 
 ### Setup
 
@@ -140,7 +140,7 @@ TCG Pocket filtering, sync planning, variant merging).
 - The pkmnbindr and Collectr CSV formats are based on reconstructed samples and need real export files to confirm.
 - Pages can't be deleted yet.
 - Next up: local backup / restore of the database through the share sheet, then template binders (a set, Pokédex range or artist that fills itself from your collection, with missing cards in black and white).
-- Release prep not started: app icon and splash screen, bundle ID, EAS build, and an upgrade path off Expo SDK 54.
+- Release prep not started: app icon and splash screen, bundle ID, EAS build, and the upgrade to Expo SDK 59.
 - Planned later: cloud sync and shareable binder links (Phase 2), camera card scanning (Phase 3).
 
 ## License

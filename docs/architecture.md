@@ -29,17 +29,17 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 
 | Area | Choice | Notes |
 |---|---|---|
-| Runtime | Expo SDK **54** (managed), React Native 0.81.5, React 19.1 | Pinned to 54 deliberately to match the user's Expo Go client (see PROGRESS.md "Notable deviations") |
-| Language | TypeScript ~5.9, strict | |
+| Runtime | Expo SDK **58** (managed), React Native 0.88.2, React 19.3 | Pinned to 58 deliberately to match the user's Expo Go client (see PROGRESS.md "Notable deviations") |
+| Language | TypeScript ~6.0, strict | |
 | Navigation | React Navigation 7, native stack | Single stack defined in `App.tsx` |
-| Animation / gestures | Reanimated **4.1** (+ `react-native-worklets` pinned to exactly **0.5.1**), Gesture Handler 2.28 | CLAUDE.md says Reanimated 3, but SDK 54 requires 4. Worklets must match Expo Go's native build |
-| Canvas animation | `@shopify/react-native-skia` 2.2 | Page-turn and shuffle overlays (fixed-cost sprites). The sleeve slide-in is Reanimated-only |
+| Animation / gestures | Reanimated **4.7** (+ `react-native-worklets` pinned to exactly **0.13.3**), Gesture Handler 3.3 (still the `Gesture.Pan()` builder) | Worklets must match Expo Go's native build |
+| Canvas animation | `@shopify/react-native-skia` 2.14 | Page-turn and shuffle overlays (fixed-cost sprites). The sleeve slide-in is Reanimated-only |
 | State | Zustand | Only for transient cross-screen UI signals (`src/state/uiStore.ts`). Persistent state is SQLite |
 | Database | `expo-sqlite` + Drizzle ORM 0.45, drizzle-kit for migrations | WAL mode, FK on, change listener drives live queries |
 | Card data + prices | **TCGdex**, free, no key | Card metadata over GraphQL (`/v2/graphql`), set list and prices over REST (`/v2/en`). Migrated from pokemontcg.io in M5 |
 | FX rates | frankfurter.dev (ECB), no key | 24h TTL cache |
 | Other Expo modules | expo-image (disk cache), expo-file-system (legacy API), expo-document-picker, expo-image-picker, expo-haptics, expo-sharing, expo-crypto; react-native-view-shot | |
-| Tests | Jest 29 via `jest-expo` preset | Pure-logic tests, plus DB-service tests on an in-memory `node:sqlite` database |
+| Tests | Jest 30 via `jest-expo` preset | Pure-logic tests, plus DB-service tests on an in-memory `node:sqlite` database |
 
 ## 3. Structure
 
@@ -313,7 +313,7 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
-npx expo start            # dev server; open in Expo Go **SDK 54** on device
+npx expo start            # dev server; open in Expo Go **SDK 58** on device
 npm test                  # Jest: 64 suites / 1409 tests, in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
@@ -332,12 +332,10 @@ npx expo install --check         # Expo-SDK version alignment check
   Migrations 0004 and 0005 have their own checks:
   `bash scripts/verify-migration-000{4,5}.sh <scratch-dir>`.
 - **Dependency pitfalls** (from PROGRESS.md and this session):
-  - `npm audit fix --force` jumps Expo to 58 and breaks Metro, tsc, and Jest at
-    once. Plain `npm audit fix` is safe. The remaining findings (postcss,
-    image-size, minimatch) are in build tooling and need an SDK upgrade to clear.
-  - `react-native-worklets` must stay exactly `0.5.1` for SDK 54. On any SDK change,
+  - `npm audit fix --force` jumps Expo SDK majors and breaks Metro, tsc, and Jest at
+    once. Plain `npm audit fix` is safe.
+  - `react-native-worklets` must stay exactly `0.13.3` for SDK 58. On any SDK change,
     read `node_modules/expo/bundledNativeModules.json`.
-  - Don't add `expo-image` to `app.json` plugins on SDK 54.
 
 ## 6. What's unfinished
 
@@ -363,8 +361,7 @@ in `docs/idea.md` lists what's next.
 **Release prep (not started)**
 - Icons and splash, `app.json` metadata (the bundle id is still
   `com.anonymous.pokebinder`), EAS build.
-- An SDK upgrade path off 54. It's blocked on the user's Xcode, and Expo Go
-  auto-updating past 54 will stop the app loading.
+- The SDK 59 bump (January), then moving off `expo-file-system/legacy` before SDK 60.
 
 **Housekeeping and security notes**
 - `.gitignore` covers `.env` and `.env.*` (with `.env.example` kept committed).
