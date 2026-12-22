@@ -460,6 +460,7 @@ export function TemplateBinderView({ route, navigation }: Props) {
               moves={cardMove.moves}
               geometry={pagerGridGeometry(cols, rows, pocketWidth, pocketHeight, windowWidth, pagerHeight)}
               imageFor={cardMovePlayback.imageFor}
+              owned={owned}
               onDone={cardMovePlayback.finish}
               playing={cardMove.playing}
             />

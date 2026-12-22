@@ -24,20 +24,20 @@ describe('pageMoves', () => {
   it('slides cards that swap pockets on the same page', () => {
     const swap = plan(4, ['A', 'B', null, null], [1, 0, null, null]);
     expect(pageMoves(swap, 0)).toEqual([
-      { from: 1, to: 0, cardId: 'B' },
-      { from: 0, to: 1, cardId: 'A' },
+      { from: 1, to: 0, cardId: 'B', variant: 'normal' },
+      { from: 0, to: 1, cardId: 'A', variant: 'normal' },
     ]);
   });
 
   it('fades in a card that arrives from another page', () => {
     // B moves from page 2 (ordinal 2) to page 1 (ordinal 1).
     const arrival = plan(2, ['A', null, 'B', null], [0, 2, null, null]);
-    expect(pageMoves(arrival, 0)).toEqual([{ from: null, to: 1, cardId: 'B' }]);
+    expect(pageMoves(arrival, 0)).toEqual([{ from: null, to: 1, cardId: 'B', variant: 'normal' }]);
   });
 
   it('slides out a card that leaves for another page', () => {
     const departure = plan(2, ['A', null, 'B', null], [0, 2, null, null]);
-    expect(pageMoves(departure, 1)).toEqual([{ from: 0, to: null, cardId: 'B' }]);
+    expect(pageMoves(departure, 1)).toEqual([{ from: 0, to: null, cardId: 'B', variant: 'normal' }]);
   });
 
   it('returns nothing for a page whose cards all stay put', () => {
@@ -50,17 +50,17 @@ describe('pageMoves', () => {
   it('gives a page the re-sort adds only arrivals', () => {
     // One page today; B goes to the added page 2.
     const grown = plan(2, ['A', 'B'], [0, null, 1, null]);
-    expect(pageMoves(grown, 1)).toEqual([{ from: null, to: 0, cardId: 'B' }]);
-    expect(pageMoves(grown, 0)).toEqual([{ from: 1, to: null, cardId: 'B' }]);
+    expect(pageMoves(grown, 1)).toEqual([{ from: null, to: 0, cardId: 'B', variant: 'normal' }]);
+    expect(pageMoves(grown, 0)).toEqual([{ from: 1, to: null, cardId: 'B', variant: 'normal' }]);
   });
 
   it('lists slides and arrivals by target pocket, then departures', () => {
     // Page 0: A slides 0 → 1, C arrives at 0, B leaves for page 1.
     const mixed = plan(2, ['A', 'B', 'C', null], [2, 0, 1, null]);
     expect(pageMoves(mixed, 0)).toEqual([
-      { from: null, to: 0, cardId: 'C' },
-      { from: 0, to: 1, cardId: 'A' },
-      { from: 1, to: null, cardId: 'B' },
+      { from: null, to: 0, cardId: 'C', variant: 'normal' },
+      { from: 0, to: 1, cardId: 'A', variant: 'normal' },
+      { from: 1, to: null, cardId: 'B', variant: 'normal' },
     ]);
   });
 
@@ -76,5 +76,26 @@ describe('pageMoves', () => {
     for (let page = 0; page < 3; page++) {
       expect(pageMoves(reversed, page).length).toBeLessThanOrEqual(2 * slotsPerPage);
     }
+  });
+
+  it('carries each card’s variant for slides, arrivals and departures', () => {
+    const pocket = (cardId: string, variant: string | null): PocketContents => ({
+      cardId,
+      variant,
+      condition: null,
+    });
+    // Page 0: A slides 0 → 1, C arrives at 0, B leaves for page 1.
+    const current = [pocket('A', 'holo'), pocket('B', 'reverse'), pocket('C', null), null];
+    const mixed: MovesPlan = {
+      slotsPerPage: 2,
+      current,
+      targetSource: [2, 0, 1, null],
+      target: [current[2], current[0], current[1], null],
+    };
+    expect(pageMoves(mixed, 0)).toEqual([
+      { from: null, to: 0, cardId: 'C', variant: null },
+      { from: 0, to: 1, cardId: 'A', variant: 'holo' },
+      { from: 1, to: null, cardId: 'B', variant: 'reverse' },
+    ]);
   });
 });
