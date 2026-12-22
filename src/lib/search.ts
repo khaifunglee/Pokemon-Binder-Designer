@@ -133,11 +133,11 @@ export function filterByTextAndNumber<T>(
 ): T[] {
   const { words, number } = parseSearchQuery(raw);
   if (words.length === 0 && number === null) return [...items];
+  // A dotted set id says which set, and the set is already chosen here; no card name holds one.
+  const nameWords = words.filter((word) => dottedSetIdForms(word) === null);
   return items.filter((item) => {
     const { name, number: cardNumber } = read(item);
     const folded = foldText(name);
-    // A dotted set id says which set, and the set is already chosen here; no card name holds one.
-    const nameWords = words.filter((word) => dottedSetIdForms(word) === null);
     if (!nameWords.every((word) => folded.includes(word))) return false;
     return number === null || numberMatches(cardNumber, number);
   });

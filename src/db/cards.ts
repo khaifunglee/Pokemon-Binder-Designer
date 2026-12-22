@@ -91,8 +91,8 @@ const setIdIn = (forms: string[]): SQL =>
  * Search by name, set name, set code and collector number, e.g. "seismitoad 105/086".
  * Every word must appear in the card name, set name or set code (a dotted word such as `sv3.5` may
  * instead be the set id); a number token must equal the card's number and `/total` the set's
- * printed total. Cards whose own name holds all the
- * words come first, then newest set first. Ingested cards only (offline-first).
+ * printed total. Cards whose own name holds all the words come first, then newest set first.
+ * Ingested cards only (offline-first).
  */
 export async function searchCardsByQuery(
   db: Db,
