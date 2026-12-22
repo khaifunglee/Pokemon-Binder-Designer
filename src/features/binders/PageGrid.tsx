@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   highlighted: { borderWidth: 2, borderStyle: 'solid', borderColor: '#e3350d' },
   cardImage: { width: '100%', height: '100%' },
   sleeve: { width: '100%', height: '100%' },
-  sheenWrap: { ...StyleSheet.absoluteFillObject },
+  sheenWrap: { ...StyleSheet.absoluteFill },
   sheen: {
     position: 'absolute',
     top: 0,
