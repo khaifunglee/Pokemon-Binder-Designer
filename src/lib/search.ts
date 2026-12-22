@@ -41,9 +41,12 @@ export interface ParsedSearch {
   numberAsWord: string | null;
 }
 
-/** Lowercase and strip accents so "Pokémon" and "pokemon" compare equal. */
+/**
+ * Lowercase, strip accents and straighten curly apostrophes, so "Pokémon" equals "pokemon" and
+ * "Bill’s" equals "bill's" whichever apostrophe the keyboard or the catalogue uses.
+ */
 export function foldText(raw: string): string {
-  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[‘’]/g, "'").toLowerCase();
 }
 
 // At most 4 prefix letters: real prefixes are TG, GG, SWSH, SVP; longer tokens are names ("Porygon2").

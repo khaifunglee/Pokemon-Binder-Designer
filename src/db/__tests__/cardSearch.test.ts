@@ -38,8 +38,9 @@ afterEach(() => t.close());
 const ids = async (query: string, limit?: number) =>
   (await searchCardsByQuery(t.db, query, limit)).map((hit) => hit.card.id);
 
-// The catalogue's only accented letter is é (checked against a full sync: 21k cards, all sets); the
-// other non-ASCII characters are symbols (δ ♀ ♂ ☆ ’) that the JS fold leaves unchanged too.
+// The catalogue's only accented letter is é (checked against a full sync: 21k cards, all sets). Curly
+// apostrophes are folded too (below); the other non-ASCII characters are symbols (δ ♀ ♂ ☆) that
+// neither fold changes.
 describe('searchCardsByQuery accent folding', () => {
   beforeEach(() => {
     seedCatalogue(
@@ -56,6 +57,20 @@ describe('searchCardsByQuery accent folding', () => {
     ['cafe serie', 'cafe-1'],
   ])('a plain query %s matches the accented name', async (query, expected) => {
     expect(await ids(query)).toContain(expected);
+  });
+});
+
+describe('searchCardsByQuery apostrophe folding', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'bills', name: 'Misty’s Favourites', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [{ id: 'bills-1', setId: 'bills', number: '001', name: 'Bill’s Analysis', variants: ['normal'] }],
+    );
+  });
+
+  it.each(["bill's", 'bill’s', "misty's"])('the query %s matches a curly apostrophe', async (query) => {
+    expect(await ids(query)).toEqual(['bills-1']);
   });
 });
 

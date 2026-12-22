@@ -67,12 +67,13 @@ export interface CardSearchHit {
 }
 
 /**
- * SQLite's LIKE is only ASCII case-insensitive, so é/É are folded in SQL to match the JS fold of the query.
+ * SQLite's LIKE is only ASCII case-insensitive and treats ’ and ' as different characters, so é/É
+ * and curly apostrophes are folded in SQL to match the JS fold of the query (`foldText`).
  * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
  * Re-check this when a new language or set family is added.
  */
 const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
-  sql`replace(replace(${column}, 'é', 'e'), 'É', 'E')`;
+  sql`replace(replace(replace(replace(${column}, 'é', 'e'), 'É', 'E'), '’', ''''), '‘', '''')`;
 
 /**
  * Search by name, set name, set code and collector number, e.g. "seismitoad 105/086".

@@ -81,6 +81,21 @@ describe('parseSearchQuery', () => {
   });
 });
 
+describe('apostrophes', () => {
+  const cards = [
+    { name: 'Bill’s Analysis', number: '133' },
+    { name: 'Pikachu', number: '025' },
+  ];
+
+  it.each(["bill's", 'bill’s', 'bill‘s'])('finds a curly-apostrophe name with %s', (query) => {
+    expect(filterByTextAndNumber(cards, query, (card) => card)).toEqual([cards[0]]);
+  });
+
+  it('folds a curly-apostrophe word to a straight one', () => {
+    expect(parseSearchQuery('Bill’s').words).toEqual(["bill's"]);
+  });
+});
+
 describe('numberMatches', () => {
   it('ignores leading zeros', () => {
     expect(numberMatches('005', { prefix: '', digits: '5', total: null })).toBe(true);
