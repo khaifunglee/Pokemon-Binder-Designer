@@ -6,11 +6,11 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-22): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is built on `chore/expo-sdk-58` (not yet checked on screen, reviewed or merged); then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is built on `chore/expo-sdk-58` (checked on screen: C1–C12, Simulator and phone, 2026-12-23; not yet reviewed or merged); then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Expo SDK 58 upgrade (2026-12-22) — built on `chore/expo-sdk-58`, not yet checked on screen
+## Expo SDK 58 upgrade (2026-12-22) — built on `chore/expo-sdk-58`, checked on screen 2026-12-23
 
-Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: docs/superpowers/plans/2026-12-22-expo-sdk-58-upgrade.md. Checks to do: docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md (C1–C12). Decision: docs/idea.md D53.
+Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: docs/superpowers/plans/2026-12-22-expo-sdk-58-upgrade.md. On-screen checks: docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md (C1–C12). Decision: docs/idea.md D53.
 
 | Commit | SDK | Code changes besides versions | Gate |
 |---|---|---|---|
@@ -29,7 +29,14 @@ Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: doc
   - SDK 58 expects Jest 30, so `jest` and `@types/jest` were upgraded.
 - Also moved, inside unchanged `package.json` ranges (at the SDK 57 install): `@react-navigation/native` 7.3.8 → 7.5.5, `core` 7.25.0 → 7.25.3, `elements` 2.9.30 → 2.9.49.
 - `npm audit` after the 58 install reports 42 findings (24 moderate, 17 high, 1 critical), to be assessed in the upgrade's review.
-- Still to do: C1–C12 on the Simulator and phone, then code review and security audit, then the PR.
+- On-screen results: C1–C12 all passed on the iPhone SE (3rd gen) Simulator, iOS 17.5, and on the phone, both in Expo Go SDK 58. C10 on the phone used the SDK 54 backup of 2026-12-21. C11 used the git-ignored fixture `.superpowers/sim-fixtures-2026-12-23/c11-padded-names.csv` (names padded with 400 spaces reach card matching; names over 500 characters are skipped as "cell too long").
+- C5 on the phone found two problems, both fixed. The re-checks (C3, C5, colour sort, C11) were done after the fixes, at `b42d3b6`.
+  - `b3887a6` fix: the dragged card sat 20–30 px below the finger, though it dropped in the right pocket. `DragOverlay` drew it with window coordinates inside a container that starts below the header. It is now centred on the finger, using the measured container origin and `floatingCardOrigin` in `src/lib/binder/dnd.ts` (2 new tests). The placement code did not change; the bug was there before the upgrade.
+  - `b42d3b6` fix: the first Colour sort in a big binder could restart the app and return to the home page (development only). `colourQueue.ts` loaded `skiaDecode` with `import()`, which downloads a separate bundle in development; Expo reloads the app if the dev server connection has dropped by then (inferred from Expo's code). It now uses `require`. No automated test: Jest can't reproduce it.
+- React Navigation stays at 7.5.5 (user decision, 2026-12-23).
+- Gate after the fixes: `tsc` clean; `npm test` 123 suites, 2416 passed, 1 skipped, 2 todo; lint 0 errors, 43 warnings; iOS export OK with 11 `CREATE TABLE`; doctor 20/20.
+- Timing note: `colourQueue.test.ts` and `resolve.test.ts` can fail when the whole gate runs in parallel on a busy Mac (seen once, 2026-12-22). They pass on their own, so run `npm test` separately from the other checks.
+- Next: code review and security audit (Task 8, including the `npm audit` findings), then the PR. Not reviewed or merged yet.
 
 ## Roadmap step 8f: search fixes and template move animation (2026-12-22) — merged as PR #14 (2026-12-22, merge commit `070385b`)
 
