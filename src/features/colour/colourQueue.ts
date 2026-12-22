@@ -13,9 +13,14 @@ const BATCH_PAUSE_MS = 50;
 const NO_IMAGE_URI = '';
 
 // Loaded on first use so importing the queue (the organize preview) doesn't pull in
-// Skia's native module, which Jest can't load.
-const decodeWithSkia = async (uri: string): Promise<DecodeResult> =>
-  (await import('./skiaDecode')).decodeImagePixels(uri);
+// Skia's native module, which Jest can't load. `require`, not `import()`: in development
+// `import()` downloads a separate bundle, and Expo restarts the whole app when that happens
+// after the dev server connection has dropped (e.g. the phone was locked).
+const decodeWithSkia = async (uri: string): Promise<DecodeResult> => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above
+  const { decodeImagePixels } = require('./skiaDecode') as typeof import('./skiaDecode');
+  return decodeImagePixels(uri);
+};
 
 const nextTick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
