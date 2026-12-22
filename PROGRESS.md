@@ -6,7 +6,7 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-22): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is built on `feat/step8f-search-and-animation` and not merged; its Simulator check is next. The device pass waits for the Expo SDK upgrade, which comes after all implementation (8e and anything else planned). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-22): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is built on `feat/step8f-search-and-animation`, passed its Simulator check, and is not merged. The device pass waits for the Expo SDK upgrade, which comes after all implementation (8e and anything else planned). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
 ## Roadmap step 8f: search fixes and template move animation (2026-12-22) — built on `feat/step8f-search-and-animation`, not yet merged
 
@@ -17,8 +17,8 @@ Backlog items #42 (apostrophe search), #45 (dotted set ids) and #43 (template mo
 - Move animation: on an artist or Pokémon template, missing cards stay black and white while they slide and fade. Collection binders are unchanged.
 - No schema change, no migration, no backup change.
 - Verification (on `19e973a`, re-run in the main session): `npx tsc --noEmit` clean; `npm test` 123 suites, 2408 passed, 2 todo (baseline 2380 passed); `npm run lint` 0 errors, 2 existing warnings (`src/navigation/types.ts`); `npx expo export --platform ios` OK (implementer's run).
-- Status: built, code-reviewed and security-audited. Awaiting the Simulator check. Not merged.
-- NEEDS SIMULATOR: the greyscale move animation has not been seen on screen. It is the highest-priority check (F9).
+- Status: built, code-reviewed, security-audited and checked on the iPhone SE Simulator (2026-12-22, F1–F11 all passed). Not merged.
+- The greyscale move animation (F9) has been seen on the Simulator only, not on a physical device.
 
 ## Roadmap step 8e: onboarding tour (2026-12-21) — merged as PR #13 (2026-12-22, merge commit `ad0bc7c`)
 
