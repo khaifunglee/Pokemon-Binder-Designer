@@ -12,7 +12,9 @@ import type { SharedValue } from 'react-native-reanimated';
 import { pocketOrigin } from '../../lib/binder/dnd';
 import type { GridGeometry } from '../../lib/binder/dnd';
 import type { AppliedMove } from '../../lib/binder/pageMoves';
+import type { OwnedLookup } from '../../lib/template/ownership';
 import { CardFace } from '../cards/CardFace';
+import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
 
 export type { AppliedMove } from '../../lib/binder/pageMoves';
 
@@ -26,6 +28,8 @@ interface Props {
   /** Grid position relative to the overlay's parent, which the overlay fills. */
   geometry: GridGeometry;
   imageFor(cardId: string): string | null;
+  /** Templates only: cards not owned move in black and white, as their pockets show them. */
+  owned?: OwnedLookup;
   onDone(): void;
   /** While false every card holds its old pocket, e.g. during the screen transition. */
   playing?: boolean;
@@ -36,9 +40,11 @@ interface SpriteProps {
   geometry: GridGeometry;
   progress: SharedValue<number>;
   imageUri: string | null;
+  missing: boolean;
 }
 
-function MoveSprite({ move, geometry, progress, imageUri }: SpriteProps) {
+function MoveSprite({ move, geometry, progress, imageUri, missing }: SpriteProps) {
+  const Face = missing ? GreyscaleCardFace : CardFace;
   const from = move.from === null ? null : pocketOrigin(geometry, move.from);
   const to = move.to === null ? null : pocketOrigin(geometry, move.to);
   // A leaving card heads for the nearer side edge of the page, one pocket's width.
@@ -78,7 +84,7 @@ function MoveSprite({ move, geometry, progress, imageUri }: SpriteProps) {
     >
       {/* The sprite only knows the image: a nameless placeholder tile reads better for
           450 ms than "Unknown card" on a card the pocket names a moment later. */}
-      <CardFace name="" number={null} imageUri={imageUri} style={styles.face} contentFit="cover" />
+      <Face name="" number={null} imageUri={imageUri} style={styles.face} contentFit="cover" />
     </Animated.View>
   );
 }
@@ -92,7 +98,7 @@ function spriteKey(move: AppliedMove): string {
  * leaving cards slide out and fade, arriving cards fade in. One shared progress value drives
  * every sprite on the UI thread, so a busy JS thread can't stall it, and onDone fires once.
  */
-export function CardMoveOverlay({ moves, geometry, imageFor, onDone, playing = true }: Props) {
+export function CardMoveOverlay({ moves, geometry, imageFor, owned, onDone, playing = true }: Props) {
   const progress = useSharedValue(0);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
@@ -126,6 +132,7 @@ export function CardMoveOverlay({ moves, geometry, imageFor, onDone, playing = t
           geometry={geometry}
           progress={progress}
           imageUri={imageFor(move.cardId)}
+          missing={owned !== undefined && !owned.owns(move.cardId, move.variant)}
         />
       ))}
     </View>

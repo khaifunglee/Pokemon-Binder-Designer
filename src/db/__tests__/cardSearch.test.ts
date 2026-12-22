@@ -1,4 +1,4 @@
-import { searchCardsByQuery } from '../cards';
+import { searchCards, searchCardsByQuery } from '../cards';
 import { openTestDb, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
 let t: TestDb;
@@ -38,8 +38,9 @@ afterEach(() => t.close());
 const ids = async (query: string, limit?: number) =>
   (await searchCardsByQuery(t.db, query, limit)).map((hit) => hit.card.id);
 
-// The catalogue's only accented letter is é (checked against a full sync: 21k cards, all sets); the
-// other non-ASCII characters are symbols (δ ♀ ♂ ☆ ’) that the JS fold leaves unchanged too.
+// The catalogue's only accented letter is é (checked against a full sync: 21k cards, all sets). Curly
+// apostrophes are folded too (below); the other non-ASCII characters are symbols (δ ♀ ♂ ☆) that
+// neither fold changes.
 describe('searchCardsByQuery accent folding', () => {
   beforeEach(() => {
     seedCatalogue(
@@ -59,6 +60,34 @@ describe('searchCardsByQuery accent folding', () => {
   });
 });
 
+describe('searchCardsByQuery apostrophe folding', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'bills', name: 'Misty’s Favourites', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [{ id: 'bills-1', setId: 'bills', number: '001', name: 'Bill’s Analysis', variants: ['normal'] }],
+    );
+  });
+
+  it.each(["bill's", 'bill’s', "misty's"])('the query %s matches a curly apostrophe', async (query) => {
+    expect(await ids(query)).toEqual(['bills-1']);
+  });
+});
+
+describe('searchCardsByQuery left curly apostrophe folding', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'left', name: 'Left Quotes', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [{ id: 'left-1', setId: 'left', number: '001', name: 'Farfetch‘d', variants: ['normal'] }],
+    );
+  });
+
+  it("the query farfetch'd matches a left curly apostrophe", async () => {
+    expect(await ids("farfetch'd")).toEqual(['left-1']);
+  });
+});
+
 describe('searchCardsByQuery zero-padded set ids', () => {
   it('sv3 finds the set whose id is sv03', async () => {
     expect(await ids('charizard sv3')).toEqual(['sv03-6']);
@@ -70,6 +99,34 @@ describe('searchCardsByQuery zero-padded set ids', () => {
 
   it('swsh1 matches swsh1 but not swsh10', async () => {
     expect(await ids('snorlax swsh1')).toEqual(['swsh1-9']);
+  });
+});
+
+describe('searchCardsByQuery dotted set ids', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'sv03.5', name: '151 (dotted id)', releaseDate: '2023-09-22', printedTotal: 165, ptcgoCode: 'MEW' }],
+      [
+        { id: 'sv03.5-25', setId: 'sv03.5', number: '025', name: 'Pikachu', variants: ['normal'] },
+        { id: 'sv03.5-151', setId: 'sv03.5', number: '151', name: 'Mew', variants: ['normal'] },
+      ],
+    );
+  });
+
+  it.each(['sv3.5', 'sv03.5', 'SV3.5'])('%s returns the cards of set sv03.5', async (query) => {
+    expect(await ids(query)).toEqual(['sv03.5-25', 'sv03.5-151']);
+  });
+
+  it('combines with a name and a number', async () => {
+    // Pikachu matches "mew" through the set code, so Mew leads only if its own name still ranks it.
+    expect(await ids('mew sv3.5')).toEqual(['sv03.5-151', 'sv03.5-25']);
+    expect(await ids('sv3.5 25')).toEqual(['sv03.5-25']);
+  });
+
+  it('sv3 does not reach the dotted set', async () => {
+    expect(await ids('sv3')).not.toEqual(expect.arrayContaining(['sv03.5-25']));
+    expect(await ids('pikachu sv3')).toEqual(['sv3-25']);
   });
 });
 
@@ -139,5 +196,67 @@ describe('searchCardsByQuery', () => {
     const [hit] = await searchCardsByQuery(t.db, 'seismitoad 105');
     expect(hit.setName).toBe('Black Bolt');
     expect(hit.setReleaseDate).toBe('2025-07-18');
+  });
+});
+
+describe('searchCards (mirror capture)', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'fold', name: 'Folding', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [
+        { id: 'fold-1', setId: 'fold', number: '001', name: 'Bill’s Analysis', variants: ['normal'] },
+        { id: 'fold-2', setId: 'fold', number: '002', name: 'Pokémon Center', variants: ['normal'] },
+      ],
+    );
+  });
+
+  it.each([
+    ["bill's", 'fold-1'],
+    ['bill’s', 'fold-1'],
+    ['pokemon', 'fold-2'],
+    ['POKÉMON', 'fold-2'],
+  ])('the name %s is found', async (name, expected) => {
+    expect((await searchCards(t.db, { name })).map((card) => card.id)).toEqual([expected]);
+  });
+});
+
+describe('searchCards (mirror capture) wildcards, order and limit', () => {
+  const found = async (name: string, limit?: number) =>
+    (await searchCards(t.db, { name, limit })).map((card) => card.id);
+
+  const seedExtras = () =>
+    seedCatalogue(
+      t.raw,
+      [{ id: 'extra', name: 'Extras', releaseDate: '2020-01-01', printedTotal: 20, ptcgoCode: null }],
+      [
+        { id: 'extra-1', setId: 'extra', number: '001', name: '100% Effort', variants: ['normal'] },
+        { id: 'extra-2', setId: 'extra', number: '002', name: 'Under_score', variants: ['normal'] },
+        { id: 'extra-10', setId: 'extra', number: '010', name: 'Eevee', variants: ['normal'] },
+        { id: 'extra-9', setId: 'extra', number: '9', name: 'Eevee', variants: ['normal'] },
+        { id: 'extra-12', setId: 'extra', number: '012', name: 'Abra Eevee', variants: ['normal'] },
+      ],
+    );
+
+  it.each(['%', '_'])('%s matches no ordinary name', async (name) => {
+    expect(await found(name)).toEqual([]);
+  });
+
+  it.each([
+    ['%', 'extra-1'],
+    ['_', 'extra-2'],
+  ])('%s matches only a name containing it', async (name, expected) => {
+    seedExtras();
+    expect(await found(name)).toEqual([expected]);
+  });
+
+  it('orders by name, then numerically by number', async () => {
+    seedExtras();
+    expect(await found('eevee')).toEqual(['extra-12', 'extra-9', 'extra-10']);
+  });
+
+  it('honours the limit', async () => {
+    seedExtras();
+    expect(await found('eevee', 2)).toEqual(['extra-12', 'extra-9']);
   });
 });

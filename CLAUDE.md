@@ -64,7 +64,8 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*` (8e: `2026-12-21-step8e*`).
 - 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
-- Any remaining implementation (next)
+- 8f built 2026-12-22 on `feat/step8f-search-and-animation`, not yet merged: search fixes #42/#45 + mirror capture search fold, template move animation #43
+- Remaining implementation is 8f only (next: review, Simulator check, merge; nothing else planned before the SDK upgrade)
 - Expo SDK upgrade, only after all coding is done (the phone's Expo Go no longer runs SDK 54)
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after the SDK upgrade
 
@@ -73,7 +74,7 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - Accounts, auth, cloud sync, any backend (Phase 2); shareable web links (PNG export only)
 - AI features (Phase 2); camera card scanning (Phase 3)
 - Backlog only: merged slots + custom slot images, Pokédex gaps prompt, want lists for
-  collection binders, cameo card data (hand-added cameos exist since 8d), checklist rapid-tap lag fix, apostrophe-insensitive search, template owned/total on home rows
+  collection binders, cameo card data (hand-added cameos exist since 8d), checklist rapid-tap lag fix, template owned/total on home rows
 
 ## Workflow
 

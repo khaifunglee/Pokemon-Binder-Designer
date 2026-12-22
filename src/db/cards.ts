@@ -1,7 +1,15 @@
-import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import { escapeLike, likePattern, numberForms, parseSearchQuery, setIdForms } from '../lib/search';
+import {
+  dottedSetIdForms,
+  escapeLike,
+  foldText,
+  likePattern,
+  numberForms,
+  parseSearchQuery,
+  setIdForms,
+} from '../lib/search';
 import type { Db } from './client';
 import { cards, sets } from './schema';
 import type { CardRow } from './schema';
@@ -32,6 +40,15 @@ export async function listSetCards(db: Db, setId: string): Promise<CardRow[]> {
     .orderBy(...numberOrder);
 }
 
+/**
+ * SQLite's LIKE is only ASCII case-insensitive and treats ’ and ' as different characters, so é/É
+ * and curly apostrophes are folded in SQL to match the JS fold of the query (`foldText`).
+ * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
+ * Re-check this when a new language or set family is added.
+ */
+const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
+  sql`replace(replace(replace(replace(${column}, 'é', 'e'), 'É', 'E'), '’', ''''), '‘', '''')`;
+
 export interface CardSearchFilter {
   name?: string;
   setId?: string;
@@ -45,9 +62,9 @@ export async function searchCards(
   filter: CardSearchFilter,
 ): Promise<CardRow[]> {
   const conds = [];
-  const pattern = likePattern(filter.name ?? '');
+  const pattern = likePattern(foldText(filter.name ?? ''));
   if (pattern !== null) {
-    conds.push(sql`${like(cards.name, pattern)} ESCAPE '\\'`);
+    conds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
   }
   if (filter.setId) conds.push(eq(cards.setId, filter.setId));
 
@@ -66,19 +83,16 @@ export interface CardSearchHit {
   setReleaseDate: string;
 }
 
-/**
- * SQLite's LIKE is only ASCII case-insensitive, so é/É are folded in SQL to match the JS fold of the query.
- * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
- * Re-check this when a new language or set family is added.
- */
-const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
-  sql`replace(replace(${column}, 'é', 'e'), 'É', 'E')`;
+/** Matches a set whose id is one of these lowercase forms. */
+const setIdIn = (forms: string[]): SQL =>
+  sql`LOWER(${sets.id}) IN (${sql.join(forms.map((form) => sql`${form}`), sql`, `)})`;
 
 /**
  * Search by name, set name, set code and collector number, e.g. "seismitoad 105/086".
- * Every word must appear in the card name, set name or set code; a number token must equal
- * the card's number and `/total` the set's printed total. Cards whose own name holds all the
- * words come first, then newest set first. Ingested cards only (offline-first).
+ * Every word must appear in the card name, set name or set code (a dotted word such as `sv3.5` may
+ * instead be the set id); a number token must equal the card's number and `/total` the set's
+ * printed total. Cards whose own name holds all the words come first, then newest set first.
+ * Ingested cards only (offline-first).
  */
 export async function searchCardsByQuery(
   db: Db,
@@ -92,12 +106,13 @@ export async function searchCardsByQuery(
   const nameConds: SQL[] = [];
   for (const word of words) {
     const pattern = `%${escapeLike(word)}%`;
-    nameConds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
-    conds.push(
-      sql`(${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'
-        OR ${folded(sets.name)} LIKE ${pattern} ESCAPE '\\'
-        OR ${sets.ptcgoCode} LIKE ${pattern} ESCAPE '\\')`,
-    );
+    const setIds = dottedSetIdForms(word);
+    // A set id is not part of a card name, so it must not push name matches down the ranking.
+    if (setIds === null) nameConds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
+    const textCond = sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'
+      OR ${folded(sets.name)} LIKE ${pattern} ESCAPE '\\'
+      OR ${sets.ptcgoCode} LIKE ${pattern} ESCAPE '\\'`;
+    conds.push(setIds === null ? sql`(${textCond})` : sql`(${textCond} OR ${setIdIn(setIds)})`);
   }
   if (number !== null) {
     const forms = numberForms(number);
@@ -116,7 +131,7 @@ export async function searchCardsByQuery(
           OR ${wordLike(folded(cards.name))}
           OR ${wordLike(folded(sets.name))}
           OR LOWER(${sets.ptcgoCode}) = ${numberAsWord}
-          OR LOWER(${sets.id}) IN (${sql.join(setIdForms(number).map((form) => sql`${form}`), sql`, `)}))`,
+          OR ${setIdIn(setIdForms(number))})`,
       );
     }
     if (number.total !== null) conds.push(sql`${sets.printedTotal} = ${number.total}`);
