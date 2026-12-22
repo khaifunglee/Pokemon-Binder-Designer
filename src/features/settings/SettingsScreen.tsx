@@ -53,6 +53,14 @@ export function SettingsScreen() {
       <View style={styles.group}>
         <Pressable
           style={styles.row}
+          onPress={() => navigation.navigate('Tour')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.rowTitle}>Replay app tour</Text>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
+        <Pressable
+          style={styles.row}
           onPress={() => navigation.navigate('Backups')}
           accessibilityRole="button"
         >

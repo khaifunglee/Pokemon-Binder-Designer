@@ -207,8 +207,13 @@ export function TemplateBinderView({ route, navigation }: Props) {
       title: state?.binder.name ?? 'Binder',
       headerRight: () => (
         <View style={styles.headerRow}>
-          <Pressable onPress={() => navigation.navigate('BinderStats', { binderId })} hitSlop={12}>
-            <Text style={styles.headerText}>Stats</Text>
+          <Pressable
+            onPress={() => navigation.navigate('BinderStats', { binderId })}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Stats"
+          >
+            <Text style={styles.headerIcon}>％</Text>
           </Pressable>
           {flexible ? (
             <>

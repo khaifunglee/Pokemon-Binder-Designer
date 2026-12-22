@@ -3,9 +3,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { countSyncedSets, markOnboarded, runOnboarding } from '../../db/catalogueSync';
 import { db } from '../../db/client';
+import { shouldFinishOnboarding, tourGateView, type DownloadState } from '../../lib/onboarding/tourGate';
 import { useSyncStore } from '../../state/syncStore';
+import { DownloadStrip } from '../onboarding/DownloadStrip';
+import { TourPager } from '../onboarding/TourPager';
 
-type Outcome = 'running' | 'error' | 'partial';
+type Outcome = DownloadState;
 
 /**
  * First launch: the one-time catalogue download (D18). Retry resumes
@@ -22,7 +25,9 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
   const [connectionLost, setConnectionLost] = useState(false);
   /** Sets already on the device, offered as "Continue with N sets". */
   const [downloaded, setDownloaded] = useState(0);
+  const [tourOpen, setTourOpen] = useState(true);
   const started = useRef(false);
+  const finished = useRef(false);
 
   const start = useCallback(() => {
     setOutcome('running');
@@ -33,14 +38,15 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
     runOnboarding(db)
       .then(({ failedSetIds, connectionLost: lost }) => {
         if (failedSetIds.length === 0) {
-          onFinished();
+          // Finishing happens in the effect below, once the tour is also closed.
+          setOutcome('succeeded');
           return;
         }
         setConnectionLost(lost);
         settle('partial');
       })
       .catch(() => settle('error'));
-  }, [onFinished]);
+  }, []);
 
   useEffect(() => {
     if (started.current) return;
@@ -48,11 +54,46 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
     start();
   }, [start]);
 
+  // The tour is already closed when Retry is visible; closing it here keeps it from reopening
+  // if a retry is ever started while it is open.
+  const retry = useCallback(() => {
+    setTourOpen(false);
+    start();
+  }, [start]);
+
+  // One place decides when onboarding ends; the ref keeps it to a single onFinished call.
+  useEffect(() => {
+    if (finished.current || !shouldFinishOnboarding(tourOpen, outcome)) return;
+    finished.current = true;
+    onFinished();
+  }, [tourOpen, outcome, onFinished]);
+
   const continueAnyway = useCallback(() => {
     void markOnboarded(db).then(onFinished);
   }, [onFinished]);
 
   const progress = total > 0 ? Math.min(1, done / total) : 0;
+  const gate = tourGateView(tourOpen, outcome);
+
+  if (gate.show === 'tour') {
+    return (
+      <TourPager
+        onClose={() => setTourOpen(false)}
+        footer={
+          <DownloadStrip
+            state={gate.strip}
+            progress={progress}
+            message={message}
+            onFix={() => setTourOpen(false)}
+          />
+        }
+      />
+    );
+  }
+
+  // The tour has just closed after a successful download: onboarding is about to finish, so
+  // render a blank screen rather than flashing the "Card catalogue" title for a frame.
+  if (outcome === 'succeeded') return <View style={styles.screen} />;
 
   return (
     <View style={styles.screen}>
@@ -72,7 +113,7 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
           <Text style={styles.message}>
             Couldn&apos;t download the card catalogue. Check your connection.
           </Text>
-          <Pressable style={styles.button} onPress={start}>
+          <Pressable style={styles.button} onPress={retry}>
             <Text style={styles.buttonText}>Retry</Text>
           </Pressable>
           {downloaded > 0 && (
@@ -92,7 +133,7 @@ export function OnboardingScreen({ onFinished }: { onFinished: () => void }) {
               ? `Connection lost. ${failedCount} sets still to download.`
               : `${failedCount} sets couldn't download`}
           </Text>
-          <Pressable style={styles.button} onPress={start}>
+          <Pressable style={styles.button} onPress={retry}>
             <Text style={styles.buttonText}>Retry</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={continueAnyway}>
