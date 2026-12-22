@@ -2,8 +2,9 @@ import * as Haptics from 'expo-haptics';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import type { HostInstance } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import type { ComposedGesture, GestureType } from 'react-native-gesture-handler';
+import type { Gesture } from 'react-native-gesture-handler';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
 
@@ -18,7 +19,7 @@ export interface BinderPagerController<Page> {
   currentPageRef: RefObject<number>;
   pagerHeight: number;
   /** The pager view: the PNG export target and the drag geometry's frame. */
-  pagerRef: RefObject<View | null>;
+  pagerRef: RefObject<HostInstance | null>;
   /** Page turn with the page-turn animation and a haptic; clamped to the page list. */
   goToPage: (index: number) => void;
   /** Turns one page forward (+1) or back (-1): the drag edge auto-flip uses this. */
@@ -43,7 +44,7 @@ export function useBinderPager<Page>(): BinderPagerController<Page> {
   const [currentPage, setCurrentPage] = useState(0);
   const [pagerHeight, setPagerHeight] = useState(0);
   const listRef = useRef<FlatList<Page>>(null);
-  const pagerRef = useRef<View>(null);
+  const pagerRef = useRef<HostInstance>(null);
   const currentPageRef = useRef(0);
   /** Target of an in-flight programmatic scroll; guards rapid taps. */
   const pendingTargetRef = useRef<number | null>(null);
@@ -104,7 +105,7 @@ interface BinderPagerProps<Page extends { pageId: string }> {
   /** The page's grid; the pager centres it in a window-wide page. */
   renderPage: (page: Page) => ReactNode;
   /** Wraps the list, e.g. the collection binder's long-press drag. */
-  gesture?: GestureType | ComposedGesture;
+  gesture?: ReturnType<typeof Gesture.Pan>;
   scrollEnabled?: boolean;
   /** FlatList render window, for screens that build only the visible spread. */
   renderWindow?: { windowSize: number; initialNumToRender: number; maxToRenderPerBatch: number };
