@@ -59,12 +59,12 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   (Apply writes in one transaction, refused if the binder changed, then the move animation plays).
 - 60fps on animations; profile on low-end Android, not just the simulator.
 
-## Roadmap (steps 1–8d merged; see `PROGRESS.md`)
+## Roadmap (steps 1–8e merged; see `PROGRESS.md`)
 
-Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*`.
+Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*` (8e: `2026-12-21-step8e*`).
 - 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
-- 8e onboarding tour (next)
-- Any remaining implementation
+- 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
+- Any remaining implementation (next)
 - Expo SDK upgrade, only after all coding is done (the phone's Expo Go no longer runs SDK 54)
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after the SDK upgrade
 
