@@ -157,8 +157,9 @@ describe('normalizeCardName on long whitespace runs', () => {
   });
 
   // V8 hides the quadratic backtracking that Hermes (the app's engine) hits,
-  // so the same check also runs in the Hermes VM React Native ships, when the
-  // package has one for this platform.
+  // so the same check also runs in a Hermes VM when React Native ships one.
+  // From SDK 55 it ships only the compiler (`hermes-compiler`), so this check
+  // skips itself and the on-screen import check covers it.
   const hermesBin = join(
     dirname(require.resolve('react-native/package.json')),
     'sdks/hermesc',
