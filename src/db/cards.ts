@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
 import {
   dottedSetIdForms,
   escapeLike,
+  foldText,
   likePattern,
   numberForms,
   parseSearchQuery,
@@ -39,6 +40,15 @@ export async function listSetCards(db: Db, setId: string): Promise<CardRow[]> {
     .orderBy(...numberOrder);
 }
 
+/**
+ * SQLite's LIKE is only ASCII case-insensitive and treats ’ and ' as different characters, so é/É
+ * and curly apostrophes are folded in SQL to match the JS fold of the query (`foldText`).
+ * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
+ * Re-check this when a new language or set family is added.
+ */
+const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
+  sql`replace(replace(replace(replace(${column}, 'é', 'e'), 'É', 'E'), '’', ''''), '‘', '''')`;
+
 export interface CardSearchFilter {
   name?: string;
   setId?: string;
@@ -52,9 +62,9 @@ export async function searchCards(
   filter: CardSearchFilter,
 ): Promise<CardRow[]> {
   const conds = [];
-  const pattern = likePattern(filter.name ?? '');
+  const pattern = likePattern(foldText(filter.name ?? ''));
   if (pattern !== null) {
-    conds.push(sql`${like(cards.name, pattern)} ESCAPE '\\'`);
+    conds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
   }
   if (filter.setId) conds.push(eq(cards.setId, filter.setId));
 
@@ -72,15 +82,6 @@ export interface CardSearchHit {
   setName: string;
   setReleaseDate: string;
 }
-
-/**
- * SQLite's LIKE is only ASCII case-insensitive and treats ’ and ' as different characters, so é/É
- * and curly apostrophes are folded in SQL to match the JS fold of the query (`foldText`).
- * Audited against a full sync (cards and sets): é is the only accented letter in the catalogue.
- * Re-check this when a new language or set family is added.
- */
-const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
-  sql`replace(replace(replace(replace(${column}, 'é', 'e'), 'É', 'E'), '’', ''''), '‘', '''')`;
 
 /** Matches a set whose id is one of these lowercase forms. */
 const setIdIn = (forms: string[]): SQL =>

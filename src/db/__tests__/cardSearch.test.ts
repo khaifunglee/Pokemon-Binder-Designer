@@ -1,4 +1,4 @@
-import { searchCardsByQuery } from '../cards';
+import { searchCards, searchCardsByQuery } from '../cards';
 import { openTestDb, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
 let t: TestDb;
@@ -181,5 +181,27 @@ describe('searchCardsByQuery', () => {
     const [hit] = await searchCardsByQuery(t.db, 'seismitoad 105');
     expect(hit.setName).toBe('Black Bolt');
     expect(hit.setReleaseDate).toBe('2025-07-18');
+  });
+});
+
+describe('searchCards (mirror capture)', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'fold', name: 'Folding', releaseDate: '2020-01-01', printedTotal: 10, ptcgoCode: null }],
+      [
+        { id: 'fold-1', setId: 'fold', number: '001', name: 'Bill’s Analysis', variants: ['normal'] },
+        { id: 'fold-2', setId: 'fold', number: '002', name: 'Pokémon Center', variants: ['normal'] },
+      ],
+    );
+  });
+
+  it.each([
+    ["bill's", 'fold-1'],
+    ['bill’s', 'fold-1'],
+    ['pokemon', 'fold-2'],
+    ['POKÉMON', 'fold-2'],
+  ])('the name %s is found', async (name, expected) => {
+    expect((await searchCards(t.db, { name })).map((card) => card.id)).toEqual([expected]);
   });
 });
