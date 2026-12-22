@@ -88,6 +88,33 @@ describe('searchCardsByQuery zero-padded set ids', () => {
   });
 });
 
+describe('searchCardsByQuery dotted set ids', () => {
+  beforeEach(() => {
+    seedCatalogue(
+      t.raw,
+      [{ id: 'sv03.5', name: '151 (dotted id)', releaseDate: '2023-09-22', printedTotal: 165, ptcgoCode: null }],
+      [
+        { id: 'sv03.5-25', setId: 'sv03.5', number: '025', name: 'Pikachu', variants: ['normal'] },
+        { id: 'sv03.5-151', setId: 'sv03.5', number: '151', name: 'Mew', variants: ['normal'] },
+      ],
+    );
+  });
+
+  it.each(['sv3.5', 'sv03.5', 'SV3.5'])('%s returns the cards of set sv03.5', async (query) => {
+    expect(await ids(query)).toEqual(['sv03.5-25', 'sv03.5-151']);
+  });
+
+  it('combines with a name and a number', async () => {
+    expect(await ids('mew sv3.5')).toEqual(['sv03.5-151']);
+    expect(await ids('sv3.5 25')).toEqual(['sv03.5-25']);
+  });
+
+  it('sv3 does not reach the dotted set', async () => {
+    expect(await ids('sv3')).not.toEqual(expect.arrayContaining(['sv03.5-25']));
+    expect(await ids('pikachu sv3')).toEqual(['sv3-25']);
+  });
+});
+
 describe('searchCardsByQuery', () => {
   it('finds seismitoad 105/086 in Black Bolt only', async () => {
     expect(await ids('seismitoad 105/086')).toEqual(['zsv10.5b-105']);

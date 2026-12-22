@@ -109,6 +109,22 @@ export function setIdForms(token: NumberToken): string[] {
   return numberForms(token).map((form) => form.toLowerCase());
 }
 
+// A set id with a decimal point (`sv3.5`, `swsh4.5`, `sv10.5b`). The letter prefix is required, so
+// a bare "3.5" or a name like "mr." never counts.
+const DOTTED_SET_ID = /^([a-z]{1,4})(\d{1,4})(\.\d{1,2}[a-z]{0,2})$/;
+
+/**
+ * Set-id forms for a folded search word that looks like a dotted set id, or null when it doesn't.
+ * Such a word is never a collector number. Only the part before the point is zero-padded, as in
+ * `setIdForms`, so `sv3.5` reaches the stored id `sv03.5`.
+ */
+export function dottedSetIdForms(word: string): string[] | null {
+  const match = DOTTED_SET_ID.exec(word);
+  if (!match) return null;
+  const [, prefix, digits, suffix] = match;
+  return setIdForms({ prefix, digits: stripZeros(digits), total: null }).map((form) => `${form}${suffix}`);
+}
+
 /** In-memory filter for one already-loaded set; an empty query keeps everything. */
 export function filterByTextAndNumber<T>(
   items: readonly T[],
@@ -120,7 +136,9 @@ export function filterByTextAndNumber<T>(
   return items.filter((item) => {
     const { name, number: cardNumber } = read(item);
     const folded = foldText(name);
-    if (!words.every((word) => folded.includes(word))) return false;
+    // A dotted set id says which set, and the set is already chosen here; no card name holds one.
+    const nameWords = words.filter((word) => dottedSetIdForms(word) === null);
+    if (!nameWords.every((word) => folded.includes(word))) return false;
     return number === null || numberMatches(cardNumber, number);
   });
 }

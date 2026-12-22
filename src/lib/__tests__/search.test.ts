@@ -6,6 +6,7 @@ import {
   normalizeQuery,
   numberForms,
   setIdForms,
+  dottedSetIdForms,
   numberMatches,
   MAX_SEARCH_WORDS,
   parseSearchQuery,
@@ -156,6 +157,38 @@ describe('parseSearchQuery number and words', () => {
     const parsed = parseSearchQuery('pikachu 25 165');
     expect(parsed.number).toEqual({ prefix: '', digits: '25', total: null });
     expect(parsed.words).toEqual(['pikachu', '165']);
+  });
+});
+
+describe('dotted set ids', () => {
+  it('parses a dotted token as a word, never as a collector number', () => {
+    expect(parseSearchQuery('sv3.5')).toEqual({ words: ['sv3.5'], number: null, numberAsWord: null });
+    expect(parseSearchQuery('sv3.5 25')).toMatchObject({
+      words: ['sv3.5'],
+      number: { prefix: '', digits: '25', total: null },
+    });
+  });
+
+  it('pads only the integer part', () => {
+    expect(dottedSetIdForms('sv3.5')).toEqual(['sv3.5', 'sv03.5', 'sv003.5', 'sv0003.5']);
+    expect(dottedSetIdForms('sv03.5')).toEqual(['sv3.5', 'sv03.5', 'sv003.5', 'sv0003.5']);
+    expect(dottedSetIdForms('swsh4.5')).toContain('swsh4.5');
+    expect(dottedSetIdForms('swsh4.5')).not.toContain('swsh4.05');
+  });
+
+  it('keeps the letter suffix some dotted ids have', () => {
+    expect(dottedSetIdForms('sv10.5b')).toContain('sv10.5b');
+    expect(dottedSetIdForms('swsh12.5gg')).toContain('swsh12.5gg');
+  });
+
+  it.each(['3.5', 'sv3', 'sv3.', 'sv.5', 'sv3.5/10', 'mr.', 'pikachu'])('%s is not a dotted set id', (word) => {
+    expect(dottedSetIdForms(word)).toBeNull();
+  });
+
+  it('does not filter out the cards of an already-open set', () => {
+    const cards = [{ name: 'Mew', number: '151' }, { name: 'Pikachu', number: '025' }];
+    expect(filterByTextAndNumber(cards, 'sv3.5', (card) => card)).toEqual(cards);
+    expect(filterByTextAndNumber(cards, 'sv3.5 mew', (card) => card)).toEqual([cards[0]]);
   });
 });
 

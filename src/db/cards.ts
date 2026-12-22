@@ -1,7 +1,14 @@
 import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import { escapeLike, likePattern, numberForms, parseSearchQuery, setIdForms } from '../lib/search';
+import {
+  dottedSetIdForms,
+  escapeLike,
+  likePattern,
+  numberForms,
+  parseSearchQuery,
+  setIdForms,
+} from '../lib/search';
 import type { Db } from './client';
 import { cards, sets } from './schema';
 import type { CardRow } from './schema';
@@ -75,10 +82,15 @@ export interface CardSearchHit {
 const folded = (column: SQL | typeof cards.name | typeof sets.name): SQL =>
   sql`replace(replace(replace(replace(${column}, 'é', 'e'), 'É', 'E'), '’', ''''), '‘', '''')`;
 
+/** Matches a set whose id is one of these lowercase forms. */
+const setIdIn = (forms: string[]): SQL =>
+  sql`LOWER(${sets.id}) IN (${sql.join(forms.map((form) => sql`${form}`), sql`, `)})`;
+
 /**
  * Search by name, set name, set code and collector number, e.g. "seismitoad 105/086".
- * Every word must appear in the card name, set name or set code; a number token must equal
- * the card's number and `/total` the set's printed total. Cards whose own name holds all the
+ * Every word must appear in the card name, set name or set code (a dotted word such as `sv3.5` may
+ * instead be the set id); a number token must equal the card's number and `/total` the set's
+ * printed total. Cards whose own name holds all the
  * words come first, then newest set first. Ingested cards only (offline-first).
  */
 export async function searchCardsByQuery(
@@ -93,12 +105,13 @@ export async function searchCardsByQuery(
   const nameConds: SQL[] = [];
   for (const word of words) {
     const pattern = `%${escapeLike(word)}%`;
-    nameConds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
-    conds.push(
-      sql`(${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'
-        OR ${folded(sets.name)} LIKE ${pattern} ESCAPE '\\'
-        OR ${sets.ptcgoCode} LIKE ${pattern} ESCAPE '\\')`,
-    );
+    const setIds = dottedSetIdForms(word);
+    // A set id is not part of a card name, so it must not push name matches down the ranking.
+    if (setIds === null) nameConds.push(sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'`);
+    const textCond = sql`${folded(cards.name)} LIKE ${pattern} ESCAPE '\\'
+      OR ${folded(sets.name)} LIKE ${pattern} ESCAPE '\\'
+      OR ${sets.ptcgoCode} LIKE ${pattern} ESCAPE '\\'`;
+    conds.push(setIds === null ? sql`(${textCond})` : sql`(${textCond} OR ${setIdIn(setIds)})`);
   }
   if (number !== null) {
     const forms = numberForms(number);
@@ -117,7 +130,7 @@ export async function searchCardsByQuery(
           OR ${wordLike(folded(cards.name))}
           OR ${wordLike(folded(sets.name))}
           OR LOWER(${sets.ptcgoCode}) = ${numberAsWord}
-          OR LOWER(${sets.id}) IN (${sql.join(setIdForms(number).map((form) => sql`${form}`), sql`, `)}))`,
+          OR ${setIdIn(setIdForms(number))})`,
       );
     }
     if (number.total !== null) conds.push(sql`${sets.printedTotal} = ${number.total}`);
