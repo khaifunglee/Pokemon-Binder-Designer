@@ -62,6 +62,22 @@ export function pocketOrigin(geom: GridGeometry, index: number): { x: number; y:
 }
 
 /**
+ * Top-left that centres a dragged card on the finger, in its container's coordinates. The
+ * finger is in window coordinates, and the container starts below the screen's header.
+ */
+export function floatingCardOrigin(
+  finger: { x: number; y: number },
+  containerOrigin: { x: number; y: number },
+  card: { width: number; height: number },
+): { x: number; y: number } {
+  'worklet';
+  return {
+    x: finger.x - containerOrigin.x - card.width / 2,
+    y: finger.y - containerOrigin.y - card.height / 2,
+  };
+}
+
+/**
  * Where a dragged chip would land in a horizontal strip: the number of other chips whose
  * center lies left of the dragged chip's center. `lefts`/`widths` are the chips' measured
  * layout in strip order; `offset` is how far the chip has moved. -1 when nothing is dragged.

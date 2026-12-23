@@ -192,7 +192,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
             <Text style={styles.hint}>
               No matching cards.
             </Text>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => (
           <Pressable

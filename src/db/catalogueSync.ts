@@ -1,7 +1,7 @@
 import { count, eq, inArray, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
-import { fetchCardDetailsSettled, pooledSettled } from '../lib/tcgdex/api';
+import { fetchCardDetailsSettled, NetworkError, pooledSettled } from '../lib/tcgdex/api';
 import { fetchSetCards } from '../lib/tcgdex/graphql';
 import { mapGraphqlCard } from '../lib/tcgdex/mappers';
 import {
@@ -50,10 +50,8 @@ const NETWORK_FAILURE_LIMIT = 3;
 /** Pause before onboarding retries the sets that failed. */
 const RETRY_DELAY_MS = 3000;
 
-/** RN reports a lost connection as TypeError, a timeout as AbortError. */
-export const isNetworkError = (e: unknown): boolean =>
-  e instanceof TypeError ||
-  (e instanceof Error && (e.name === 'AbortError' || /aborted|network request failed/i.test(e.message)));
+/** A lost connection or a timeout, as opposed to a bad answer from the server. */
+export const isNetworkError = (e: unknown): boolean => e instanceof NetworkError;
 
 /** Marks the set busy for the checklist while `work` runs. */
 async function whileBusy<T>(setId: string, work: () => Promise<T>): Promise<T> {
@@ -250,7 +248,7 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
   for (const [variant, n] of gained) logCatalogue(`${setId} +${variant} on ${n} cards`);
   // Every request failing is the offline signal for the caller's loop.
   if (ids.length > 0 && details.length === 0) {
-    throw new TypeError(`variant top-up ${setId}: no card details arrived`);
+    throw new NetworkError(`variant top-up ${setId}: no card details arrived`);
   }
 }
 

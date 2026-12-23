@@ -20,7 +20,7 @@ export interface FetchImageOptions {
 
 /**
  * Returns an image's bytes, from the cache when `readCached` has them (same size cap),
- * else downloads the URL with a hard time limit. React Native's fetch has no timeout on Android, and
+ * else downloads the URL with a hard time limit. fetch has no default timeout we control, and
  * one stalled download would otherwise hang the single-flight colour queue for the whole session.
  * The timer covers the body read too, and an abort rejects like any other network failure.
  */

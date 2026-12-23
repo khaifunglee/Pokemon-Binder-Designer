@@ -5,7 +5,7 @@ const BASE_URL = 'https://api.tcgdex.net/v2/en';
 /** TCGdex asks for considerate use; keep parallelism modest. */
 const CONCURRENCY = 6;
 
-/** RN fetch has no reliable default timeout; a stalled request must fail. */
+/** fetch has no default timeout we control; a stalled request must fail. */
 const TIMEOUT_MS = 15_000;
 
 /**
@@ -13,6 +13,27 @@ const TIMEOUT_MS = 15_000;
  * endpoint could otherwise send a body big enough to exhaust memory on parse.
  */
 export const MAX_TCGDEX_RESPONSE_BYTES = 2 * 1024 * 1024;
+
+/** The request never completed: offline, connection dropped, or timed out. */
+export class NetworkError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'NetworkError';
+  }
+}
+
+/**
+ * Tags a failed fetch or body read as a NetworkError. Done at the call because
+ * Expo's fetch gives these failures no stable class, and their text comes from
+ * the platform, so callers could not tell them from other errors later.
+ */
+export async function orNetworkError<T>(transfer: Promise<T>): Promise<T> {
+  try {
+    return await transfer;
+  } catch (e) {
+    throw new NetworkError(e);
+  }
+}
 
 /**
  * Parse a TCGdex JSON body, refusing it when it is over the cap. A declared
@@ -24,7 +45,7 @@ export async function readCappedJson<T>(res: Response, label: string): Promise<T
   if (Number.isFinite(declared) && declared > MAX_TCGDEX_RESPONSE_BYTES) {
     throw new Error(`${label} response too large`);
   }
-  const text = await res.text();
+  const text = await orNetworkError(res.text());
   if (text.length > MAX_TCGDEX_RESPONSE_BYTES) throw new Error(`${label} response too large`);
   return JSON.parse(text) as T;
 }
@@ -33,7 +54,7 @@ async function getJson<T>(path: string): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(`${BASE_URL}${path}`, { signal: controller.signal });
+    const res = await orNetworkError(fetch(`${BASE_URL}${path}`, { signal: controller.signal }));
     if (!res.ok) throw new Error(`TCGdex ${path} failed: ${res.status}`);
     return await readCappedJson<T>(res, `TCGdex ${path}`);
   } finally {

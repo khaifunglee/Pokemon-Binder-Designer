@@ -6,7 +6,45 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-22): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK upgrade is next, then the device pass. Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Testing on the iOS Simulator until step 8 (no EAS dev build or SDK upgrade before then). Verdicts, decisions D1–D43 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is built on `chore/expo-sdk-58` (checked on screen: C1–C12, Simulator and phone, 2026-12-23; reviewed 2026-12-23, C3 passed again after the review fixes, not yet merged); then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Expo SDK 58 upgrade (2026-12-22) — built on `chore/expo-sdk-58`, checked on screen 2026-12-23
+
+Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: docs/superpowers/plans/2026-12-22-expo-sdk-58-upgrade.md. On-screen checks: docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md (C1–C12). Decision: docs/idea.md D53.
+
+| Commit | SDK | Code changes besides versions | Gate |
+|---|---|---|---|
+| `e855cb7` | 55 | comment on the Hermes speed test | lint 0 errors, 2 warnings; doctor 19/20 (Xcode version only) |
+| `34f6208` | 56 | `absoluteFillObject` → `absoluteFill` (2 files); 4 lint rules to `warn` | lint 0 errors, 43 warnings; doctor 21/22 (Hermes V1 memory regression, fixed in 57) |
+| `2fdfe5d` | 57 | none | lint 0 errors, 43 warnings; doctor 20/21 (Xcode version only) |
+| `a8dae66` | 58 | view ref types (`HostInstance`), pager gesture type, one `null` → `undefined` | lint 0 errors, 43 warnings; doctor 20/20; `expo install --check` up to date |
+
+- At every step: `tsc` clean; `npm test` 123 suites, 2414 passed, 1 skipped, 2 todo; iOS export OK with 11 `CREATE TABLE` statements (migrations bundled).
+- SDK 54 baseline: 123 suites, 2415 passed, 2 todo; lint 0 errors, 2 warnings; doctor 16/18.
+- No schema, migration or backup format change. `app.json` unchanged. New dev dependency: `@react-native/jest-preset`.
+- Findings:
+  - From SDK 55, React Native ships only the Hermes compiler, so the Hermes speed test in `resolve.test.ts` skips itself (the 1 skipped). The check moves on screen (C11).
+  - `eslint-config-expo` 56 adds React Compiler rules that report 41 problems in working code; they are warnings for now (backlog #49).
+  - `@react-native/jest-preset` is needed from SDK 56.
+  - SDK 58 expects Jest 30, so `jest` and `@types/jest` were upgraded.
+- Also moved, inside unchanged `package.json` ranges (at the SDK 57 install): `@react-navigation/native` 7.3.8 → 7.5.5, `core` 7.25.0 → 7.25.3, `elements` 2.9.30 → 2.9.49.
+- `npm audit` after the 58 install reports 42 findings (24 moderate, 17 high, 1 critical), assessed on 2026-12-23, see below.
+- On-screen results: C1–C12 all passed on the iPhone SE (3rd gen) Simulator, iOS 17.5, and on the phone, both in Expo Go SDK 58. C10 on the phone used the SDK 54 backup of 2026-12-21. C11 used the git-ignored fixture `.superpowers/sim-fixtures-2026-12-23/c11-padded-names.csv` (names padded with 400 spaces reach card matching; names over 500 characters are skipped as "cell too long").
+- C5 on the phone found two problems, both fixed. The re-checks (C3, C5, colour sort, C11) were done after the fixes, at `b42d3b6`.
+  - `b3887a6` fix: the dragged card sat 20–30 px below the finger, though it dropped in the right pocket. `DragOverlay` drew it with window coordinates inside a container that starts below the header. It is now centred on the finger, using the measured container origin and `floatingCardOrigin` in `src/lib/binder/dnd.ts` (2 new tests). The placement code did not change; the bug was there before the upgrade.
+  - `b42d3b6` fix: the first Colour sort in a big binder could restart the app and return to the home page (development only). `colourQueue.ts` loaded `skiaDecode` with `import()`, which downloads a separate bundle in development; Expo reloads the app if the dev server connection has dropped by then (inferred from Expo's code). It now uses `require`. No automated test: Jest can't reproduce it.
+- React Navigation stays at 7.5.5 (user decision, 2026-12-23).
+- Gate after the C5 fixes: `tsc` clean; `npm test` 123 suites, 2416 passed, 1 skipped, 2 todo; lint 0 errors, 43 warnings; iOS export OK with 11 `CREATE TABLE`; doctor 20/20.
+- Timing note: `colourQueue.test.ts` and `resolve.test.ts` can fail when the whole gate runs in parallel on a busy Mac (seen once, 2026-12-22). They pass on their own, so run `npm test` separately from the other checks.
+- Review on 2026-12-23: one code-reviewer and one security-auditor over `master..chore/expo-sdk-58`, with `npm audit --omit=dev` and the cross-spawn advisory checked.
+  - Fixed: lost connections were not recognised. Since SDK 56 the global `fetch` is Expo's, whose errors did not match `isNetworkError`, so the download did not stop after 3 failures and did not say "Connection lost". `getJson`, `postGraphql` and `readCappedJson` (`src/lib/tcgdex/api.ts`, `graphql.ts`) now tag a failed request or body read as `NetworkError`, and `isNetworkError` in `src/db/catalogueSync.ts` checks that class. 5 new tests in `src/db/__tests__/catalogueSync.test.ts` (3 failed before the fix). C3 repeated on screen after the fix: passed (2026-12-23).
+  - Fixed: out-of-date fetch comments.
+  - Fixed: `expo` 58.1.5, `expo-sharing` 58.0.25, `expo-sqlite` 58.0.20, `jest-expo` 58.0.18; `expo install --check` up to date. `app.json` unchanged.
+  - Fixed: plain `npm audit fix` (cross-spawn 7.1.2, semver 6.3.2 and 7.8.6, ws 7.5.16). `npm audit --omit=dev` went from 17 to 14 findings (0 critical, 12 high, 2 moderate), all from `plist` and `minimatch` in build tooling. The critical cross-spawn advisory is not in the production iOS or Android bundles; the vulnerable code runs only on Windows, and the repo has no CI.
+  - Accepted: the `plist` and `minimatch` advisories (only `npm audit fix --force` offers them; wait for Expo). The 4 lint rules stay warnings (backlog #49).
+  - Deferred: a CSV import with a long run of spaces in the device pass (the Hermes speed test is skipped); Android `allowBackup` and `SYSTEM_ALERT_WINDOW` before a store release; the old test count in `docs/architecture.md`.
+  - Gate after the fixes: `tsc` clean; `npm test` 124 suites, 2421 passed, 1 skipped, 2 todo; lint 0 errors, 43 warnings; iOS export OK; `expo install --check` up to date. `expo-doctor` not run.
+- Next: the PR. Not merged yet.
 
 ## Roadmap step 8f: search fixes and template move animation (2026-12-22) — merged as PR #14 (2026-12-22, merge commit `070385b`)
 
@@ -553,36 +591,28 @@ User tested M1+M2 on device and reported five issues; fixes are in:
 
 ## Notable deviations / environment facts
 
-- **On Expo SDK 54 (2026-07-10, user decision; briefly on 56, then user
-  corrected to 54).** The user's App Store Expo Go client is SDK 54; their
-  Xcode (16.4, iOS 17.5 sim runtime only) can't build for their iOS 26.2
-  iPhone, and they chose not to update Xcode. Project pinned to SDK 54 so
-  they can test in Expo Go. **Caveat (user informed): when their Expo Go
-  auto-updates past 54, this SDK stops loading in it** — they may want to
-  disable Expo Go auto-updates. Re-upgrade path: `npx expo install
-  expo@^<target> && npx expo install --fix`, then re-check `app.json`
-  `plugins` (see expo-image note below) — the 57-compatible config is in
-  git history (commit c28cbda and earlier).
-- **`expo-image` has no config plugin on SDK 54** (added later upstream):
-  it must NOT appear in `app.json`'s `plugins` array on this SDK, or
-  `expo export`/`expo start` fails trying to resolve one from its
-  (TS-only, unbuilt) main entry. Re-check this when upgrading SDK again —
-  add it back only if a future SDK's expo-image ships an app.plugin.js.
+- **On Expo SDK 58 (2026-12-22, D53; SDK 54 from 2026-07-10 until then).**
+  Expo Go runs one SDK, and the user's Xcode (16.4, iOS 17.5 sim runtime
+  only) can't build SDK 56 or later natively, so every native library must be
+  exactly the version Expo Go contains. **When the store's Expo Go moves to
+  59, the phone stops opening this build** (auto-updates for it are meant to
+  be off). Upgrade by editing all SDK-tied versions in `package.json` at once,
+  then `rm -rf node_modules && npm install`; `expo install --fix` adds
+  plugins to `app.json`, so it isn't used.
+- **`app.json` plugins:** `expo-image` isn't in the array. It had no config
+  plugin on SDK 54; 58 ships one, but the upgrade left `app.json` unchanged
+  and Expo Go doesn't need it. Revisit with an EAS build.
 - **Reanimated 4.x, not 3**: SDK 54+ requires v4; worklets API unchanged.
   (CLAUDE.md updated to say 4 on 2026-11-17.)
-- Expo SDK 54 (~54.0.13), RN 0.81.5, React 19.1, TS ~5.9.2, drizzle-orm
-  0.45, jest-expo ~54.0.17, reanimated ~4.1.1, gesture-handler ~2.28.
-- **`react-native-worklets` MUST be pinned to exactly 0.5.1, not left to
-  npm's peer-range resolution.** Reanimated 4's peerDependency range is
-  "0.5 - 0.8"; npm picked 0.8.3, which crashed instantly in Expo Go with
-  "Exception in HostFunction" / NativeWorklets / guardedLoadModule — a
-  JS↔native protocol mismatch against the exact native worklets version
-  Expo Go's SDK 54 binary has compiled in (confirmed via
-  `node_modules/expo/bundledNativeModules.json`). Explicit dependency
-  entry `"react-native-worklets": "0.5.1"` in package.json. **Re-check
-  this exact way (read the new expo version's bundledNativeModules.json)
-  on every future SDK upgrade or downgrade — the correct worklets version
-  changes with it and npm won't pick it for you.**
+- Expo SDK 58 (~58.1.5), RN 0.88.2, React 19.3, TS ~6.0.3, drizzle-orm
+  0.45, jest-expo ~58.0.18, Jest ~30.5.2, reanimated 4.7.1, gesture-handler
+  ~3.3.0, Skia 2.14.0.
+- **`react-native-worklets` MUST be pinned to the exact version in
+  `node_modules/expo/bundledNativeModules.json` (0.13.3 on SDK 58), not left
+  to npm's peer-range resolution.** On SDK 54 npm picked a newer version
+  inside Reanimated's range, which crashed instantly in Expo Go with
+  "Exception in HostFunction" (a JS↔native mismatch). Re-check on every SDK
+  change.
 - TS 6 needs explicit `"types": ["jest", "node"]` in tsconfig.
 - Drizzle `.sql` migrations bundle via `babel-plugin-inline-import` +
   metro sourceExts + `babel-preset-expo` as direct devDependency.

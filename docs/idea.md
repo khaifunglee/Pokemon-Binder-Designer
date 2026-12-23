@@ -328,6 +328,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
   vs 21,804 English non-Pocket), landscape orientation, #6–#9.
 - **Physical re-sort:** whether it's practical is judged in the device pass on the user's real binders.
 - **D52. Device pass waits for the Expo SDK upgrade (2026-12-21, amends D44).** The user's phone runs the current Expo Go, which no longer runs SDK 54, so the app can't open on the phone until the SDK is upgraded. Order: 8e (onboarding tour) → any remaining implementation → Expo SDK upgrade → device pass. Until then, testing stays on the iOS Simulator with SDK 54.
+- **D53. Upgrade to SDK 58 now, 59 in January, then the device pass (2026-12-22, amends D12, D44 and D52).** 58 is the current stable release and opens in the phone's Expo Go again, so it goes before device testing, not after it. 59 is a separate small branch once it is stable in early January; the device pass follows it. One SDK per commit, with no feature, schema or backup format change.
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -557,6 +558,13 @@ Each step gets its own plan → approval → tested commits.
     TCGdex doesn't list (e.g. Unlimited, Unlimited Holo) is only on the checklist row's long-press.
     Idea: add "Add variant…" to the picker's sheet, reusing `useVariantMenu`'s add sheet, then place
     the card with the new variant where the binder stores variants. Considered for 8e and deferred.
+48. **Move off `expo-file-system/legacy` before SDK 60** (added 2026-12-22, SDK 58 upgrade). It
+    still ships in SDK 58, is deprecated in 59 and is due for removal in 60. Do it after the SDK 59
+    bump.
+49. **Fix the 41 React Compiler lint warnings** (added 2026-12-22). `eslint-config-expo` 56 added
+    `react-hooks` `immutability`, `purity`, `refs` and `set-state-in-effect`, which report 41
+    problems in working code. They are set to `warn` in `eslint.config.js`; fix them, then restore
+    the default severity.
 
 ### Deferred minors (low risk, from reviews)
 

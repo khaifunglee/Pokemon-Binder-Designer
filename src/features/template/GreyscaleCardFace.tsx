@@ -29,7 +29,7 @@ export function GreyscaleCardFace({ style, ...faceProps }: Props) {
 const styles = StyleSheet.create({
   isolate: { isolation: 'isolate', overflow: 'hidden' },
   desaturate: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#808080',
     mixBlendMode: 'saturation',
   },

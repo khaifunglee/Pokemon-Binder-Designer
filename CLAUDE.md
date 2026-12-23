@@ -19,7 +19,7 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
 
 ## Tech stack (do not substitute without asking)
 
-- React Native + Expo SDK 54 (managed), TypeScript strict
+- React Native + Expo SDK 58 (managed), TypeScript strict
 - Reanimated 4 + react-native-worklets + gesture-handler — ALL animations/gestures on the UI thread
 - @shopify/react-native-skia — page-turn, sleeve and shuffle animations
 - Zustand (app state); expo-sqlite + Drizzle ORM (local DB, single source of truth)
@@ -65,8 +65,9 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
-- Expo SDK upgrade is next: all planned implementation is done (the phone's Expo Go no longer runs SDK 54)
-- Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after the SDK upgrade
+- Expo SDK 58 upgrade built 2026-12-22 on `chore/expo-sdk-58` (checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
+- SDK 59 next, in January
+- Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after SDK 59
 
 ## Out of scope (do not build, do not scaffold)
 
@@ -103,12 +104,11 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - `npm ci` · `npx expo start` · `npx tsc --noEmit` · `npm test` · `npm run lint`
 - `npx drizzle-kit generate` — DB migrations
 - `npx expo export --platform ios` — bundle smoke test (catches Metro resolution errors)
-- `npx expo install --check` — currently flags expo-file-system 19.0.23 vs ~19.0.24 (known)
+- `npx expo install --check` — SDK version alignment check
 
 ## Gotchas
 
 - Never `npm audit fix --force`: it jumps Expo SDK majors and breaks Metro, tsc and Jest.
   Plain `npm audit fix` is safe.
-- SDK 54 is pinned on purpose (Expo Go). The SDK upgrade is scheduled after all implementation and before the device pass. `react-native-worklets` must be EXACTLY the version in
-  `node_modules/expo/bundledNativeModules.json` (0.5.1); re-check on any SDK change.
-- Don't add `expo-image` to `app.json` plugins on SDK 54 (no config plugin; breaks start/export).
+- SDK 58 is pinned on purpose (Expo Go). `react-native-worklets` must be EXACTLY the version in
+  `node_modules/expo/bundledNativeModules.json` (0.13.3); re-check on any SDK change.
