@@ -68,6 +68,7 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
 - SDK 59 next, in January
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after SDK 59
+- Final review of the entire codebase, after the device pass and before any release work: `threat-model`, `security-auditor`, `code-reviewer`, `test-writer`; then doc drift and README (`readme-portfolio`), with screenshots from the user
 
 ## Out of scope (do not build, do not scaffold)
 

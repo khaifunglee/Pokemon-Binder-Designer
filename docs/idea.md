@@ -381,12 +381,15 @@ Each step gets its own plan → approval → tested commits.
 8. **Backlog sweep + device test pass** (D44): 8a fixes (*merged as PR #9*), 8b quick improvements (*merged as PR #10*), 8c
    collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*), then SDK 59 in January and the device pass (D1: mirror capture and physical re-sort on my two real
    binders, plus the 60fps pass using a synthetic 3,000-row import, D17).
-9. **Release track**, unchanged:
-   1. EAS dev build, then SDK upgrade branch (D11, D12).
-   2. Branding (D13).
-   3. TestFlight beta (D14, D15).
-   4. Portfolio assets (D16).
-   5. Public App Store submission.
+9. **Final review before release** (added 2026-12-23), after the device pass and covering the entire
+   codebase: threat model, security audit, code review and test coverage. Then fix doc drift, update
+   the README, and add screenshots to the README and PRs (I take these).
+10. **Release track**, unchanged:
+    1. EAS dev build, then SDK upgrade branch (D11, D12).
+    2. Branding (D13).
+    3. TestFlight beta (D14, D15).
+    4. Portfolio assets (D16).
+    5. Public App Store submission.
 
 ## Open items
 - Store name and branding (D13).
