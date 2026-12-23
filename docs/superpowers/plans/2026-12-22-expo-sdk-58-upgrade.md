@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Execute with superpowers:executing-plans, one Sonnet agent for Tasks 2–6. No per-task reviews (`CLAUDE.md`). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Approved by the user 2026-12-22, including the lint rules as warnings and one Sonnet agent for Tasks 2–6. Not started; Task 1 (backup and Simulator clone) is first.
+**Status:** Approved by the user 2026-12-22, including the lint rules as warnings and one Sonnet agent for Tasks 2–6. Tasks 1–7 are done. Task 8 Step 2 (review) is done, with its fixes applied on 2026-12-23. C3 passed again after the fixes. What remains: the PR.
 
 **Goal:** Move PokéBinder from Expo SDK 54 to 58 so it opens in the phone's Expo Go, with behaviour and data unchanged.
 
