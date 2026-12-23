@@ -1,5 +1,5 @@
 import { truncateText } from '../text';
-import { readCappedJson } from './api';
+import { orNetworkError, readCappedJson } from './api';
 import { SET_CARDS_QUERY } from './queries';
 import type { GqlCard } from './types';
 
@@ -26,12 +26,14 @@ export async function postGraphql<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(GRAPHQL_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-      signal: controller.signal,
-    });
+    const res = await orNetworkError(
+      fetch(GRAPHQL_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query, variables }),
+        signal: controller.signal,
+      }),
+    );
     if (!res.ok) throw new Error(`TCGdex GraphQL failed: ${res.status}`);
     const body = await readCappedJson<GraphqlResponse<T> | null>(res, 'TCGdex GraphQL');
     if (body?.errors && body.errors.length > 0) {
