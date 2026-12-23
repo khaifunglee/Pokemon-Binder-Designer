@@ -314,7 +314,7 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 58** on device
-npm test                  # Jest: 64 suites / 1409 tests, in src/lib/**/__tests__ and src/db/__tests__
+npm test                  # Jest: 124 suites / 2424 tests (2421 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)

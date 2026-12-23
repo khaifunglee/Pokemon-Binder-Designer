@@ -59,13 +59,13 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   (Apply writes in one transaction, refused if the binder changed, then the move animation plays).
 - 60fps on animations; profile on low-end Android, not just the simulator.
 
-## Roadmap (steps 1–8f merged; see `PROGRESS.md`)
+## Roadmap (steps 1–8f and the SDK 58 upgrade merged; see `PROGRESS.md`)
 
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*` (8e: `2026-12-21-step8e*`).
 - 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
-- Expo SDK 58 upgrade built 2026-12-22 on `chore/expo-sdk-58` (checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
+- Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
 - SDK 59 next, in January
 - Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after SDK 59
 

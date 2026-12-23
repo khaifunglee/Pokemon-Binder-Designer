@@ -314,7 +314,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
   other pages are icon and text only. No auto-show for existing installs: the tour runs only on first
   launch (the download screen) and from Settings. The add-card page describes the existing long-press
   variant choice only. Picker "Add variant" was considered and deferred to backlog #47 (2026-12-21).
-  *Built 2026-12-21 on `feat/step8e-onboarding-tour` (8e); not yet merged, Simulator checklist
+  *Built 2026-12-21 on `feat/step8e-onboarding-tour` (8e); merged as PR #13 (2026-12-22). Simulator checklist
   `docs/superpowers/plans/2026-12-21-step8e-simulator-checklist.md`.*
 - **D51. Flexible template rulings (8d, 2026-12-19).** Builder decisions taken while building D47.
   - Natural order puts extras last. `Release order` is the label for the template's canonical order.
@@ -328,7 +328,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
   vs 21,804 English non-Pocket), landscape orientation, #6–#9.
 - **Physical re-sort:** whether it's practical is judged in the device pass on the user's real binders.
 - **D52. Device pass waits for the Expo SDK upgrade (2026-12-21, amends D44).** The user's phone runs the current Expo Go, which no longer runs SDK 54, so the app can't open on the phone until the SDK is upgraded. Order: 8e (onboarding tour) → any remaining implementation → Expo SDK upgrade → device pass. Until then, testing stays on the iOS Simulator with SDK 54.
-- **D53. Upgrade to SDK 58 now, 59 in January, then the device pass (2026-12-22, amends D12, D44 and D52).** 58 is the current stable release and opens in the phone's Expo Go again, so it goes before device testing, not after it. 59 is a separate small branch once it is stable in early January; the device pass follows it. One SDK per commit, with no feature, schema or backup format change.
+- **D53. Upgrade to SDK 58 now, 59 in January, then the device pass (2026-12-22, amends D12, D44 and D52).** 58 is the current stable release and opens in the phone's Expo Go again, so it goes before device testing, not after it. 59 is a separate small branch once it is stable in early January; the device pass follows it. One SDK per commit, with no feature, schema or backup format change. *Merged 2026-12-23 as PR #15 (merge commit `8bb8379`); SDK 59 is next, then the device pass.*
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -379,8 +379,7 @@ Each step gets its own plan → approval → tested commits.
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
    *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
 8. **Backlog sweep + device test pass** (D44): 8a fixes (*merged as PR #9*), 8b quick improvements (*merged as PR #10*), 8c
-   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *built 2026-12-21 on `feat/step8e-onboarding-tour`, not yet merged*), then the
-   SDK upgrade (D52) and the device pass (D1: mirror capture and physical re-sort on my two real
+   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*), then SDK 59 in January and the device pass (D1: mirror capture and physical re-sort on my two real
    binders, plus the 60fps pass using a synthetic 3,000-row import, D17).
 9. **Release track**, unchanged:
    1. EAS dev build, then SDK upgrade branch (D11, D12).

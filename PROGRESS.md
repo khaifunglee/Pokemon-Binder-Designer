@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is built on `chore/expo-sdk-58` (checked on screen: C1–C12, Simulator and phone, 2026-12-23; reviewed 2026-12-23, C3 passed again after the review fixes, not yet merged); then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Expo SDK 58 upgrade (2026-12-22) — built on `chore/expo-sdk-58`, checked on screen 2026-12-23
+## Expo SDK 58 upgrade (2026-12-22) — merged as PR #15 (2026-12-23, merge commit `8bb8379`)
 
 Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: docs/superpowers/plans/2026-12-22-expo-sdk-58-upgrade.md. On-screen checks: docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md (C1–C12). Decision: docs/idea.md D53.
 
@@ -42,9 +42,9 @@ Spec: docs/superpowers/specs/2026-12-22-expo-sdk-58-upgrade-design.md. Plan: doc
   - Fixed: `expo` 58.1.5, `expo-sharing` 58.0.25, `expo-sqlite` 58.0.20, `jest-expo` 58.0.18; `expo install --check` up to date. `app.json` unchanged.
   - Fixed: plain `npm audit fix` (cross-spawn 7.1.2, semver 6.3.2 and 7.8.6, ws 7.5.16). `npm audit --omit=dev` went from 17 to 14 findings (0 critical, 12 high, 2 moderate), all from `plist` and `minimatch` in build tooling. The critical cross-spawn advisory is not in the production iOS or Android bundles; the vulnerable code runs only on Windows, and the repo has no CI.
   - Accepted: the `plist` and `minimatch` advisories (only `npm audit fix --force` offers them; wait for Expo). The 4 lint rules stay warnings (backlog #49).
-  - Deferred: a CSV import with a long run of spaces in the device pass (the Hermes speed test is skipped); Android `allowBackup` and `SYSTEM_ALERT_WINDOW` before a store release; the old test count in `docs/architecture.md`.
+  - Deferred: a CSV import with a long run of spaces in the device pass (the Hermes speed test is skipped); Android `allowBackup` and `SYSTEM_ALERT_WINDOW` before a store release; ~~the old test count in `docs/architecture.md`~~ *Done 2026-12-23 (124 suites / 2424 tests).*
   - Gate after the fixes: `tsc` clean; `npm test` 124 suites, 2421 passed, 1 skipped, 2 todo; lint 0 errors, 43 warnings; iOS export OK; `expo install --check` up to date. `expo-doctor` not run.
-- Next: the PR. Not merged yet.
+- Merged as PR #15 (2026-12-23, merge commit `8bb8379`). Next: SDK 59 in January, then the device pass (D53).
 
 ## Roadmap step 8f: search fixes and template move animation (2026-12-22) — merged as PR #14 (2026-12-22, merge commit `070385b`)
 
@@ -69,7 +69,7 @@ Spec: docs/superpowers/specs/2026-12-21-step8e-onboarding-tour-design.md. Plan: 
 - Tour images: 16 TCGdex card images (about 380 KB) are bundled in `assets/tour-cards/` (credits in its `SOURCES.md`) so the mock-ups show real cards offline; the checklist page shows three real `ChecklistRow`s.
 - No schema change, no migration, no backup change.
 - Verification (implementer's Task 5 run): `tsc` clean; `npm test` 123 suites, 2380 passed, 2 todo (baseline 121 suites / 2368 passed); lint 0 errors, 2 warnings (pre-existing); `npx expo export --platform ios` OK. Not run again in the docs commit.
-- NEEDS SIMULATOR (all of E1–E35 in the checklist): tour during the download, finishing early, download finishing mid-tour, Airplane mode pause and Retry, Settings replay and Skip, reduce-motion stills, iPhone SE fit of all 13 pages, copy accuracy (including the add-card long-press on a card with 2+ variants). Also unchecked: PageGrid and GreyscaleCardFace with null image URIs.
+- Simulator checklist E1–E35 passed before the merge (PR #13). It covered: tour during the download, finishing early, download finishing mid-tour, Airplane mode pause and Retry, Settings replay and Skip, reduce-motion stills, iPhone SE fit of all 13 pages, copy accuracy (including the add-card long-press on a card with 2+ variants). Also unchecked: PageGrid and GreyscaleCardFace with null image URIs.
 - Known minors: the download strip only responds to a tap while paused; after the tour closes on success, one frame may show only the "Card catalogue" title before the app opens.
 
 ## Simulator pass and merge (2026-12-21): steps 8a–8d merged
