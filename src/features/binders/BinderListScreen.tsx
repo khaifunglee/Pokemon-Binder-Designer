@@ -327,8 +327,7 @@ export function BinderListScreen() {
             await createBinder(db, values);
             setCreating(false);
           } catch (e: unknown) {
-            console.warn('[binders] create failed', errorSummary(e));
-            Alert.alert("Couldn't create this binder. Please try again.");
+            alertFailure('[binders] create failed', "Couldn't create this binder", e, 'Please try again.');
           }
         }}
       />

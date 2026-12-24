@@ -20,7 +20,7 @@ import type { OrganizeMovePlan, TemplateMovePlan } from '../../db/movePlan';
 import { applyOrganizePlan, autoOrganize } from '../../db/organize';
 import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
 import { errorSummary } from '../../lib/errorSummary';
-import { isUserFacingError } from '../../lib/userFacingError';
+import { failureMessage } from '../../lib/failureMessage';
 import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
@@ -28,11 +28,6 @@ import { requestColourWork } from '../colour/colourQueue';
 import { strategyLabel } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ResortMoves'>;
-
-/** A service's readable reason (e.g. "Put away your new cards first.") beats the generic text. */
-function failureMessage(error: unknown, fallback: string): string {
-  return isUserFacingError(error) ? error.message : fallback;
-}
 
 interface StepVM extends InstructionText {
   key: string;

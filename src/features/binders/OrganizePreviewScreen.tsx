@@ -28,6 +28,7 @@ import { pageMoves } from '../../lib/binder/pageMoves';
 import { buildPreview, pendingColourNote } from '../../lib/binder/preview';
 import type { PreviewPage, PreviewPocket, PreviewSection } from '../../lib/binder/preview';
 import { errorSummary } from '../../lib/errorSummary';
+import { failureMessage } from '../../lib/failureMessage';
 import { ownedLookupFrom } from '../../lib/template/ownership';
 import type { OwnedLookup } from '../../lib/template/ownership';
 import type { RootStackParamList } from '../../navigation/types';
@@ -320,7 +321,7 @@ export function OrganizePreviewScreen({ route, navigation }: Props) {
         console.warn('[organize] apply failed', errorSummary(e));
         applyingRef.current = false;
         setApplying(false);
-        Alert.alert(SORT_FAILED_TITLE, SORT_FAILED_MESSAGE);
+        Alert.alert(SORT_FAILED_TITLE, failureMessage(e, SORT_FAILED_MESSAGE));
         return;
       }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

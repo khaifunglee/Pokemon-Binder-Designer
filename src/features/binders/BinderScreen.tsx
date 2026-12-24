@@ -71,8 +71,12 @@ function applyStackChange(apply: () => number): void {
   try {
     apply();
   } catch (e) {
-    console.warn('[stacking] change failed', errorSummary(e));
-    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+    alertFailure(
+      '[stacking] change failed',
+      'Stacking not changed',
+      e,
+      'Something went wrong. Your pockets were not changed.',
+    );
   }
 }
 
