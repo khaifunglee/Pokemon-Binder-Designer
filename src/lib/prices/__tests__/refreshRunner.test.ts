@@ -117,6 +117,21 @@ describe('createPriceRefreshRunner', () => {
     expect(inFlight.size).toBe(0);
   });
 
+  it.each([
+    ['mostly failed', (fake: ReturnType<typeof controlledRefresh>) => fake.finishNext({ fetched: 0, failed: 2 })],
+    ['threw', (fake: ReturnType<typeof controlledRefresh>) => fake.failNext()],
+  ])('reports failure when the batch it waited on for another run %s', async (_case, settle) => {
+    const { runner, fake } = makeRunner();
+    void runner.start(['a', 'b']);
+    await flush();
+    runner.cancel();
+    const second = runner.start(['a', 'b']);
+    await flush();
+    settle(fake);
+    await second;
+    expect(runner.state()).toEqual({ running: false, done: 2, total: 2, failed: true });
+  });
+
   it('reloads are coalesced to at most one per coalesceMs', async () => {
     const { runner, reload, fake, advance } = makeRunner();
     const done = runner.start(['a', 'b', 'c', 'd', 'e', 'f', 'g']);

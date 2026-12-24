@@ -18,10 +18,10 @@ export interface PriceRefreshState {
 }
 
 /**
- * Ids whose batch is being fetched, mapped to that batch settling. Share one map between
+ * Ids whose batch is being fetched, mapped to that batch settling (true when it failed). Share one map between
  * runners (e.g. a re-opened screen) so a batch still in flight is waited for, not re-fetched.
  */
-export type InFlightPriceIds = Map<string, Promise<void>>;
+export type InFlightPriceIds = Map<string, Promise<boolean>>;
 
 export interface PriceRefreshRunnerDeps {
   /**
@@ -106,7 +106,7 @@ export function createPriceRefreshRunner(deps: PriceRefreshRunnerDeps): PriceRef
       emit(state);
 
       // Ids an earlier run is still fetching: wait for that batch rather than fetch again.
-      const waits = new Map<Promise<void>, number>();
+      const waits = new Map<Promise<boolean>, number>();
       const own: string[] = [];
       for (const id of stale) {
         const pending = inFlight.get(id);
@@ -120,8 +120,8 @@ export function createPriceRefreshRunner(deps: PriceRefreshRunnerDeps): PriceRef
         if (!isActive()) return;
         const request = deps.refresh(batch);
         const settled = request.then(
-          () => undefined,
-          () => undefined,
+          (result) => isFailedBatch(result, batch.length),
+          () => true,
         );
         for (const id of batch) inFlight.set(id, settled);
         let result: PriceBatchResult;
@@ -154,9 +154,10 @@ export function createPriceRefreshRunner(deps: PriceRefreshRunnerDeps): PriceRef
       }
 
       for (const [pending, count] of waits) {
-        await pending;
+        const batchFailed = await pending;
         if (!isActive()) return;
-        state = { ...state, done: state.done + count };
+        // Those ids still lack fresh prices, so this run must not report success.
+        state = { ...state, done: state.done + count, failed: state.failed || batchFailed };
         emit(state);
       }
     } catch (e) {
