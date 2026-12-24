@@ -24,6 +24,7 @@ import {
   stackVariants,
   unstackVariants,
 } from '../../db/stackingService';
+import { findMoveSource, type MoveSource } from '../../lib/binder/moveSource';
 import { deletePageMessage } from '../../lib/binder/pageOps';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
@@ -137,7 +138,9 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const pager = useBinderPager<PageVM>();
   const { currentPageRef, pagerRef, pagerHeight, flipBy: flipPage, jumpTo } = pager;
-  const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
+  const [moveSource, setMoveSource] = useState<(MoveSource & { cardName: string | null }) | null>(
+    null,
+  );
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   // 1-based number of the page the Move page modal is open for; null = closed.
   const [movingPageNumber, setMovingPageNumber] = useState<number | null>(null);
@@ -219,7 +222,10 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         }
       } catch (e) {
         console.warn('[dnd] drop failed', errorSummary(e));
-        Alert.alert('Card not moved', 'Something went wrong. Your pockets were not changed.');
+        Alert.alert(
+          'Card not moved',
+          isUserFacingError(e) ? e.message : 'Something went wrong. Your pockets were not changed.',
+        );
         return;
       }
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -274,9 +280,15 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   if (!binder) return <View style={styles.container} />;
 
   const executeMoveTo = (target: PocketVM) => {
-    const source = moveSource;
+    const remembered = moveSource;
     setMoveSource(null);
-    if (source) finishSwap(source, target);
+    if (!remembered) return;
+    const source = findMoveSource(pagesRef.current, remembered);
+    if (!source) {
+      Alert.alert('Card not moved', 'This binder changed. Pick the card again.');
+      return;
+    }
+    finishSwap(source, target);
   };
 
   const pageToolFailed = (e: unknown) => {
@@ -356,7 +368,16 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     setSheet({
       title: pocket.cardName ?? 'Pocket',
       options: [
-        { label: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) },
+        {
+          label: 'Move (tap a pocket)',
+          onPress: () =>
+            setMoveSource({
+              slotId: pocket.slot.id,
+              cardId: pocket.slot.cardId,
+              variant: pocket.slot.variant,
+              cardName: pocket.cardName,
+            }),
+        },
         {
           label: colourGroupEntryLabel(db, cardId),
           // OptionSheet runs this after the first sheet has closed, so the second sheet opens cleanly.
@@ -410,7 +431,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
             pocketWidth={pocketWidth}
             gap={GRID_GAP}
             hiddenSlotIds={hiddenSlotIds}
-            highlightSlotId={moveSource?.slot.id ?? null}
+            highlightSlotId={moveSource?.slotId ?? null}
             onPocketPress={onPocketPress}
             onPocketLongPress={pocketMenu}
           />
