@@ -330,6 +330,14 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D52. Device pass waits for the Expo SDK upgrade (2026-12-21, amends D44).** The user's phone runs the current Expo Go, which no longer runs SDK 54, so the app can't open on the phone until the SDK is upgraded. Order: 8e (onboarding tour) → any remaining implementation → Expo SDK upgrade → device pass. Until then, testing stays on the iOS Simulator with SDK 54.
 - **D53. Upgrade to SDK 58 now, 59 in January, then the device pass (2026-12-22, amends D12, D44 and D52).** 58 is the current stable release and opens in the phone's Expo Go again, so it goes before device testing, not after it. 59 is a separate small branch once it is stable in early January; the device pass follows it. One SDK per commit, with no feature, schema or backup format change. *Merged 2026-12-23 as PR #15 (merge commit `8bb8379`); SDK 59 is next, then the device pass.*
 
+### Pre-release review and store name (2026-12-24)
+- **D54. Review and store release prep before SDK 59 and the device pass (2026-12-24, amends the order in D53).** The final whole-codebase review and store release prep move ahead of SDK 59 and the device pass. Both wait for SDK 59, which is due in January. Later SDK 59 and device-pass fixes get their own diff review. The device pass still happens before store submission. An EAS build replaces Expo Go (D11), so an Expo Go update no longer locks the phone out once that build is installed.
+- **D55. iOS first, iPhone only (2026-12-24).** Android comes later. The first release is iPhone-only (`ios.supportsTablet: false`). iPad comes later, once layouts are designed for landscape and resizing.
+- **D56. Store name Grail Pages (2026-12-24, settles the name part of D13).** Store description tagline: "Build your dream binder, page by page". App Store subtitle: "Dream binders, page by page". Bundle id `com.khaifunglee.grailpages`, permanent after the first upload. The icon is still open. Not applied to `app.json` yet. A trademark search has not been done.
+- **D57. Missing price data keeps stored prices (2026-12-24).** A card answered with no TCGplayer block keeps its stored prices and their dates. `price_checked_at` is still stamped, so the card is asked again after 24h. The stats screen dates old prices.
+- **D58. Growth limit and backup pruning (2026-12-24).** A binder may not grow past 80,000 slot rows in total, so every backup stays under 20 MB. The newest manual backup is never pruned. After the first import, the app suggests keeping a backup off the phone, once.
+- **D59. Mega Hyper Rare is full art and Gold (2026-12-24).** It sorts into the Gold colour group, as in the rarity sort.
+
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
 - **Images:** missing for Delta Reign (`me06`) and 30th Classic Collection (`30th-c`), because TCGdex has no image field for them yet; `30th-c` has no images on its server either (→ placeholder).
@@ -346,7 +354,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 
 ---
 
-## Roadmap (in order, 2026-11-22)
+## Roadmap (in order, 2026-11-22; steps 8 to 10 updated 2026-12-24)
 
 Each step gets its own plan → approval → tested commits.
 
@@ -379,20 +387,21 @@ Each step gets its own plan → approval → tested commits.
    with the per-page card-move animation. Also page deletion (D4), rarity (D9) and stale plans (D10).
    *Built 2026-12-17 on `feat/step7-collection-binders` (D34–D43); merged as PR #8 (2026-12-17).*
 8. **Backlog sweep + device test pass** (D44): 8a fixes (*merged as PR #9*), 8b quick improvements (*merged as PR #10*), 8c
-   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*), then SDK 59 in January and the device pass (D1: mirror capture and physical re-sort on my two real
-   binders, plus the 60fps pass using a synthetic 3,000-row import, D17).
-9. **Final review before release** (added 2026-12-23), after the device pass and covering the entire
-   codebase: threat model, security audit, code review and test coverage. Then fix doc drift, update
-   the README, and add screenshots to the README and PRs (I take these).
-10. **Release track**, unchanged:
-    1. EAS dev build, then SDK upgrade branch (D11, D12).
-    2. Branding (D13).
-    3. TestFlight beta (D14, D15).
-    4. Portfolio assets (D16).
-    5. Public App Store submission.
+   collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*). The device pass moved to step 10 (D54).
+9. **Pre-release review and store release prep** (D54, 2026-12-24). The whole-codebase review (threat
+   model, security audit, three code reviews) found 1 Critical and 9 Important findings. Fixes are on
+   `fix/pre-release-review`, not merged and not yet checked on screen. Then: the user's Simulator pass,
+   one review of the fix diff, PR and merge. Release prep branch: rename to Grail Pages (D56), bundle id,
+   icon and splash, in-app "unofficial" notice, privacy policy and App Privacy label check, encryption
+   declaration, `eas.json`, first EAS build, then TestFlight beta (D14, D15). Then doc drift, the README,
+   and screenshots (I take these).
+10. **SDK 59 and the device pass** (January; D53, D54). SDK 59 first, then the device pass (D1: mirror
+    capture and physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row
+    import, D17). The device pass happens before store submission. Then portfolio assets (D16) and
+    public App Store submission.
 
 ## Open items
-- Store name and branding (D13).
+- Store name is settled as Grail Pages (D56). The icon is still open, and a trademark search has not been done (D56).
 - ~~Real export files from Collectr, TCGplayer and pkmnbindr (D6)~~ *TCGplayer and pkmnbindr received 2026-12-08. Collectr needs Pro, so it stays unverified (backlog #17).*
 - A low-end Android device for profiling (D17).
 
@@ -567,6 +576,25 @@ Each step gets its own plan → approval → tested commits.
     `react-hooks` `immutability`, `purity`, `refs` and `set-state-in-effect`, which report 41
     problems in working code. They are set to `warn` in `eslint.config.js`; fix them, then restore
     the default severity.
+50. **Template drag swaps by slot id only** (added 2026-12-24, review). `swapTemplatePockets` finds the
+    two pockets by slot id, so a binder that changes mid-drag can move the wrong card. No card is lost.
+    Re-check the card and variant at drop, as `swapSlotContents` now does.
+51. **"Try again" reruns startup** (added 2026-12-24, review). The error screen's Try again reruns
+    startup, so a background sync could run twice at once. Untested.
+52. **Unused code** (added 2026-12-24, review): `planFromSequence`, unused helpers in `binder/layout.ts`,
+    and `RARITY_BUCKET_COUNT`. Remove them.
+53. **Duplicated helpers** (added 2026-12-24, review). Merge the five "undated sets last" comparisons and
+    the `sameContents` copies into one helper each.
+54. **Synchronous catalogue reads** (added 2026-12-24, review). `listArtists` and `loadSpeciesIndex` are
+    synchronous, and each pocket tick reads the whole binder. Measure on the device pass before changing.
+55. **Master-set pockets from before a top-up** (added 2026-12-24, review). A master set template made
+    before its set's variant top-up keeps dead "normal" pockets.
+56. **Mirror capture on small phones** (added 2026-12-24, review). The keyboard hides the results on
+    small phones.
+57. **iPad layouts** (added 2026-12-24, D55). Layouts for landscape and resizing. Until then the app is
+    iPhone-only.
+58. **Android-only items** (added 2026-12-24, review): hardware back leaves the whole template wizard;
+    a greyscale layer below Android 10; `allowBackup`; `SYSTEM_ALERT_WINDOW`.
 
 ### Deferred minors (low risk, from reviews)
 
