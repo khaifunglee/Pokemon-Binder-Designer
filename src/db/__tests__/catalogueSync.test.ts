@@ -218,7 +218,7 @@ describe('re-syncing a set whose variants were already checked', () => {
     set: { id: 's1' },
     variants: { normal: true },
   });
-  const answerCards = (localIds: string[]) =>
+  const useCardsAnswer = (localIds: string[]) =>
     useFetch(async () => ({
       ok: true,
       status: 200,
@@ -230,13 +230,13 @@ describe('re-syncing a set whose variants were already checked', () => {
     }).at;
 
   it('re-opens the variant top-up when new cards arrive', async () => {
-    answerCards(['001', '002']);
+    useCardsAnswer(['001', '002']);
     await syncSetCards(t.db, 's1');
     expect(variantsCheckedAt()).toBeNull();
   });
 
   it('leaves the set checked when no card is new', async () => {
-    answerCards(['001']);
+    useCardsAnswer(['001']);
     await syncSetCards(t.db, 's1');
     expect(variantsCheckedAt()).toBe(1000);
   });
