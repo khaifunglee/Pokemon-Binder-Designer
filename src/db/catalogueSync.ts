@@ -211,9 +211,9 @@ async function syncSets(
 
 /**
  * Variant top-up for one set: REST details per card, variants from
- * TCGplayer price keys. Prices are discarded (D19). Only cards not checked
- * yet are fetched (a re-opened set fetches all), cards that arrive are
- * applied, and the set is marked checked only when none failed, so a
+ * TCGplayer price keys. applyRestDetails also stores the prices that come
+ * with them. Only cards not checked yet are fetched (a re-opened set fetches
+ * all), cards that arrive are applied, and the set is marked checked only when none failed, so a
  * retry re-fetches just the failures.
  */
 export function topUpSet(db: Db, setId: string): Promise<void> {
