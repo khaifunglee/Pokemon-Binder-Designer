@@ -2,9 +2,9 @@ import { FetchError } from 'expo/src/winter/fetch/FetchErrors';
 
 import { fetchSetBriefs, fetchSetDetail } from '../../lib/tcgdex/api';
 import { GRAPHQL_URL, postGraphql } from '../../lib/tcgdex/graphql';
-import { isNetworkError, runOnboarding } from '../catalogueSync';
+import { isNetworkError, runOnboarding, runVariantTopUp } from '../catalogueSync';
 import { refreshSetRows } from '../ingest';
-import { openTestDb, type TestDb } from './helpers/nodeSqliteDb';
+import { openTestDb, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
 /**
  * Expo's fetch (the global one since SDK 56) rejects with its own FetchError,
@@ -134,5 +134,60 @@ describe('malformed set answers', () => {
   it('drops malformed set briefs', async () => {
     useFetch(async () => json([null, { name: 'no id' }, { id: 'a', name: 'A' }, 'nope']));
     await expect(fetchSetBriefs()).resolves.toEqual([{ id: 'a', name: 'A' }]);
+  });
+});
+
+describe('runVariantTopUp', () => {
+  let t: TestDb;
+  beforeEach(() => {
+    t = openTestDb();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    seedCatalogue(
+      t.raw,
+      [
+        { id: 's1', releaseDate: '2026-01-01' },
+        { id: 's2', releaseDate: '2026-01-01' },
+      ],
+      [
+        { id: 's1-001', setId: 's1', number: '001', name: 'Gone', variants: ['normal'] },
+        { id: 's2-001', setId: 's2', number: '001', name: 'Here', variants: ['normal'] },
+      ],
+    );
+    t.raw.exec('UPDATE sets SET placeholder_flags = 1');
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    t.close();
+  });
+
+  const checkedSetIds = () =>
+    (t.raw.prepare('SELECT id FROM sets WHERE variants_checked_at IS NOT NULL ORDER BY id').all() as {
+      id: string;
+    }[]).map((row) => row.id);
+
+  const cardJson = (id: string) => ({
+    ok: true,
+    status: 200,
+    text: async () => JSON.stringify({ id, set: { id: id.split('-')[0] } }),
+  });
+
+  it('carries on to the next set when a set only unchecked card always gives 404', async () => {
+    useFetch(async (url) =>
+      url.endsWith('s1-001') ? { ok: false, status: 404 } : cardJson(url.split('/').pop() as string),
+    );
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s2']);
+  });
+
+  it('still stops at the first set when the connection is lost', async () => {
+    const fetchMock = useFetch(offlineFetch);
+
+    await runVariantTopUp(t.db);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(checkedSetIds()).toEqual([]);
   });
 });

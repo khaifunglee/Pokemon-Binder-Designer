@@ -158,13 +158,19 @@ export async function pooledSettled<T, R>(
 export interface SettledDetails<T> {
   details: T[];
   failedIds: string[];
+  /** At least one failure never reached an answer (offline, dropped or timed out). */
+  networkFailed: boolean;
 }
 
 function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): SettledDetails<T> {
-  const out: SettledDetails<T> = { details: [], failedIds: [] };
+  const out: SettledDetails<T> = { details: [], failedIds: [], networkFailed: false };
   results.forEach((r, i) => {
-    if (r.status === 'fulfilled') out.details.push(r.value);
-    else out.failedIds.push(ids[i]);
+    if (r.status === 'fulfilled') {
+      out.details.push(r.value);
+      return;
+    }
+    out.failedIds.push(ids[i]);
+    if (r.reason instanceof NetworkError) out.networkFailed = true;
   });
   return out;
 }

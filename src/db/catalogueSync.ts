@@ -221,7 +221,7 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
     .where(eq(cards.setId, setId));
   const unchecked = before.filter((c) => c.prices == null).map((c) => c.id);
   const ids = unchecked.length > 0 ? unchecked : before.map((c) => c.id);
-  const { details, failedIds } = await fetchCardDetailsSettled(ids, (done, total) => {
+  const { details, failedIds, networkFailed } = await fetchCardDetailsSettled(ids, (done, total) => {
     if (done % 10 === 0 || done === total) {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
@@ -246,8 +246,9 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
     }
   }
   for (const [variant, n] of gained) logCatalogue(`${setId} +${variant} on ${n} cards`);
-  // Every request failing is the offline signal for the caller's loop.
-  if (ids.length > 0 && details.length === 0) {
+  // Nothing arriving because the network failed is the offline signal for the caller's loop.
+  // Cards that only ever answer badly (a 404) must not hold back the sets after them.
+  if (details.length === 0 && networkFailed) {
     throw new NetworkError(`variant top-up ${setId}: no card details arrived`);
   }
 }
