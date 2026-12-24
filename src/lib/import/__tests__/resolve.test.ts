@@ -73,6 +73,26 @@ const cards: CardRef[] = [
   { id: 'cel25-11a', name: 'Mew (Alt)', number: '11a', variants: ['holofoil'] },
 ];
 
+describe('matchCardInSet without a number', () => {
+  const byName = (name: string, inSet: CardRef[]) =>
+    matchCardInSet({ name, number: null, variantHint: null, variantRaw: null }, inSet, 'sv1');
+  const card = (id: string, name: string): CardRef => ({ id, name, number: id, variants: ['normal'] });
+
+  it.each([
+    ['Charizard ex', 'Charizard-ex'],
+    ['Nidoran M', 'Nidoran♂'],
+    ["Professor's Research [Professor Sada]", "Professor's Research (Professor Sada)"],
+  ])('matches "%s" to "%s"', (rowName, cardName) => {
+    expect(byName(rowName, [card('1', cardName)])).toMatchObject({ status: 'matched' });
+  });
+
+  it('still reports two cards that share the normalised name', () => {
+    expect(byName('Charizard ex', [card('1', 'Charizard ex'), card('2', 'Charizard-ex')])).toEqual({
+      status: 'ambiguous',
+    });
+  });
+});
+
 describe('matchCardInSet', () => {
   it('matches by normalized number', () => {
     const m = matchCardInSet(

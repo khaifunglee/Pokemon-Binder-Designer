@@ -280,8 +280,9 @@ export function matchCardInSet(
       const byName = candidates.filter((c) => c.name.trim().toLowerCase() === ciName);
       if (byName.length > 0) candidates = byName;
     }
-  } else if (ciName) {
-    candidates = cards.filter((c) => c.name.trim().toLowerCase() === ciName);
+  } else if (row.name !== null) {
+    const wanted = normalizeCardName(row.name);
+    if (wanted !== '') candidates = cards.filter((c) => normalizeCardName(c.name) === wanted);
   }
 
   if (candidates.length === 0) return { status: 'no-card' };
