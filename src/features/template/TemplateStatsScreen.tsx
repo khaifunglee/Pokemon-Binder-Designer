@@ -120,7 +120,7 @@ function StatsHeader({ view, data }: { view: TemplateStatsView; data: TemplateSt
         updatingPrices={updatingPrices}
         progress={progress}
         failed={failed}
-        oldestDate={oldestDate}
+        oldestPriceAt={stats.oldestPriceAt}
       />
     </View>
   );

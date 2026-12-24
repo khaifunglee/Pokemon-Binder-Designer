@@ -1,4 +1,4 @@
-import { stalePriceIds } from '../freshness';
+import { showsOldPriceNote, stalePriceIds } from '../freshness';
 
 const HOUR = 60 * 60 * 1000;
 const TTL = 24 * HOUR;
@@ -42,5 +42,20 @@ describe('stalePriceIds', () => {
 
   it('returns an empty list for no cards', () => {
     expect(stalePriceIds([], now, TTL)).toEqual([]);
+  });
+});
+
+describe('showsOldPriceNote', () => {
+  const state = { refreshing: false, failed: false };
+
+  it('shows once the oldest price is past the TTL', () => {
+    expect(showsOldPriceNote(hoursAgo(25), now, TTL, state)).toBe(true);
+    expect(showsOldPriceNote(hoursAgo(23), now, TTL, state)).toBe(false);
+  });
+
+  it('stays quiet without a price, during a refresh, and after a failed one', () => {
+    expect(showsOldPriceNote(null, now, TTL, state)).toBe(false);
+    expect(showsOldPriceNote(hoursAgo(25), now, TTL, { ...state, refreshing: true })).toBe(false);
+    expect(showsOldPriceNote(hoursAgo(25), now, TTL, { ...state, failed: true })).toBe(false);
   });
 });
