@@ -20,6 +20,16 @@ describe('formatCurrency', () => {
     expect(formatCurrency(9.9, 'EUR')).toMatch(/9\.9/);
   });
 
+  it.each(['JPY', 'KRW'])('shows no decimals for %s', (currency) => {
+    const shown = formatCurrency(1234.56, currency);
+    expect(shown).toMatch(/1,?235/);
+    expect(shown).not.toContain('.');
+  });
+
+  it('keeps two decimals for other currencies', () => {
+    expect(formatCurrency(5, 'USD')).toContain('5.00');
+  });
+
   it('falls back for bogus currency codes', () => {
     expect(formatCurrency(5, 'NOPE')).toBe('NOPE 5.00');
   });
