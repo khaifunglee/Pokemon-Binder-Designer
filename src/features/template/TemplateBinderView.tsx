@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '../../db/client';
 import {
@@ -70,6 +71,7 @@ export function TemplateBinderView({ route, navigation }: Props) {
     pager.currentPage,
   );
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { bottom: safeAreaBottom } = useSafeAreaInsets();
   // Decided once from the scope: set and Pokédex templates render and behave as before.
   const flexible = state ? isFlexibleScope(state.scope) : false;
   const pagesRef = useRef<TemplatePageVM[]>(pages);
@@ -281,7 +283,12 @@ export function TemplateBinderView({ route, navigation }: Props) {
   );
 
   const layout = state?.binder.layout ?? '3x3';
-  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
+  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(
+    layout,
+    windowWidth,
+    windowHeight,
+    safeAreaBottom,
+  );
 
   const removeExtra = useCallback(
     async (slotId: string) => {

@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { db } from '../../db/client';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { deletePickedFileCopy } from '../../db/pickedFileCopy';
+import { bottomSpacing } from '../../lib/bottomSpacing';
 import { errorSummary } from '../../lib/errorSummary';
 import {
   countText,
@@ -89,6 +91,7 @@ export function ImportScreen({ route, navigation }: Props) {
   // Params are omitted entirely when opened from the Checklists tab.
   const binderId = route.params?.binderId;
   const ownedOnly = binderId === undefined;
+  const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
 
   useLayoutEffect(() => {
@@ -239,7 +242,7 @@ export function ImportScreen({ route, navigation }: Props) {
         renderItem={({ item }) => <PreviewRowText row={item} />}
       />
 
-      <View style={styles.actions}>
+      <View style={[styles.actions, { paddingBottom: bottomSpacing(16, insets.bottom) }]}>
         <Pressable style={styles.secondaryBtn} onPress={() => setPhase({ kind: 'idle' })}>
           <Text style={styles.secondaryBtnText}>Back</Text>
         </Pressable>

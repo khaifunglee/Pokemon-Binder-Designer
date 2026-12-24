@@ -7,10 +7,12 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import type { Gesture } from 'react-native-gesture-handler';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import type { SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { bottomSpacing } from '../../lib/bottomSpacing';
 import { exportPageAsPng } from './exportPage';
 import { PageTurnOverlay } from './PageTurnOverlay';
-import { PAGE_PADDING } from './spreadLayout';
+import { FOOTER_BOTTOM_PADDING, PAGE_PADDING } from './spreadLayout';
 
 /** Pager state for one binder screen; pass it to `<BinderPager>`. */
 export interface BinderPagerController<Page> {
@@ -139,6 +141,7 @@ export function BinderPager<Page extends { pageId: string }>({
   onPageToolsPress,
 }: BinderPagerProps<Page>) {
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const {
     currentPage,
     currentPageRef,
@@ -224,7 +227,9 @@ export function BinderPager<Page extends { pageId: string }>({
       </View>
 
       {belowPager}
-      <View style={styles.footer}>
+      <View
+        style={[styles.footer, { paddingBottom: bottomSpacing(FOOTER_BOTTOM_PADDING, insets.bottom) }]}
+      >
         <View style={styles.pageNav}>
           <Pressable
             hitSlop={12}
@@ -283,7 +288,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: PAGE_PADDING,
   },
-  footer: { alignItems: 'center', paddingBottom: 16, gap: 8 },
+  footer: { alignItems: 'center', gap: 8 },
   pageNav: { flexDirection: 'row', alignItems: 'center', gap: 20 },
   shareBtn: { fontSize: 18, color: '#78909c' },
   pageArrow: { fontSize: 26, color: '#e3350d', lineHeight: 28 },

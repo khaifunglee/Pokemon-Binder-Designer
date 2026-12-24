@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isFlexibleTemplateBinder } from '../../db/binderGuards';
 import { db } from '../../db/client';
@@ -19,6 +20,7 @@ import { computeMovePlan } from '../../db/movePlan';
 import type { OrganizeMovePlan, TemplateMovePlan } from '../../db/movePlan';
 import { applyOrganizePlan, autoOrganize } from '../../db/organize';
 import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templateService';
+import { bottomSpacing } from '../../lib/bottomSpacing';
 import { errorSummary } from '../../lib/errorSummary';
 import { failureMessage } from '../../lib/failureMessage';
 import { describeInstruction } from '../../lib/binder/moveText';
@@ -28,6 +30,8 @@ import { requestColourWork } from '../colour/colourQueue';
 import { strategyLabel } from './strategyLabels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ResortMoves'>;
+
+const COMMIT_MARGIN = 14;
 
 interface StepVM extends InstructionText {
   key: string;
@@ -39,6 +43,7 @@ interface StepVM extends InstructionText {
  */
 export function MoveListScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
+  const insets = useSafeAreaInsets();
   const strategy = 'strategy' in route.params ? route.params.strategy : null;
   // Each plan carries what Done needs to apply exactly it: the organize plan snapshot for a
   // strategy, the pockets' fingerprint for template restore.
@@ -249,7 +254,11 @@ export function MoveListScreen({ route, navigation }: Props) {
         }}
       />
       <Pressable
-        style={[styles.commitBtn, (!allDone || committing) && styles.commitBtnOff]}
+        style={[
+          styles.commitBtn,
+          { marginBottom: bottomSpacing(COMMIT_MARGIN, insets.bottom) },
+          (!allDone || committing) && styles.commitBtnOff,
+        ]}
         disabled={!allDone || committing}
         onPress={commit}
       >
@@ -306,7 +315,8 @@ const styles = StyleSheet.create({
   stepTitleDone: { color: '#9ccc9c' },
   stepDetail: { fontSize: 12.5, color: '#888', lineHeight: 17 },
   commitBtn: {
-    margin: 14,
+    marginTop: COMMIT_MARGIN,
+    marginHorizontal: COMMIT_MARGIN,
     backgroundColor: '#e3350d',
     borderRadius: 10,
     paddingVertical: 13,

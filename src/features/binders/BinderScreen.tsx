@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addPages } from '../../db/binders';
 import { db } from '../../db/client';
@@ -141,6 +142,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const { binder, pages } = useBinderSpread(binderId);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { bottom: safeAreaBottom } = useSafeAreaInsets();
   const pager = useBinderPager<PageVM>();
   const { currentPageRef, pagerRef, pagerHeight, flipBy: flipPage, jumpTo } = pager;
   const [moveSource, setMoveSource] = useState<(MoveSource & { cardName: string | null }) | null>(
@@ -215,7 +217,12 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   }, [navigation, binder?.name, binderId, pickStrategy]);
 
   const layout = binder?.layout ?? '3x3';
-  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
+  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(
+    layout,
+    windowWidth,
+    windowHeight,
+    safeAreaBottom,
+  );
 
   const stackingRef = useRef(false);
   stackingRef.current = binder?.variantStacking ?? false;
