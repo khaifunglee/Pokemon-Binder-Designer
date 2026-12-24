@@ -31,8 +31,8 @@ export function parseBackupFileName(
 }
 
 /**
- * Names to delete so the newest `keep` backups remain, plus the newest
- * pre-update backup when it is older than those (so at most `keep + 1`).
+ * Names to delete so the newest `keep` backups remain, plus the newest manual and
+ * the newest pre-update backup when they are older than those (so at most `keep + 2`).
  * Names that do not parse are never candidates, and `protectedName` (e.g. the
  * file being restored) is never returned even when it is old enough to be pruned.
  */
@@ -50,12 +50,14 @@ export function selectForDeletion(
   const protectedPresent = parsed.some((entry) => entry.name === protectedName);
   const candidates = parsed.filter((entry) => entry.name !== protectedName);
   const keepOthers = protectedPresent ? Math.max(keep - 1, 0) : keep;
-  // The newest pre-update backup is the only copy of data from before a
-  // migration, so restores (which each add a pre-restore backup) must never
-  // push it out. It is kept on top of `keep` when it falls outside the newest.
-  const newestPreUpdate = parsed.find((entry) => entry.reason === 'pre-update')?.name;
+  // Restores and updates each add a backup of their own, and must never push out
+  // the newest pre-update one (the only copy of data from before a migration) or
+  // the newest one the user made on purpose. Both are kept on top of `keep` when
+  // they fall outside the newest.
+  const newestOf = (reason: BackupReason) => parsed.find((entry) => entry.reason === reason)?.name;
+  const alwaysKept = new Set([newestOf('manual'), newestOf('pre-update')]);
   return candidates
     .slice(keepOthers)
     .map((entry) => entry.name)
-    .filter((name) => name !== newestPreUpdate);
+    .filter((name) => !alwaysKept.has(name));
 }
