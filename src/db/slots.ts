@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm';
 
+import { UserFacingError } from '../lib/userFacingError';
 import type { Tx } from './appendPages';
 import type { Db } from './client';
+import { assertCollectionBinder } from './binderGuards';
 import { markOwnedSync } from './collectionService';
 import { binders, pages, slots } from './schema';
 import type { SlotRow } from './schema';
@@ -27,6 +29,29 @@ export async function clearSlot(db: Db, slotId: string): Promise<void> {
   });
 }
 
+const POCKET_CHANGED_MESSAGE = 'This binder changed. Pick the card again.';
+
+/**
+ * A drag holds the pocket as it looked at pick-up, but a sort, import or page delete can
+ * land before the drop. Returns the stored row, or throws (rolling the move back) if that
+ * pocket is gone or now holds something else.
+ */
+function readUnchangedPocketSync(tx: Tx, expected: SlotRow): SlotRow {
+  const [stored] = tx.select().from(slots).where(eq(slots.id, expected.id)).all();
+  if (!stored || stored.cardId !== expected.cardId || stored.variant !== expected.variant) {
+    throw new UserFacingError(POCKET_CHANGED_MESSAGE);
+  }
+  const [binder] = tx
+    .select({ kind: binders.kind })
+    .from(pages)
+    .innerJoin(binders, eq(pages.binderId, binders.id))
+    .where(eq(pages.id, stored.pageId))
+    .all();
+  if (!binder) throw new UserFacingError(POCKET_CHANGED_MESSAGE);
+  assertCollectionBinder(binder);
+  return stored;
+}
+
 /**
  * Swap the contents of two pockets (drag & drop onto an occupied slot).
  * Synchronous transaction: an async callback is not atomic on expo-sqlite.
@@ -38,10 +63,12 @@ export function swapSlotContents(db: Db, a: SlotRow, b: SlotRow): void {
     condition,
   });
   db.transaction((tx) => {
-    tx.update(slots).set(contents(b)).where(eq(slots.id, a.id)).run();
-    tx.update(slots).set(contents(a)).where(eq(slots.id, b.id)).run();
-    touchBinderOfPageSync(tx, a.pageId);
-    if (b.pageId !== a.pageId) touchBinderOfPageSync(tx, b.pageId);
+    const storedA = readUnchangedPocketSync(tx, a);
+    const storedB = readUnchangedPocketSync(tx, b);
+    tx.update(slots).set(contents(storedB)).where(eq(slots.id, storedA.id)).run();
+    tx.update(slots).set(contents(storedA)).where(eq(slots.id, storedB.id)).run();
+    touchBinderOfPageSync(tx, storedA.pageId);
+    if (storedB.pageId !== storedA.pageId) touchBinderOfPageSync(tx, storedB.pageId);
   });
 }
 
@@ -50,16 +77,19 @@ export function swapSlotContents(db: Db, a: SlotRow, b: SlotRow): void {
  * another variant of the same card. The target keeps its variant and the
  * source variant shows as its badge, so it is marked owned whatever the
  * "placing marks owned" setting says; otherwise it would vanish.
+ * The target is checked too: emptying into a pocket that changed would lose the card.
  */
-export function mergeSlotVariant(db: Db, source: SlotRow): void {
+export function mergeSlotVariant(db: Db, source: SlotRow, target: SlotRow): void {
   const { cardId, variant } = source;
   if (cardId === null || variant === null) return;
   db.transaction((tx) => {
+    const storedSource = readUnchangedPocketSync(tx, source);
+    readUnchangedPocketSync(tx, target);
     tx.update(slots)
       .set({ cardId: null, variant: null, condition: null })
-      .where(eq(slots.id, source.id))
+      .where(eq(slots.id, storedSource.id))
       .run();
     markOwnedSync(tx, [{ cardId, variant, spares: false }]);
-    touchBinderOfPageSync(tx, source.pageId);
+    touchBinderOfPageSync(tx, storedSource.pageId);
   });
 }

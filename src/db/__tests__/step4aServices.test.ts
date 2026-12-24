@@ -392,7 +392,7 @@ describe('drag-merge and swap', () => {
     seedBinder(t.raw, 'b1', 1, true);
     fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
     fillSlot(t.raw, slotId('b1', 0, 1), 'c1', 'reverseHolofoil');
-    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)));
+    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)), slotVm(slotId('b1', 0, 0)));
     expect(binderPockets(t.raw, 'b1').slice(0, 2)).toEqual([
       { id: slotId('b1', 0, 0), card_id: 'c1', variant: 'normal' },
       { id: slotId('b1', 0, 1), card_id: null, variant: null },
@@ -404,14 +404,14 @@ describe('drag-merge and swap', () => {
     seedBinder(t.raw, 'b1', 1, true);
     fillSlot(t.raw, slotId('b1', 0, 1), 'c1', 'reverseHolofoil');
     own(t.raw, 'c1', 'reverseHolofoil', true);
-    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)));
+    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)), slotVm(slotId('b1', 0, 0)));
     expect(collectionRows(t.raw)).toEqual([{ card_id: 'c1', variant: 'reverseHolofoil', has_spares: 1 }]);
   });
 
   it('merge of a null-variant source changes nothing', () => {
     seedBinder(t.raw, 'b1', 1, true);
     fillSlot(t.raw, slotId('b1', 0, 1), 'c1', null);
-    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)));
+    mergeSlotVariant(t.db, slotVm(slotId('b1', 0, 1)), slotVm(slotId('b1', 0, 0)));
     expect(binderPockets(t.raw, 'b1')[1]).toMatchObject({ card_id: 'c1', variant: null });
     expect(collectionRows(t.raw)).toEqual([]);
   });
@@ -423,6 +423,77 @@ describe('drag-merge and swap', () => {
     expect(slotRow(slotId('b1', 0, 5))).toMatchObject({ card_id: 'c1', variant: 'normal' });
     expect(slotRow(slotId('b1', 0, 0))).toMatchObject({ card_id: null });
     expect(collectionRows(t.raw)).toEqual([]);
+  });
+});
+
+describe('stale pocket moves (the UI picked a card up before the binder changed)', () => {
+  const changed = 'This binder changed. Pick the card again.';
+
+  it('refuses a swap when a re-sort changed the source between pick-up and drop', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    const source = slotVm(slotId('b1', 0, 0));
+    const target = slotVm(slotId('b1', 0, 5));
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c2', 'holofoil');
+    const before = binderPockets(t.raw, 'b1');
+
+    expect(() => swapSlotContents(t.db, source, target)).toThrow(changed);
+    expect(binderPockets(t.raw, 'b1')).toEqual(before);
+  });
+
+  it('refuses a swap when the source page was deleted', () => {
+    seedBinder(t.raw, 'b1', 2, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 1, 0), 'c2', 'holofoil');
+    const source = slotVm(slotId('b1', 0, 0));
+    const target = slotVm(slotId('b1', 1, 0));
+    t.raw.prepare('DELETE FROM pages WHERE id = ?').run('b1-p0');
+    const before = binderPockets(t.raw, 'b1');
+
+    expect(() => swapSlotContents(t.db, source, target)).toThrow(changed);
+    expect(binderPockets(t.raw, 'b1')).toEqual(before);
+  });
+
+  it('refuses a merge when the source changed', () => {
+    seedBinder(t.raw, 'b1', 1, true);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 1), 'c1', 'reverseHolofoil');
+    const source = slotVm(slotId('b1', 0, 1));
+    const target = slotVm(slotId('b1', 0, 0));
+    fillSlot(t.raw, slotId('b1', 0, 1), 'c2', 'holofoil');
+    const before = binderPockets(t.raw, 'b1');
+
+    expect(() => mergeSlotVariant(t.db, source, target)).toThrow(changed);
+    expect(binderPockets(t.raw, 'b1')).toEqual(before);
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('refuses a merge when the target changed, so the source card is not lost', () => {
+    seedBinder(t.raw, 'b1', 1, true);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 1), 'c1', 'reverseHolofoil');
+    const source = slotVm(slotId('b1', 0, 1));
+    const target = slotVm(slotId('b1', 0, 0));
+    fillSlot(t.raw, slotId('b1', 0, 0), null, null);
+    const before = binderPockets(t.raw, 'b1');
+
+    expect(() => mergeSlotVariant(t.db, source, target)).toThrow(changed);
+    expect(binderPockets(t.raw, 'b1')).toEqual(before);
+    expect(collectionRows(t.raw)).toEqual([]);
+  });
+
+  it('swaps both pockets, condition included, using the stored values', () => {
+    seedBinder(t.raw, 'b1', 1, false);
+    fillSlot(t.raw, slotId('b1', 0, 0), 'c1', 'normal');
+    fillSlot(t.raw, slotId('b1', 0, 1), 'c2', 'holofoil');
+    const source = slotVm(slotId('b1', 0, 0));
+    const target = slotVm(slotId('b1', 0, 1));
+    t.raw.prepare("UPDATE slots SET condition = 'LP' WHERE id = ?").run(source.id);
+
+    swapSlotContents(t.db, source, target);
+
+    expect(slotRow(source.id)).toMatchObject({ card_id: 'c2', variant: 'holofoil', condition: null });
+    expect(slotRow(target.id)).toMatchObject({ card_id: 'c1', variant: 'normal', condition: 'LP' });
   });
 });
 

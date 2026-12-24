@@ -213,7 +213,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
       });
       try {
         if (drop === 'merge') {
-          mergeSlotVariant(db, source.slot);
+          mergeSlotVariant(db, source.slot, target.slot);
         } else {
           swapSlotContents(db, source.slot, target.slot);
         }
