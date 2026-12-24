@@ -50,7 +50,7 @@ Tags:
 
 ## First import and Backups (B12)
 
-- [ ] **R18. First import offers Open Backups.** Remove the app from the Simulator and install it again, so this is a fresh install. Import one CSV. On the completion message, expect one extra sentence about saving a backup off the phone, with the buttons Later and Open Backups. Tap Open Backups. Expect: the import screen closes and the Backups screen opens. This is the most important check.
+- [ ] **R18. First import offers Open Backups.** Do this one last: it erases the binders on the Simulator, so export a backup first if you want them. In Expo Go, removing the app means removing Expo Go. Remove the app from the Simulator and install it again, so this is a fresh install. Import one CSV. On the completion message, expect one extra sentence about saving a backup off the phone, with the buttons Later and Open Backups. Tap Open Backups. Expect: the import screen closes and the Backups screen opens. This is the most important check.
 - [ ] **R19. Second import shows only OK.** Import a second CSV. Expect: the completion message has only an OK button, and no backup sentence.
 - [ ] **R20. Backups note.** Open Backups from Settings. Read the note. Expect: no mention of Expo Go.
 

@@ -121,7 +121,7 @@ TCG Pocket filtering, sync planning, variant merging).
 - **Variants merged from sources, never guessed.**
   TCGdex's variant flags are placeholders ("normal only") for some whole sets, so [`mergeVariants`](src/lib/tcgdex/variants.ts) combines the flags, the TCGplayer price keys, variants the user added by hand, and variants already owned or placed. Real price data beats a placeholder flag, but nothing is inferred, and a variant the user owns is never dropped by a re-sync.
 - **Ownership stored apart from placement.**
-  The `collection` table (card + variant → owned quantity, plus a spares flag) records what you own, independently of which pockets a card sits in. Checklists, import and stats stay correct even when a card isn't in any binder. Prices are stored in USD and converted only at display time.
+  The `collection` table (one row per owned card + variant, with a spares flag) records what you own, independently of which pockets a card sits in. Checklists, import and stats stay correct even when a card isn't in any binder. Prices are stored in USD and converted only at display time.
 
 ## Security
 

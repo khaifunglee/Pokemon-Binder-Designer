@@ -166,7 +166,7 @@ sample backup. New user data must also be added to the backup
 `upgrades.test.ts` fails if an entry is missing, and `validate.test.ts` fails if the
 validator's column lists drift from `src/db/schema.ts`.
 
-**Growth cap:** a binder may not grow past 80,000 slot rows (`MAX_GROWN_SLOT_ROWS`, `src/lib/import/limits.ts`), so every backup stays under its 20 MB restore limit. `assertGrowthFitsSync` (`src/db/appendPages.ts`) checks it before binder create, add pages, duplicate and template growth; `appendPagesForSlotsSync` checks it for import, collection sort apply and unstacking.
+**Growth cap:** all binders together may not grow past 80,000 slot rows (`MAX_GROWN_SLOT_ROWS`, `src/lib/import/limits.ts`), so every backup stays under its 20 MB restore limit. `assertGrowthFitsSync` (`src/db/appendPages.ts`) checks it before binder create, add pages, duplicate and template growth; `appendPagesForSlotsSync` checks it for import, collection sort apply and unstacking.
 
 ## 4. Data flow
 

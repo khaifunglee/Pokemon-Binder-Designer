@@ -335,7 +335,7 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D55. iOS first, iPhone only (2026-12-24).** Android comes later. The first release is iPhone-only (`ios.supportsTablet: false`). iPad comes later, once layouts are designed for landscape and resizing.
 - **D56. Store name Grail Pages (2026-12-24, settles the name part of D13).** Store description tagline: "Build your dream binder, page by page". App Store subtitle: "Dream binders, page by page". Bundle id `com.khaifunglee.grailpages`, permanent after the first upload. The icon is still open. Not applied to `app.json` yet. A trademark search has not been done.
 - **D57. Missing price data keeps stored prices (2026-12-24).** A card answered with no TCGplayer block keeps its stored prices and their dates. `price_checked_at` is still stamped, so the card is asked again after 24h. The stats screen dates old prices.
-- **D58. Growth limit and backup pruning (2026-12-24).** A binder may not grow past 80,000 slot rows in total, so every backup stays under 20 MB. The newest manual backup is never pruned. After the first import, the app suggests keeping a backup off the phone, once.
+- **D58. Growth limit and backup pruning (2026-12-24).** All binders together may not grow past 80,000 pockets, so every backup stays under 20 MB. The newest manual backup is never pruned. After the first import, the app suggests keeping a backup off the phone, once.
 - **D59. Mega Hyper Rare is full art and Gold (2026-12-24).** It sorts into the Gold colour group, as in the rarity sort.
 
 ### Device test results (2026-11-22, iOS Simulator)
