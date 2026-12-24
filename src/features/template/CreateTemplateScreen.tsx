@@ -1,6 +1,16 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import type { HostInstance } from 'react-native';
 
 import { db } from '../../db/client';
 import { BINDER_LAYOUTS } from '../../db/schema';
@@ -36,6 +46,9 @@ export function CreateTemplateScreen({ navigation }: Props) {
   const [name, setName] = useState('');
   const [layout, setLayout] = useState<BinderLayout>('3x3');
   const [creating, setCreating] = useState(false);
+  // The header's height: KeyboardAvoidingView measures from its parent, the keyboard from the screen.
+  const [screenTop, setScreenTop] = useState(0);
+  const screenRef = useRef<HostInstance>(null);
 
   const handleScopeChange = useCallback((next: TemplateScope | null, displayName?: string) => {
     setScope(next);
@@ -74,101 +87,115 @@ export function CreateTemplateScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={styles.screen}>
-      {step === 'type' && (
-        <View style={styles.body}>
-          <Text style={styles.heading}>What should this binder cover?</Text>
-          {TYPE_CHOICES.map((choice) => (
-            <Pressable
-              key={choice.type}
-              style={styles.choice}
-              onPress={() => {
-                setScopeType(choice.type);
-                setScope(null);
-                setStep('scope');
-              }}
-            >
-              <Text style={styles.choiceTitle}>{choice.title}</Text>
-              <Text style={styles.choiceBlurb}>{choice.blurb}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-
-      {step === 'scope' && (
-        <View style={styles.flex}>
-          <View style={styles.flex}>
-            {scopeType === 'set' && <SetScopePicker onChange={handleScopeChange} />}
-            {scopeType === 'pokedex' && <PokedexScopePicker onChange={handleScopeChange} />}
-            {scopeType === 'artist' && <ArtistScopePicker onChange={handleScopeChange} />}
-            {scopeType === 'pokemon' && <PokemonScopePicker onChange={handleScopeChange} />}
-          </View>
-          <View style={styles.footer}>
-            <Pressable style={styles.secondaryButton} onPress={goBack}>
-              <Text style={styles.secondaryText}>Back</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.primaryButton, !scope && styles.disabled]}
-              disabled={!scope}
-              onPress={() => {
-                if (!scope) return;
-                setName(scopeLabel(scope, chosenSetName));
-                setStep('name');
-              }}
-            >
-              <Text style={styles.primaryText}>Next</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {step === 'name' && (
-        <View style={styles.body}>
-          <Text style={styles.heading}>Name and layout</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Binder name"
-            maxLength={60}
-          />
-          <Text style={styles.label}>Pocket layout</Text>
-          <View style={pickerStyles.segmentRow}>
-            {BINDER_LAYOUTS.map((option) => (
+    <View
+      ref={screenRef}
+      style={styles.screen}
+      onLayout={() => screenRef.current?.measureInWindow((_x, y) => setScreenTop(y))}
+    >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={screenTop}
+      >
+        {step === 'type' && (
+          <ScrollView contentContainerStyle={styles.body}>
+            <Text style={styles.heading}>What should this binder cover?</Text>
+            {TYPE_CHOICES.map((choice) => (
               <Pressable
-                key={option}
-                style={[pickerStyles.segment, layout === option && pickerStyles.segmentSelected]}
-                onPress={() => setLayout(option)}
+                key={choice.type}
+                style={styles.choice}
+                onPress={() => {
+                  setScopeType(choice.type);
+                  setScope(null);
+                  setStep('scope');
+                }}
               >
-                <Text
-                  style={[
-                    pickerStyles.segmentText,
-                    layout === option && pickerStyles.segmentTextSelected,
-                  ]}
-                >
-                  {option}
-                </Text>
+                <Text style={styles.choiceTitle}>{choice.title}</Text>
+                <Text style={styles.choiceBlurb}>{choice.blurb}</Text>
               </Pressable>
             ))}
+          </ScrollView>
+        )}
+
+        {step === 'scope' && (
+          <View style={styles.flex}>
+            <View style={styles.flex}>
+              {scopeType === 'set' && <SetScopePicker onChange={handleScopeChange} />}
+              {scopeType === 'pokedex' && <PokedexScopePicker onChange={handleScopeChange} />}
+              {scopeType === 'artist' && <ArtistScopePicker onChange={handleScopeChange} />}
+              {scopeType === 'pokemon' && <PokemonScopePicker onChange={handleScopeChange} />}
+            </View>
+            <View style={styles.footer}>
+              <Pressable style={styles.secondaryButton} onPress={goBack}>
+                <Text style={styles.secondaryText}>Back</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.primaryButton, !scope && styles.disabled]}
+                disabled={!scope}
+                onPress={() => {
+                  if (!scope) return;
+                  setName(scopeLabel(scope, chosenSetName));
+                  setStep('name');
+                }}
+              >
+                <Text style={styles.primaryText}>Next</Text>
+              </Pressable>
+            </View>
           </View>
-          <Text style={styles.note}>Pages are added automatically to fit every card.</Text>
-          <View style={styles.footerInline}>
-            <Pressable style={styles.secondaryButton} onPress={goBack} disabled={creating}>
-              <Text style={styles.secondaryText}>Back</Text>
-            </Pressable>
-            <Pressable
-              style={[
-                styles.primaryButton,
-                (cleanBinderName(name).length === 0 || creating) && styles.disabled,
-              ]}
-              disabled={cleanBinderName(name).length === 0 || creating}
-              onPress={() => void create()}
-            >
-              <Text style={styles.primaryText}>{creating ? 'Creating…' : 'Create'}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+        )}
+
+        {step === 'name' && (
+          <ScrollView
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
+            <Text style={styles.heading}>Name and layout</Text>
+            <TextInput
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder="Binder name"
+              maxLength={60}
+            />
+            <Text style={styles.label}>Pocket layout</Text>
+            <View style={pickerStyles.segmentRow}>
+              {BINDER_LAYOUTS.map((option) => (
+                <Pressable
+                  key={option}
+                  style={[pickerStyles.segment, layout === option && pickerStyles.segmentSelected]}
+                  onPress={() => setLayout(option)}
+                >
+                  <Text
+                    style={[
+                      pickerStyles.segmentText,
+                      layout === option && pickerStyles.segmentTextSelected,
+                    ]}
+                  >
+                    {option}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.note}>Pages are added automatically to fit every card.</Text>
+            <View style={styles.footerInline}>
+              <Pressable style={styles.secondaryButton} onPress={goBack} disabled={creating}>
+                <Text style={styles.secondaryText}>Back</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.primaryButton,
+                  (cleanBinderName(name).length === 0 || creating) && styles.disabled,
+                ]}
+                disabled={cleanBinderName(name).length === 0 || creating}
+                onPress={() => void create()}
+              >
+                <Text style={styles.primaryText}>{creating ? 'Creating…' : 'Create'}</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        )}
+      </KeyboardAvoidingView>
     </View>
   );
 }

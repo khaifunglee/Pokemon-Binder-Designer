@@ -96,6 +96,7 @@ export function PokemonScopePicker({ onChange }: Props) {
         data={visibleSpecies}
         keyExtractor={(entry) => String(entry.dex)}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         renderItem={({ item }) => (
           <Pressable
             style={[styles.row, selected?.dex === item.dex && styles.rowSelected]}

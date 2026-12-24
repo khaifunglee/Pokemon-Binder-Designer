@@ -58,6 +58,7 @@ export function ArtistScopePicker({ onChange }: Props) {
         data={visibleArtists}
         keyExtractor={(entry) => entry.key}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         renderItem={({ item }) => (
           <Pressable
             style={[styles.row, selectedKey === item.key && styles.rowSelected]}
