@@ -63,8 +63,10 @@ export function cardImageUris(base: string | undefined): {
   return { small: `${base}/low.webp`, large: `${base}/high.webp` };
 }
 
+/** Null unless the built URL is on the TCGdex asset host: these are loaded as images. */
 export function setAssetUri(base: string | undefined): string | null {
-  return base ? `${base}.webp` : null;
+  const uri = base ? `${base}.webp` : null;
+  return uri && isAllowedImageUrl(uri) ? uri : null;
 }
 
 /** Printed variants from TCGdex's explicit flags; never empty. */

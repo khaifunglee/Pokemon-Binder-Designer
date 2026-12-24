@@ -1,8 +1,9 @@
 import { FetchError } from 'expo/src/winter/fetch/FetchErrors';
 
-import { fetchSetDetail } from '../../lib/tcgdex/api';
+import { fetchSetBriefs, fetchSetDetail } from '../../lib/tcgdex/api';
 import { GRAPHQL_URL, postGraphql } from '../../lib/tcgdex/graphql';
 import { isNetworkError, runOnboarding } from '../catalogueSync';
+import { refreshSetRows } from '../ingest';
 import { openTestDb, type TestDb } from './helpers/nodeSqliteDb';
 
 /**
@@ -88,4 +89,50 @@ describe('runOnboarding', () => {
     const cardRequests = fetchMock.mock.calls.filter(([url]) => url === GRAPHQL_URL);
     expect(cardRequests.length).toBeLessThan(setIds.length);
   }, 15_000);
+});
+
+describe('malformed set answers', () => {
+  let t: TestDb;
+  beforeEach(() => {
+    t = openTestDb();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    t.close();
+  });
+
+  const json = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+  const good = (id: string) => ({
+    id,
+    name: `Set ${id}`,
+    cardCount: { total: 1, official: 1 },
+    releaseDate: '2026-01-01',
+    serie: { id: 'x', name: 'X' },
+    cards: [],
+  });
+
+  it.each([
+    ['null', null],
+    ['no cardCount', { ...good('bad'), cardCount: undefined }],
+    ['no name', { ...good('bad'), name: undefined }],
+    ['the wrong id', good('other')],
+  ])('skips a set that answers with %s and keeps the good ones', async (_case, bad) => {
+    useFetch(async (url) => {
+      const id = url.split('/').pop() as string;
+      return json(id === 'bad' ? bad : good(id));
+    });
+
+    await expect(refreshSetRows(t.db, ['a', 'bad', 'b'])).resolves.toBe(2);
+
+    const stored = t.raw.prepare('SELECT id FROM sets ORDER BY id').all() as { id: string }[];
+    expect(stored.map((row) => row.id)).toEqual(['a', 'b']);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('bad'));
+  });
+
+  it('drops malformed set briefs', async () => {
+    useFetch(async () => json([null, { name: 'no id' }, { id: 'a', name: 'A' }, 'nope']));
+    await expect(fetchSetBriefs()).resolves.toEqual([{ id: 'a', name: 'A' }]);
+  });
 });

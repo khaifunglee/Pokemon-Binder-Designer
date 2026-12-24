@@ -1,3 +1,4 @@
+import { isValidSetBrief } from './setGuard';
 import type { DexCardDetail, DexSeriesDetail, DexSetBrief, DexSetDetail } from './types';
 
 const BASE_URL = 'https://api.tcgdex.net/v2/en';
@@ -62,8 +63,11 @@ async function getJson<T>(path: string): Promise<T> {
   }
 }
 
-export function fetchSetBriefs(): Promise<DexSetBrief[]> {
-  return getJson<DexSetBrief[]>('/sets');
+/** The set list, without entries too malformed to ask for. */
+export async function fetchSetBriefs(): Promise<DexSetBrief[]> {
+  const briefs = await getJson<unknown>('/sets');
+  if (!Array.isArray(briefs)) throw new Error('TCGdex /sets did not answer with a list');
+  return briefs.filter(isValidSetBrief);
 }
 
 /**

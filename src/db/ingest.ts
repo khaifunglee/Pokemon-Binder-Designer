@@ -8,6 +8,7 @@ import {
 } from '../lib/tcgdex/api';
 import { isKnownNonPocketSet, POCKET_SERIES_ID, selectSetsToFetch } from '../lib/tcgdex/filter';
 import { deriveVariants, extractPrices, mapSetDetail } from '../lib/tcgdex/mappers';
+import { isValidSetDetail } from '../lib/tcgdex/setGuard';
 import type { DexCardDetail } from '../lib/tcgdex/types';
 import { mergeVariants, priceVariants } from '../lib/tcgdex/variants';
 import type { Db } from './client';
@@ -68,14 +69,21 @@ export async function ingestSets(db: Db): Promise<number> {
 }
 
 /**
- * Fetch REST set details and upsert the ones that arrive and name a
- * non-Pocket series. One bad set is logged and retried next sync instead
- * of failing the whole listing (and trapping onboarding).
+ * Fetch REST set details and upsert the ones that arrive, are well formed and
+ * name a non-Pocket series. A failed or malformed set is logged by id, left out
+ * of the returned count and retried next sync, instead of failing the whole
+ * listing (and trapping onboarding).
  */
 export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> {
   const { details, failedIds } = await fetchSetDetailsSettled(setIds);
-  if (failedIds.length > 0) warnCatalogue(`set details failed for ${failedIds.join(', ')}`);
-  const kept = details.filter(isKnownNonPocketSet);
+  // Details arrive in request order with the failures left out.
+  const answeredIds = setIds.filter((id) => !failedIds.includes(id));
+  const malformedIds = answeredIds.filter((id, i) => !isValidSetDetail(details[i], id));
+  const badIds = [...failedIds, ...malformedIds];
+  if (badIds.length > 0) warnCatalogue(`set details failed for ${badIds.join(', ')}`);
+  const kept = details
+    .filter((detail, i) => isValidSetDetail(detail, answeredIds[i]))
+    .filter(isKnownNonPocketSet);
   await upsertSets(db, kept.map(mapSetDetail));
   return kept.length;
 }
