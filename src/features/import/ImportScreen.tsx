@@ -6,7 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
@@ -31,6 +31,7 @@ import {
   skipBreakdownText,
 } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
+import { previewSections, type PreviewRow } from '../../lib/import/previewSections';
 import type { ImportFormat, ParsedImport } from '../../lib/import/types';
 import { variantLabel } from '../cards/variantLabels';
 import { isUserFacingError } from '../../lib/userFacingError';
@@ -59,6 +60,30 @@ type Phase =
   | { kind: 'resolving' }
   | { kind: 'preview'; format: ImportFormat; resolution: ImportResolution; skipped: ParsedImport['skipped'] }
   | { kind: 'applying' };
+
+function PreviewRowText({ row }: { row: PreviewRow }) {
+  if (row.kind === 'problem') {
+    return (
+      <Text style={styles.problemRow}>
+        line {row.problem.line}: {displayCsvText(row.problem.detail)}
+      </Text>
+    );
+  }
+  const m = row.match;
+  if (row.kind === 'warning') {
+    return (
+      <Text style={styles.warningRow}>
+        {m.cardName}: imported as {variantLabel(m.variant)}, because &quot;
+        {displayCsvText(m.variantWarning?.requested ?? '')}&quot; isn&apos;t listed for this card
+      </Text>
+    );
+  }
+  return (
+    <Text style={styles.matchRow}>
+      {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
+    </Text>
+  );
+}
 
 export function ImportScreen({ route, navigation }: Props) {
   // Params are omitted entirely when opened from the Checklists tab.
@@ -183,7 +208,6 @@ export function ImportScreen({ route, navigation }: Props) {
 
   const { resolution, format, skipped } = phase;
   const skipText = skipBreakdownText(skipped);
-  const variantWarnings = resolution.matched.filter((m) => m.variantWarning !== null);
   const distinctPrints = new Set(resolution.matched.map((m) => `${m.cardId}::${m.variant}`)).size;
   const totalCards = resolution.matched.reduce((n, m) => n + m.row.quantity, 0);
 
@@ -203,36 +227,17 @@ export function ImportScreen({ route, navigation }: Props) {
         </Text>
       </View>
 
-      <ScrollView style={styles.scroll}>
-        {resolution.problems.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Won&apos;t be imported</Text>
-            {resolution.problems.map((p) => (
-              <Text key={`p-${p.line}`} style={styles.problemRow}>
-                line {p.line}: {displayCsvText(p.detail)}
-              </Text>
-            ))}
-          </>
+      {/* Virtualised: a file can have 20,000 rows. */}
+      <SectionList
+        style={styles.scroll}
+        sections={previewSections(resolution)}
+        keyExtractor={(row) => row.key}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.sectionHeader}>{section.title}</Text>
         )}
-        {variantWarnings.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Imported with a different variant</Text>
-            {variantWarnings.map((m) => (
-              <Text key={`w-${m.row.line}-${m.cardId}`} style={styles.warningRow}>
-                {m.cardName}: imported as {variantLabel(m.variant)}, because &quot;
-                {displayCsvText(m.variantWarning?.requested ?? '')}&quot; isn&apos;t listed for
-                this card
-              </Text>
-            ))}
-          </>
-        )}
-        <Text style={styles.sectionHeader}>Will be imported</Text>
-        {resolution.matched.map((m) => (
-          <Text key={`m-${m.row.line}-${m.cardId}`} style={styles.matchRow}>
-            {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
-          </Text>
-        ))}
-      </ScrollView>
+        renderItem={({ item }) => <PreviewRowText row={item} />}
+      />
 
       <View style={styles.actions}>
         <Pressable style={styles.secondaryBtn} onPress={() => setPhase({ kind: 'idle' })}>
