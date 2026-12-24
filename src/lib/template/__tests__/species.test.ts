@@ -41,6 +41,12 @@ describe('cleanSpeciesName', () => {
 });
 
 describe('buildSpeciesIndex', () => {
+  it('lists a card once when it repeats a dex number', () => {
+    const index = buildSpeciesIndex([card({ id: 'pair', dexIds: [25, 25] })]);
+    expect(index.cardIdsByDex.get(25)).toEqual(['pair']);
+    expect(index.nameByDex.get(25)).toBe('Pikachu');
+  });
+
   it('lists a multi-dex card under every dex number', () => {
     const index = buildSpeciesIndex([
       card({ id: 'tag', name: 'Pikachu & Eevee GX', dexIds: [25, 133] }),

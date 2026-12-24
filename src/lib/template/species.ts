@@ -68,7 +68,10 @@ export function compareEarliestPrintFirst(a: SpeciesCard, b: SpeciesCard): numbe
 }
 
 export function buildSpeciesIndex(cards: readonly SpeciesCard[]): SpeciesIndex {
-  const pokemonCards = cards.filter((card) => card.supertype === POKEMON_SUPERTYPE);
+  // A repeated dex number would list the card twice under that species.
+  const pokemonCards = cards
+    .filter((card) => card.supertype === POKEMON_SUPERTYPE)
+    .map((card) => ({ ...card, dexIds: [...new Set(card.dexIds)] }));
 
   // Cleaned name -> dex numbers seen on single-dex cards; used to place cards that
   // arrive with no dex numbers (e.g. set me06). Computed here, never persisted.
