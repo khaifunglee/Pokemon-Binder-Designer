@@ -108,7 +108,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.hint}>
-              No matches in downloaded sets. Browse a set below to download it.
+              No matches in downloaded sets.
             </Text>
           }
           renderItem={({ item: { card: item, setName } }) => (
