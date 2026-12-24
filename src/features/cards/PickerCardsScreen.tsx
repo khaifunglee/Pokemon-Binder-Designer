@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +15,7 @@ import { listSetCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
 import { errorSummary } from '../../lib/errorSummary';
+import { createPickGuard } from '../../lib/pickGuard';
 import { filterByTextAndNumber, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
@@ -34,17 +35,14 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
   const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
   // A quick double tap would add the card, then alert "Already in this binder".
-  const picking = useRef(false);
-  const pick = async (card: CardRow, variant?: string) => {
+  const [guardPick] = useState(createPickGuard);
+  const pick = (card: CardRow, variant?: string) =>
     // Back past the set picker to the binder; stay put when the add was refused.
-    if (picking.current) return;
-    picking.current = true;
-    try {
-      if (await pickCard(db, params, card, variant)) navigation.pop(2);
-    } finally {
-      picking.current = false;
-    }
-  };
+    guardPick(async () => {
+      const added = await pickCard(db, params, card, variant);
+      if (added) navigation.pop(2);
+      return added;
+    });
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
