@@ -8,8 +8,11 @@ Branch: `fix/pre-release-review` off `master` (`7ae3127`). Source: whole-codebas
 - After the first import, suggest saving a backup off the phone (once).
 - "Mega Hyper Rare" goes in the Gold colour group, as in the rarity sort.
 - A card returned without price data keeps its old prices.
-- Store name: **Chase Binder**. Tagline: "Build your dream pages. Complete your sets."
-  The rename, icon and bundle id are separate release work, not in this branch.
+- Store name: **Grail Pages**. Tagline: "Build your dream binder, page by page."
+  (Replaces "Chase Binder", which was taken.) The tagline goes in the store description.
+- App Store subtitle: "Dream binders, page by page" (27 characters; the limit is 30).
+- Bundle id: `com.khaifunglee.grailpages`. Permanent after the first upload.
+- Applying the name, icon and bundle id is separate release work, not in this branch.
 
 ## Rules for every task
 - Logic bugs: write the failing test first, see it fail for the right reason, then fix.
