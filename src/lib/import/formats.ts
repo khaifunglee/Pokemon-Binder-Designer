@@ -188,7 +188,8 @@ const SKIP_REASONS: Record<SkipKind, string> = {
 };
 
 export function parseImportCsv(text: string): ParsedImport {
-  const table = parseCsv(text);
+  // The header plus the data rows allowed.
+  const table = parseCsv(text, MAX_IMPORT_ROWS + 1);
   if (table.length === 0) return { format: 'generic', rows: [], skipped: [] };
   // Blank lines are already gone, so every row after the header is data.
   if (table.length - 1 > MAX_IMPORT_ROWS) {
