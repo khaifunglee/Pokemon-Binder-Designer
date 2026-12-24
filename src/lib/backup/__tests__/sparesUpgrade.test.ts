@@ -1,3 +1,4 @@
+import * as stacking from '../../binder/stacking';
 import type { BackupData } from '../format';
 import { upgradeToSpares } from '../sparesUpgrade';
 
@@ -108,5 +109,18 @@ describe('upgradeToSpares', () => {
   it('treats variant_stacking true (boolean) as on', () => {
     const out = upgradeToSpares(twoPageStackingFixture(true));
     expect(out.slots.find((s) => s.id === 'late')).toMatchObject({ card_id: null });
+  });
+});
+
+describe('upgradeToSpares with a crafted file', () => {
+  it('stacks each binder id once, however often the file repeats it', () => {
+    const data = v6Fixture();
+    data.binders = Array.from({ length: 50 }, () => ({ ...data.binders[0] }));
+    const planStackOn = jest.spyOn(stacking, 'planStackOn');
+
+    upgradeToSpares(data);
+
+    expect(planStackOn).toHaveBeenCalledTimes(1);
+    planStackOn.mockRestore();
   });
 });
