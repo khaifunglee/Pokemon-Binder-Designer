@@ -1,7 +1,8 @@
+import { usePreventRemove } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { eq } from 'drizzle-orm';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,6 +24,7 @@ import { applyTemplateRestore, computeTemplateRestorePlan } from '../../db/templ
 import { bottomSpacing } from '../../lib/bottomSpacing';
 import { errorSummary } from '../../lib/errorSummary';
 import { failureMessage } from '../../lib/failureMessage';
+import { shouldConfirmLeave } from '../../lib/binder/moveListExit';
 import { describeInstruction } from '../../lib/binder/moveText';
 import type { InstructionText } from '../../lib/binder/moveText';
 import type { RootStackParamList } from '../../navigation/types';
@@ -59,6 +61,32 @@ export function MoveListScreen({ route, navigation }: Props) {
       .all();
     return binder ? isFlexibleTemplateBinder(binder) : false;
   });
+
+  // A ref, not state: it must be seen by the goBack that follows in the same tick.
+  const updatedRef = useRef(false);
+  // Covers the header button and the iOS back swipe.
+  usePreventRemove(checked.size > 0, ({ data }) => {
+    const leave = () => navigation.dispatch(data.action);
+    if (!shouldConfirmLeave(checked.size, updatedRef.current)) {
+      leave();
+      return;
+    }
+    Alert.alert(
+      'Leave the move list?',
+      'Your ticked steps will be lost and the app binder will not be updated.',
+      [
+        { text: 'Stay', style: 'cancel' },
+        { text: 'Leave', style: 'destructive', onPress: leave },
+      ],
+    );
+  });
+
+  /** The app binder now matches the real one, so nothing is lost by closing. */
+  const closeAfterUpdate = () => {
+    updatedRef.current = true;
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    navigation.goBack();
+  };
 
   useEffect(() => {
     // Cards without a colour reading go under "Not sorted yet"; start working them out so the
@@ -107,10 +135,7 @@ export function MoveListScreen({ route, navigation }: Props) {
 
   const finishCommit = (finish: Promise<unknown>, failureTitle: string, failureFallback: string) => {
     void finish
-      .then(() => {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        navigation.goBack();
-      })
+      .then(closeAfterUpdate)
       .catch((e) => {
         console.warn('[movelist] update failed', errorSummary(e));
         setCommitting(false);
@@ -143,8 +168,7 @@ export function MoveListScreen({ route, navigation }: Props) {
       void applyTemplateRestore(db, binderId, plan.fingerprint)
         .then((result) => {
           if (result === 'applied') {
-            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            navigation.goBack();
+            closeAfterUpdate();
             return;
           }
           confirmStale(async () => {
@@ -174,8 +198,7 @@ export function MoveListScreen({ route, navigation }: Props) {
       return;
     }
     if (result.status === 'applied') {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      navigation.goBack();
+      closeAfterUpdate();
       return;
     }
     confirmStale(() => autoOrganize(db, binderId, strategy));
