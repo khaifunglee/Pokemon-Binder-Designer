@@ -5,7 +5,6 @@ import { slotFingerprint, type FingerprintSlot } from '../lib/binder/fingerprint
 import { layoutSpec } from '../lib/binder/layout';
 import { batchInstructions, computeMoves } from '../lib/binder/diff';
 import { buildBinder } from '../lib/binder/provision';
-import { growthFitsBackup } from '../lib/import/limits';
 import { buildArtistIndex, type ArtistEntry } from '../lib/template/artists';
 import {
   desiredCardId,
@@ -36,7 +35,7 @@ import {
 import { buildSpeciesIndex, emptySpeciesIndex, type SpeciesIndex } from '../lib/template/species';
 import { errorSummary } from '../lib/errorSummary';
 import { UserFacingError } from '../lib/userFacingError';
-import { appendPagesForSlotsSync, type Tx } from './appendPages';
+import { appendPagesForSlotsSync, assertGrowthFitsSync, type Tx } from './appendPages';
 import { isFlexibleTemplateBinder } from './binderGuards';
 import type { Db } from './client';
 import type { TemplateMovePlan } from './movePlan';
@@ -266,22 +265,6 @@ function slotValuesForKey(key: PocketKey): {
   return { cardId: null, variant: null, dexNumber: null };
 }
 
-/** Throws the too-big UserFacingError when growing by `pagesToAdd` would break the backup limits. */
-export function assertGrowthFitsSync(tx: Tx, binderId: string | null, pagesToAdd: number, slotsPerPage: number): void {
-  const [{ slotRows }] = tx.select({ slotRows: count() }).from(slots).all();
-  let lastPageIndex: number | null = null;
-  if (binderId !== null) {
-    [{ lastPageIndex }] = tx
-      .select({ lastPageIndex: max(pages.pageIndex) })
-      .from(pages)
-      .where(eq(pages.binderId, binderId))
-      .all();
-  }
-  if (!growthFitsBackup({ existingSlotRows: slotRows, lastPageIndex, pagesToAdd, slotsPerPage })) {
-    throw new UserFacingError(TOO_BIG_MESSAGE);
-  }
-}
-
 function readOwned(tx: Tx) {
   return ownedLookupFrom(
     tx.select({ cardId: collection.cardId, variant: collection.variant }).from(collection).all(),
@@ -309,7 +292,7 @@ export async function createTemplateBinder(
 
   return db.transaction((tx) => {
     // Checked before any write so a refused creation leaves nothing behind.
-    assertGrowthFitsSync(tx, null, pageCount, slotsPerPage);
+    assertGrowthFitsSync(tx, null, pageCount, slotsPerPage, TOO_BIG_MESSAGE);
     const owned = readOwned(tx);
 
     const slotRows = provision.slots.map((slot, ordinal) => {
@@ -415,7 +398,7 @@ function appendMissingPocketsSync(tx: Tx, binderId: string, natural: readonly Po
   const pagesToAdd = Math.ceil(appendCount / slotsPerPage);
 
   // Checked before any write: past these limits the next backup would not restore.
-  assertGrowthFitsSync(tx, binderId, pagesToAdd, slotsPerPage);
+  assertGrowthFitsSync(tx, binderId, pagesToAdd, slotsPerPage, TOO_BIG_MESSAGE);
 
   const targetSlotIds = reusableSlotIds.slice(0, reusedCount);
   if (appendCount > 0) {

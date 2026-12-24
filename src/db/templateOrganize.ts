@@ -7,7 +7,7 @@ import { assertPlanKeepsEveryCard, targetsFromSequence } from '../lib/binder/org
 import type { OrganizePlan, PocketContents } from '../lib/binder/organize';
 import type { PocketKey } from '../lib/template/pockets';
 import { templateSortSequence } from '../lib/template/templateSort';
-import { appendPagesForSlotsSync, type Tx } from './appendPages';
+import { appendPagesForSlotsSync, assertGrowthFitsSync, type Tx } from './appendPages';
 import { assertSortableBinder, isFlexibleTemplateBinder } from './binderGuards';
 import type { Db } from './client';
 import {
@@ -20,7 +20,7 @@ import {
 } from './organizeSlots';
 import { binders, slots } from './schema';
 import type { BinderRow } from './schema';
-import { assertGrowthFitsSync, readTemplateSlotRowsSync } from './templateService';
+import { readTemplateSlotRowsSync } from './templateService';
 
 /**
  * Sorting a flexible (artist / Pokémon) template with the collection organize engine. A pocket

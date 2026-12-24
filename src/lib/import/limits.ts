@@ -1,4 +1,4 @@
-import { MAX_PAGE_INDEX, MAX_ROWS } from '../backup/validate';
+import { MAX_PAGE_INDEX } from '../backup/validate';
 import { UserFacingError } from '../userFacingError';
 
 export interface BinderGrowth {
@@ -11,14 +11,20 @@ export interface BinderGrowth {
 }
 
 /**
+ * Most pocket rows the app will grow to. The validator accepts more (MAX_ROWS), but a
+ * backup file must also stay under its 20 MB restore limit, reached near 95,000 slots.
+ */
+export const MAX_GROWN_SLOT_ROWS = 80_000;
+
+/**
  * Whether growing a binder keeps the database restorable: a backup the
- * validator would reject as damaged is worse than refusing the import.
+ * restore would refuse is worse than refusing the growth.
  */
 export function growthFitsBackup(growth: BinderGrowth): boolean {
   if (growth.pagesToAdd <= 0) return true;
   const slotRows = growth.existingSlotRows + growth.pagesToAdd * growth.slotsPerPage;
   const lastNewPageIndex = (growth.lastPageIndex ?? -1) + growth.pagesToAdd;
-  return slotRows <= MAX_ROWS && lastNewPageIndex <= MAX_PAGE_INDEX;
+  return slotRows <= MAX_GROWN_SLOT_ROWS && lastNewPageIndex <= MAX_PAGE_INDEX;
 }
 
 /** Biggest CSV the import reads; real collection exports are far smaller. */

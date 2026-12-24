@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import { MAX_ROWS } from '../../lib/backup/validate';
+import { MAX_GROWN_SLOT_ROWS } from '../../lib/import/limits';
 import type { ImportRow } from '../../lib/import/types';
 import { PLACE_MARKS_OWNED_KEY } from '../../lib/settings';
 import { UserFacingError } from '../../lib/userFacingError';
@@ -613,21 +613,21 @@ describe('applyImport', () => {
     const slotCount = () => Number((t.raw.prepare('SELECT count(*) AS n FROM slots').get() as { n: number }).n);
 
     it('allows an import that lands exactly on the slot-row limit', () => {
-      nearLimit(MAX_ROWS - 18);
+      nearLimit(MAX_GROWN_SLOT_ROWS - 18);
       const result = applyImport(t.db, 'b1', [matched('c1', 'normal', 1)]);
       expect(result.pagesAdded).toBe(1);
-      expect(slotCount()).toBe(MAX_ROWS);
+      expect(slotCount()).toBe(MAX_GROWN_SLOT_ROWS);
     });
 
     it('refuses an import one page-row over the limit with a user-facing error and writes nothing', () => {
-      nearLimit(MAX_ROWS - 17);
+      nearLimit(MAX_GROWN_SLOT_ROWS - 17);
       expect(() => applyImport(t.db, 'b1', [matched('c1', 'normal', 2)])).toThrow(UserFacingError);
-      expect(slotCount()).toBe(MAX_ROWS - 17 + 9);
+      expect(slotCount()).toBe(MAX_GROWN_SLOT_ROWS - 17 + 9);
       expect(collectionRows(t.raw)).toEqual([]);
     });
 
     it('allows a no-growth import even when the database is already over the limit', () => {
-      nearLimit(MAX_ROWS);
+      nearLimit(MAX_GROWN_SLOT_ROWS);
       fillSlot(t.raw, slotId('b1', 0, 8), null, null);
       expect(applyImport(t.db, 'b1', [matched('c1', 'normal', 1)]).pocketsFilled).toBe(1);
     });
