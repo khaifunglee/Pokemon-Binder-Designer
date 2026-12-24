@@ -147,8 +147,14 @@ async function syncSetCardsNow(
         })
         .run();
     }
+    // New cards have not had their variants checked, so a placeholder set is topped up again.
+    const reopenTopUp = placeholderFlags && rows.some((row) => !stored.has(row.id));
     tx.update(sets)
-      .set({ placeholderFlags, cardsIngestedAt: now })
+      .set({
+        placeholderFlags,
+        cardsIngestedAt: now,
+        ...(reopenTopUp ? { variantsCheckedAt: null } : {}),
+      })
       .where(eq(sets.id, setId))
       .run();
   });

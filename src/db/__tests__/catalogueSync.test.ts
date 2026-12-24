@@ -2,7 +2,7 @@ import { FetchError } from 'expo/src/winter/fetch/FetchErrors';
 
 import { fetchSetBriefs, fetchSetDetail } from '../../lib/tcgdex/api';
 import { GRAPHQL_URL, postGraphql } from '../../lib/tcgdex/graphql';
-import { isNetworkError, runOnboarding, runVariantTopUp } from '../catalogueSync';
+import { isNetworkError, runOnboarding, runVariantTopUp, syncSetCards } from '../catalogueSync';
 import { refreshSetRows } from '../ingest';
 import { openTestDb, seedCatalogue, type TestDb } from './helpers/nodeSqliteDb';
 
@@ -189,5 +189,55 @@ describe('runVariantTopUp', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(checkedSetIds()).toEqual([]);
+  });
+});
+
+describe('re-syncing a set whose variants were already checked', () => {
+  let t: TestDb;
+  beforeEach(() => {
+    t = openTestDb();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    seedCatalogue(
+      t.raw,
+      [{ id: 's1', releaseDate: '2026-01-01' }],
+      [{ id: 's1-001', setId: 's1', number: '001', name: 'Old', variants: ['normal'] }],
+    );
+    t.raw.exec('UPDATE sets SET placeholder_flags = 1, variants_checked_at = 1000');
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    t.close();
+  });
+
+  // Every card flagged normal only: the placeholder pattern.
+  const gqlCard = (localId: string) => ({
+    id: `s1-${localId}`,
+    localId,
+    name: `Card ${localId}`,
+    category: 'Pokemon',
+    set: { id: 's1' },
+    variants: { normal: true },
+  });
+  const answerCards = (localIds: string[]) =>
+    useFetch(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ data: { cards: localIds.map(gqlCard) } }),
+    }));
+  const variantsCheckedAt = () =>
+    (t.raw.prepare("SELECT variants_checked_at AS at FROM sets WHERE id = 's1'").get() as {
+      at: number | null;
+    }).at;
+
+  it('re-opens the variant top-up when new cards arrive', async () => {
+    answerCards(['001', '002']);
+    await syncSetCards(t.db, 's1');
+    expect(variantsCheckedAt()).toBeNull();
+  });
+
+  it('leaves the set checked when no card is new', async () => {
+    answerCards(['001']);
+    await syncSetCards(t.db, 's1');
+    expect(variantsCheckedAt()).toBe(1000);
   });
 });
