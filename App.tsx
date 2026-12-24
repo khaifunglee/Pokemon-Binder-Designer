@@ -15,6 +15,7 @@ import { PickerCardsScreen } from './src/features/cards/PickerCardsScreen';
 import { PickerSetsScreen } from './src/features/cards/PickerSetsScreen';
 import { ChecklistScreen } from './src/features/checklist/ChecklistScreen';
 import { ChecklistSetsScreen } from './src/features/checklist/ChecklistSetsScreen';
+import { ErrorBoundary } from './src/features/errors/ErrorBoundary';
 import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
@@ -29,6 +30,15 @@ import type { RootStackParamList } from './src/navigation/types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <Root />
+    </ErrorBoundary>
+  );
+}
+
+/** The startup gates and the navigator, inside the error boundary. */
+function Root() {
   const {
     ready,
     error,
