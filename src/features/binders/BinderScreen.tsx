@@ -30,6 +30,7 @@ import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
+import { alertFailure } from '../alerts';
 import { TemplateBinderView } from '../template/TemplateBinderView';
 import { CardMoveOverlay } from './CardMoveOverlay';
 import { BinderPager, useBinderPager } from './BinderPager';
@@ -192,7 +193,14 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           >
             <Text style={styles.headerBtn}>⇅</Text>
           </Pressable>
-          <Pressable onPress={() => void addPages(db, binderId)} hitSlop={12}>
+          <Pressable
+            onPress={() =>
+              void addPages(db, binderId).catch((e: unknown) =>
+                alertFailure('[pages] add failed', 'Page not added', e),
+              )
+            }
+            hitSlop={12}
+          >
             <Text style={styles.addPage}>＋ page</Text>
           </Pressable>
         </View>
@@ -386,7 +394,10 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         {
           label: 'Clear pocket',
           destructive: true,
-          onPress: () => void clearSlot(db, pocket.slot.id),
+          onPress: () =>
+            void clearSlot(db, pocket.slot.id).catch((e: unknown) =>
+              alertFailure('[pocket] clear failed', 'Pocket not cleared', e),
+            ),
         },
       ],
     });

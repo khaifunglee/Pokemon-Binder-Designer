@@ -1,7 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -70,11 +70,24 @@ export function ImportScreen({ route, navigation }: Props) {
     if (ownedOnly) navigation.setOptions({ title: 'Import to collection' });
   }, [ownedOnly, navigation]);
 
+  // A second tap while the picker opens would make it throw "picking in progress".
+  const pickingRef = useRef(false);
+
   const pickFile = async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['text/csv', 'text/comma-separated-values', 'text/plain'],
-      copyToCacheDirectory: true,
-    });
+    if (pickingRef.current) return;
+    pickingRef.current = true;
+    let result: DocumentPicker.DocumentPickerResult;
+    try {
+      result = await DocumentPicker.getDocumentAsync({
+        type: ['text/csv', 'text/comma-separated-values', 'text/plain'],
+        copyToCacheDirectory: true,
+      });
+    } catch (e) {
+      Alert.alert('Import failed', importErrorMessage(e, 'Could not open the file picker.'));
+      return;
+    } finally {
+      pickingRef.current = false;
+    }
     if (result.canceled || result.assets.length === 0) return;
 
     setPhase({ kind: 'resolving' });

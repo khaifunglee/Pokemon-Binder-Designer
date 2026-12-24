@@ -33,6 +33,7 @@ import { BinderFormModal } from './BinderFormModal';
 import { isFlexibleTemplateBinder } from '../../db/binderGuards';
 import { strategyLabelsFor } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
+import { alertFailure } from '../alerts';
 import { showFailure } from '../template/showFailure';
 import { exportBinderCsv } from '../export/exportCsv';
 
@@ -151,7 +152,10 @@ export function BinderListScreen() {
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => void deleteBinder(db, binder.id),
+        onPress: () =>
+          void deleteBinder(db, binder.id).catch((e: unknown) =>
+            alertFailure('[binders] delete failed', 'Binder not deleted', e),
+          ),
       },
     ]);
 
@@ -224,8 +228,7 @@ export function BinderListScreen() {
             try {
               await duplicateBinder(db, binder.id);
             } catch (e: unknown) {
-              console.warn('duplicate failed', errorSummary(e));
-              Alert.alert("Couldn't duplicate this binder. Please try again.");
+              alertFailure('[binders] duplicate failed', "Couldn't duplicate this binder", e);
             }
           },
         },
