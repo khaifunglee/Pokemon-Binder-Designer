@@ -225,7 +225,7 @@ export function BackupsScreen({ navigation }: Props) {
           <Text style={styles.secondaryBtnText}>Restore from file…</Text>
         </Pressable>
         <Text style={styles.note}>
-          Backups here are deleted with the app (or with Expo Go). Export to Files to keep a copy.
+          Backups here are deleted with the app. Export to Files to keep a copy.
         </Text>
         <Text style={styles.note}>
           Backups are plain text: anyone you share one with can read your binders and collection.

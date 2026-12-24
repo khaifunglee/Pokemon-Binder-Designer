@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { takeBackupSuggestion } from '../../db/backupSuggestion';
 import { db } from '../../db/client';
 import {
   applyImport,
@@ -142,6 +143,29 @@ export function ImportScreen({ route, navigation }: Props) {
     }
   };
 
+  /** The completion message; after the first import it also points to Backups. */
+  const showComplete = async (message: string) => {
+    const close = () => navigation.goBack();
+    if (!(await takeBackupSuggestion(db))) {
+      Alert.alert('Import complete', message, [{ text: 'OK', onPress: close }]);
+      return;
+    }
+    Alert.alert(
+      'Import complete',
+      `${message}\n\nSave a backup off the phone so you can't lose your collection with it.`,
+      [
+        { text: 'Later', style: 'cancel', onPress: close },
+        {
+          text: 'Open Backups',
+          onPress: () => {
+            close();
+            navigation.navigate('Backups');
+          },
+        },
+      ],
+    );
+  };
+
   const apply = async (resolution: ImportResolution) => {
     setPhase({ kind: 'applying' });
     // applyImport blocks the JS thread, so wait one frame for the spinner to paint first.
@@ -150,25 +174,21 @@ export function ImportScreen({ route, navigation }: Props) {
       if (binderId === undefined) {
         const marked = applyImportOwnedOnly(db, resolution.matched);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(
-          'Import complete',
+        await showComplete(
           `Marked ${countText(marked.cardsMarked, 'card', 'cards')} owned.` +
             sparesText(marked.sparesMarked),
-          [{ text: 'OK', onPress: () => navigation.goBack() }],
         );
         return;
       }
       const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const placed = placedPagesText(result.firstPage, result.lastPage);
-      Alert.alert(
-        'Import complete',
+      await showComplete(
         `${countText(result.pocketsFilled, 'pocket', 'pockets')} filled` +
           (result.pagesAdded > 0 ? `, ${countText(result.pagesAdded, 'page', 'pages')} added` : '') +
           ', collection updated.' +
           sparesText(result.sparesMarked) +
           (placed ? `\n\n${placed}` : ''),
-        [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {
       setPhase({ kind: 'idle' });
