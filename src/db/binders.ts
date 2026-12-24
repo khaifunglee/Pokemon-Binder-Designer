@@ -190,7 +190,7 @@ export async function getBinderDetail(
   return { binder, pages: binderPages, slotsByPage };
 }
 
-/** Filled pockets per binder in one grouped query, for the home list (use with useLiveQuery). */
+/** Filled pockets per binder in one grouped query, for the home list (watch `slots` and `pages`). */
 export function placedCardCountsQuery(db: Db) {
   return db
     .select({ binderId: pages.binderId, placed: count() })

@@ -1,10 +1,10 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 
 import { db } from '../../db/client';
 import { setOwnedState } from '../../db/collectionService';
 import { collection } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
+import { useWatchedQuery } from '../../db/useWatchedQuery';
 import { variantLabel } from '../cards/variantLabels';
 import type { SheetSpec } from '../checklist/OptionSheet';
 import { showFailure } from './showFailure';
@@ -19,15 +19,17 @@ export function variantsOf(card: CardRow): string[] {
  * live from `collection`; nothing is copied into the binder.
  */
 export function useOwnedToggle() {
-  const { data: ownedRows } = useLiveQuery(
+  const ownedRows = useWatchedQuery(
     db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
+    [collection],
+    [],
   );
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
 
   const { ownedKeys, ownedCardIds } = useMemo(() => {
     const keys = new Set<string>();
     const cardIds = new Set<string>();
-    for (const row of ownedRows ?? []) {
+    for (const row of ownedRows) {
       keys.add(`${row.cardId}::${row.variant}`);
       cardIds.add(row.cardId);
     }

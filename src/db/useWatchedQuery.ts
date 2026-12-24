@@ -8,6 +8,8 @@ import { errorSummary } from '../lib/errorSummary';
 /** Long enough to cover one transaction's events, short enough to feel immediate. */
 const WAIT_MS = 50;
 const MAX_WAIT_MS = 500;
+/** One shared array, so `data` keeps its identity until the first read. */
+const NO_ROWS: never[] = [];
 
 /**
  * A live query that differs from drizzle's useLiveQuery in two ways:
@@ -21,7 +23,17 @@ export function useWatchedQuery<Row>(
   tables: readonly Table[],
   deps: DependencyList,
 ): Row[] {
-  const [data, setData] = useState<Row[]>([]);
+  return useWatchedQueryState(query, tables, deps).data;
+}
+
+/** useWatchedQuery for screens that must tell "not read yet" from "no rows". */
+export function useWatchedQueryState<Row>(
+  query: PromiseLike<Row[]>,
+  tables: readonly Table[],
+  deps: DependencyList,
+): { data: Row[]; loaded: boolean } {
+  // null until the first read lands.
+  const [data, setData] = useState<Row[] | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,5 +60,5 @@ export function useWatchedQuery<Row>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  return data;
+  return { data: data ?? NO_ROWS, loaded: data !== null };
 }
