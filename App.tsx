@@ -9,6 +9,7 @@ import { OnboardingScreen } from './src/features/catalogue/OnboardingScreen';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { TourScreen } from './src/features/onboarding/TourScreen';
 import { BackupsScreen } from './src/features/backup/BackupsScreen';
+import { DatabaseFailedScreen } from './src/features/backup/DatabaseFailedScreen';
 import { BinderListScreen } from './src/features/binders/BinderListScreen';
 import { BinderScreen } from './src/features/binders/BinderScreen';
 import { PickerCardsScreen } from './src/features/cards/PickerCardsScreen';
@@ -65,13 +66,7 @@ function Root() {
       </View>
     );
   }
-  if (error) {
-    return (
-      <View style={styles.gate}>
-        <Text>Database update failed. Please restart the app.</Text>
-      </View>
-    );
-  }
+  if (error) return <DatabaseFailedScreen />;
   if (!ready || onboarded === null) return <View style={styles.gate} />;
   if (!onboarded) return <OnboardingScreen onFinished={finishOnboarding} />;
 
