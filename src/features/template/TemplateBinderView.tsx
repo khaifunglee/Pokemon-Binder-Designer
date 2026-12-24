@@ -450,6 +450,8 @@ export function TemplateBinderView({ route, navigation }: Props) {
             gap={GRID_GAP}
             hiddenSlotIds={flexible ? hiddenSlotIds : undefined}
             onPocketPress={onPocketPress}
+            removableSlotIds={state.removableSlotIds}
+            onRemovePocket={(pocket) => void removeExtra(pocket.slot.id)}
           />
         )}
         pagerOverlay={

@@ -219,6 +219,8 @@ export function MoveListScreen({ route, navigation }: Props) {
           return (
             <Pressable
               style={[styles.step, done && styles.stepDone]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: done }}
               onPress={() => {
                 setChecked((prev) => {
                   const next = new Set(prev);

@@ -227,6 +227,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
           <Pressable
             hitSlop={10}
             disabled={busy}
+            accessibilityRole="button"
             accessibilityLabel={busy ? 'Syncing this set' : 'Re-sync this set'}
             // Re-download the set's cards (plus the variant top-up if needed).
             onPress={() => {

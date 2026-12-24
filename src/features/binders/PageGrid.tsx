@@ -1,9 +1,11 @@
 import { StyleSheet, Pressable, Text, View } from 'react-native';
+import type { AccessibilityActionEvent } from 'react-native';
 import Animated, { withSpring, withTiming } from 'react-native-reanimated';
 import type { EntryAnimationsValues } from 'react-native-reanimated';
 
 import type { BinderLayout } from '../../db/schema';
 import { layoutSpec } from '../../lib/binder/layout';
+import { pocketLabel } from '../../lib/binder/pocketLabel';
 import { useUiStore } from '../../state/uiStore';
 import { CardFace } from '../cards/CardFace';
 import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
@@ -11,6 +13,7 @@ import { GreyscaleCardFace } from '../template/GreyscaleCardFace';
 export const CARD_ASPECT = 63 / 88; // physical card width/height
 
 const NO_HIDDEN_SLOTS: ReadonlySet<string> = new Set();
+const REMOVE_ACTIONS = [{ name: 'remove', label: 'Remove from this binder' }];
 
 /** What the grid needs from a pocket; collection (PocketVM) and template pockets both fit. */
 export interface GridPocket {
@@ -43,6 +46,9 @@ interface Props<P extends GridPocket> {
   highlightSlotId?: string | null;
   onPocketPress?: (pocket: P) => void;
   onPocketLongPress?: (pocket: P) => void;
+  /** Pockets a screen reader can remove, for screens where removing needs a long hold. */
+  removableSlotIds?: ReadonlySet<string>;
+  onRemovePocket?: (pocket: P) => void;
 }
 
 /** Card slides down into the pocket like entering a sleeve. */
@@ -182,6 +188,8 @@ export function PageGrid<P extends GridPocket>({
   highlightSlotId = null,
   onPocketPress,
   onPocketLongPress,
+  removableSlotIds,
+  onRemovePocket,
 }: Props<P>) {
   const { rows, cols } = layoutSpec(layout);
   const pocketHeight = pocketWidth / CARD_ASPECT;
@@ -207,6 +215,16 @@ export function PageGrid<P extends GridPocket>({
                 key={pocket.slot.id}
                 onPress={() => onPocketPress?.(pocket)}
                 onLongPress={() => onPocketLongPress?.(pocket)}
+                accessibilityRole="button"
+                accessibilityLabel={pocketLabel(pocket)}
+                {...(removableSlotIds?.has(pocket.slot.id) && onRemovePocket
+                  ? {
+                      accessibilityActions: REMOVE_ACTIONS,
+                      onAccessibilityAction: (event: AccessibilityActionEvent) => {
+                        if (event.nativeEvent.actionName === 'remove') onRemovePocket(pocket);
+                      },
+                    }
+                  : {})}
                 style={[
                   styles.pocket,
                   { width: pocketWidth, height: pocketHeight },

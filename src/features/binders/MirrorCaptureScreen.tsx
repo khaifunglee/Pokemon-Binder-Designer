@@ -154,6 +154,8 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
         <Pressable
           style={styles.controlBtn}
           disabled={pointer === 0}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           onPress={() => {
             setPointer((p) => Math.max(0, p - 1));
             setQuery('');
@@ -180,7 +182,12 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
             <Text style={styles.controlText}>Empty it</Text>
           </Pressable>
         )}
-        <Pressable style={styles.controlBtn} onPress={() => void advance()}>
+        <Pressable
+          style={styles.controlBtn}
+          onPress={() => void advance()}
+          accessibilityRole="button"
+          accessibilityLabel="Skip pocket"
+        >
           <Text style={styles.controlText}>Skip pocket ›</Text>
         </Pressable>
       </View>

@@ -138,7 +138,12 @@ export function BinderListScreen() {
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
           </Pressable>
-          <Pressable onPress={chooseKind} hitSlop={12}>
+          <Pressable
+            onPress={chooseKind}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="New binder"
+          >
             <Text style={styles.addButton}>＋</Text>
           </Pressable>
         </View>

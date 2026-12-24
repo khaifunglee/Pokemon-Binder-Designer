@@ -251,6 +251,7 @@ export function BackupsScreen({ navigation }: Props) {
               disabled={busy}
               onPress={() => showRowMenu(item)}
               hitSlop={12}
+              accessibilityRole="button"
               accessibilityLabel="Backup options"
             >
               <Text style={[styles.menu, busy && styles.disabled]}>⋯</Text>

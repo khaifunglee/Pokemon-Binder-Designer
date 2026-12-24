@@ -226,13 +226,20 @@ export function BinderPager<Page extends { pageId: string }>({
       {belowPager}
       <View style={styles.footer}>
         <View style={styles.pageNav}>
-          <Pressable hitSlop={12} onPress={() => void exportPageAsPng(pagerRef)}>
+          <Pressable
+            hitSlop={12}
+            onPress={() => void exportPageAsPng(pagerRef)}
+            accessibilityRole="button"
+            accessibilityLabel="Share this page"
+          >
             <Text style={styles.shareBtn}>⇪</Text>
           </Pressable>
           <Pressable
             onPress={() => goToPage(currentPageRef.current - 1)}
             hitSlop={12}
             disabled={currentPage === 0}
+            accessibilityRole="button"
+            accessibilityLabel="Previous page"
           >
             <Text style={[styles.pageArrow, currentPage === 0 && styles.pageArrowOff]}>‹</Text>
           </Pressable>
@@ -252,6 +259,8 @@ export function BinderPager<Page extends { pageId: string }>({
             onPress={() => goToPage(currentPageRef.current + 1)}
             hitSlop={12}
             disabled={currentPage >= pages.length - 1}
+            accessibilityRole="button"
+            accessibilityLabel="Next page"
           >
             <Text
               style={[styles.pageArrow, currentPage >= pages.length - 1 && styles.pageArrowOff]}

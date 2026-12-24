@@ -204,6 +204,8 @@ function CollectionBinderScreen({ route, navigation }: Props) {
               )
             }
             hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Add page"
           >
             <Text style={styles.addPage}>＋ page</Text>
           </Pressable>
