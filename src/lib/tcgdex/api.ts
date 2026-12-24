@@ -51,16 +51,21 @@ export async function readCappedJson<T>(res: Response, label: string): Promise<T
   return JSON.parse(text) as T;
 }
 
-async function getJson<T>(path: string): Promise<T> {
+/** GET a JSON body with the request timeout and the size cap; used for the exchange rates too. */
+export async function getCappedJson<T>(url: string, label: string): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await orNetworkError(fetch(`${BASE_URL}${path}`, { signal: controller.signal }));
-    if (!res.ok) throw new Error(`TCGdex ${path} failed: ${res.status}`);
-    return await readCappedJson<T>(res, `TCGdex ${path}`);
+    const res = await orNetworkError(fetch(url, { signal: controller.signal }));
+    if (!res.ok) throw new Error(`${label} failed: ${res.status}`);
+    return await readCappedJson<T>(res, label);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function getJson<T>(path: string): Promise<T> {
+  return getCappedJson<T>(`${BASE_URL}${path}`, `TCGdex ${path}`);
 }
 
 /** The set list, without entries too malformed to ask for. */

@@ -1,6 +1,7 @@
 import { eq, max, sql } from 'drizzle-orm';
 
 import { parseRatesResponse, SUPPORTED_CURRENCIES } from '../lib/currency';
+import { getCappedJson } from '../lib/tcgdex/api';
 import type { Db } from './client';
 import { appSettings, exchangeRates } from './schema';
 
@@ -27,10 +28,9 @@ export async function refreshRates(
   if (row?.newest != null && Date.now() - row.newest.getTime() < ttlMs) {
     return false;
   }
-  const res = await fetch(RATES_URL);
-  if (!res.ok) throw new Error(`rates fetch failed: ${res.status}`);
+  const body = await getCappedJson<unknown>(RATES_URL, 'rates fetch');
   // Message only: the response text must never reach alerts or logs.
-  const parsed = parseRatesResponse(await res.json());
+  const parsed = parseRatesResponse(body);
   if (parsed === null) throw new Error('rates response invalid');
 
   const now = new Date();
