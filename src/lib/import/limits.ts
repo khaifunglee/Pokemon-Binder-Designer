@@ -12,7 +12,9 @@ export interface BinderGrowth {
 
 /**
  * Most pocket rows the app will grow to. The validator accepts more (MAX_ROWS), but a
- * backup file must also stay under its 20 MB restore limit, reached near 95,000 slots.
+ * backup file must also stay under its 20 MB restore limit. This keeps it there in normal
+ * use only: owned cards are in the file too and have no cap. createBackup refuses to write
+ * a file over the limit.
  */
 export const MAX_GROWN_SLOT_ROWS = 80_000;
 

@@ -12,7 +12,8 @@ interface State {
 
 /**
  * The last resort for a render crash, which would otherwise close the app. The text is fixed
- * and only the error's class is logged: the message can hold SQL, user data or file paths.
+ * and our own log line holds only the error's class: the message can hold SQL, user data or
+ * file paths. React Native's default handler still logs the full error to the device console.
  */
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   state: State = { failed: false, attempt: 0 };

@@ -90,9 +90,7 @@ export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> 
 
 /**
  * Write what REST card details say about variants (TCGplayer price keys)
- * and their prices. Every REST write stores prices, because
- * `price_checked_at` is the "prices are fresh" marker and must never be
- * set without them. A card's price rows are replaced wholesale, so a
+ * and their prices. A card's price rows are replaced wholesale, so a
  * variant TCGplayer no longer lists loses its row; an answer with no
  * TCGplayer block at all keeps the rows and their age, and only stamps the
  * card checked so it is asked again after the TTL. Never touches card

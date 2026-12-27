@@ -125,7 +125,7 @@ TCG Pocket filtering, sync planning, variant merging).
 
 ## Security
 
-- **No accounts, no analytics, no developer server.** Binders and the collection are stored only in on-device SQLite and are never uploaded as such. Some requests do send data: opening a binder's stats sends its card ids to TCGdex, browsing loads card images from TCGdex, and exchange rates come from frankfurter.dev. Like any request, these reveal your IP address. See the [threat model](docs/security/threat-model-whole-app.md).
+- **No accounts, no analytics, no developer server.** Binders and the collection are stored on the device, in SQLite and in JSON backup files, and the app never uploads them as such. An iOS device or iCloud backup normally includes both. Some requests do reveal data: opening a binder's stats sends its card ids to TCGdex, and browsing, viewing your binders and colour sorting load card images from TCGdex, which can show which cards you hold. Exchange rates come from frankfurter.dev. Like any request, these reveal your IP address. See the [threat model](docs/security/threat-model-whole-app.md).
 - **No secrets.** Both external APIs are keyless, and the app reads no environment variables. `.env` files are gitignored. [.env.example](.env.example) notes that `EXPO_PUBLIC_` variables are bundled in plain text, so they must never hold secrets.
 - **Untrusted input is parsed defensively.** CSV imports go through an RFC 4180 parser, format detection by header, and card matching that collects per-line problems for review instead of failing or writing bad rows. Database access goes through Drizzle's query builder and parameterised `sql` templates, never string-built SQL. Card search escapes LIKE wildcards in user input.
 
