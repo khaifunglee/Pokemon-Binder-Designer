@@ -18,7 +18,7 @@ import {
 import type { BackupListItem, RestoreOutcome } from '../../db/backupService';
 import { deletePickedFileCopy } from '../../db/pickedFileCopy';
 import { summarize } from '../../lib/backup/build';
-import type { BackupReason } from '../../lib/backup/format';
+import { BACKUP_REASON_LABELS, backupLabel, formatBackupDate } from '../../lib/backup/label';
 import { missingCardsMessage } from '../../lib/backup/missing';
 import { parseBackup } from '../../lib/backup/validate';
 import { OptionSheet } from '../checklist/OptionSheet';
@@ -28,23 +28,6 @@ import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Backups'>;
-
-const REASON_LABELS: Record<BackupReason, string> = {
-  manual: 'Manual',
-  'pre-restore': 'Before restore',
-  'pre-update': 'Before app update',
-};
-
-/** "25 Nov 2026, 14:03" */
-function formatDate(date: Date): string {
-  const day = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const time = date.toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  return `${day}, ${time}`;
-}
 
 /**
  * Only messages we wrote are shown: any other error's message can hold SQL,
@@ -111,7 +94,7 @@ export function BackupsScreen({ navigation }: Props) {
     // Counts come from the parsed data, not the file's stored summary, which is not trusted.
     const counts = summarize(parsed.backup.data);
     const created = new Date(parsed.backup.createdAt);
-    const when = Number.isNaN(created.getTime()) ? 'unknown date' : formatDate(created);
+    const when = Number.isNaN(created.getTime()) ? 'unknown date' : formatBackupDate(created);
     // restoreBackup only saves a pre-restore backup when there is data to save.
     const savedFirst = hasUserData() ? ' A backup of your current data is saved first.' : '';
     Alert.alert(
@@ -180,7 +163,7 @@ export function BackupsScreen({ navigation }: Props) {
     run('Export failed', () => shareBackup(item.fileName));
 
   const confirmDelete = (item: BackupListItem) => {
-    Alert.alert('Delete this backup?', formatDate(item.createdAt), [
+    Alert.alert('Delete this backup?', formatBackupDate(item.createdAt), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -197,8 +180,8 @@ export function BackupsScreen({ navigation }: Props) {
   const showRowMenu = (item: BackupListItem) => {
     // OptionSheet, not Alert: Android drops alert buttons past the third.
     setSheet({
-      title: formatDate(item.createdAt),
-      message: REASON_LABELS[item.reason],
+      title: formatBackupDate(item.createdAt),
+      message: BACKUP_REASON_LABELS[item.reason],
       options: [
         { label: 'Restore…', onPress: () => void restoreFromList(item) },
         { label: 'Export…', onPress: () => void exportBackup(item) },
@@ -239,7 +222,7 @@ export function BackupsScreen({ navigation }: Props) {
           <View style={styles.row}>
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>
-                {formatDate(item.createdAt)} · {REASON_LABELS[item.reason]}
+                {backupLabel(item)}
               </Text>
               <Text style={styles.rowSub}>
                 {item.summary

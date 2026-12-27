@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { listBackups, shareBackup } from '../../db/backupService';
+import type { BackupListItem } from '../../db/backupService';
+import { backupLabel } from '../../lib/backup/label';
 import { latestBackup } from '../../lib/backup/latest';
 import { errorSummary } from '../../lib/errorSummary';
 
@@ -10,13 +12,13 @@ import { errorSummary } from '../../lib/errorSummary';
  * files, so the user can still get their data off the phone from here.
  */
 export function DatabaseFailedScreen() {
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [backup, setBackup] = useState<BackupListItem | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     listBackups()
       .then((items) => {
-        if (!cancelled) setFileName(latestBackup(items)?.fileName ?? null);
+        if (!cancelled) setBackup(latestBackup(items));
       })
       .catch((e: unknown) => console.warn('[backup] list failed', errorSummary(e)));
     return () => {
@@ -34,14 +36,18 @@ export function DatabaseFailedScreen() {
   return (
     <View style={styles.screen}>
       <Text style={styles.message}>Database update failed. Please restart the app.</Text>
-      {fileName !== null && (
-        <Pressable
-          style={styles.button}
-          onPress={() => exportLatest(fileName)}
-          accessibilityRole="button"
-        >
-          <Text style={styles.buttonText}>Export latest backup</Text>
-        </Pressable>
+      {backup !== null && (
+        <>
+          <Pressable
+            style={styles.button}
+            onPress={() => exportLatest(backup.fileName)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.buttonText}>Export latest backup</Text>
+          </Pressable>
+          {/* The latest backup can be older than the user's data, so say what they are getting. */}
+          <Text style={styles.backupLabel}>{backupLabel(backup)}</Text>
+        </>
       )}
     </View>
   );
@@ -63,5 +69,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
   },
+  backupLabel: { fontSize: 13, textAlign: 'center', color: '#666' },
   buttonText: { color: '#fff', fontWeight: '600', fontSize: 15 },
 });
