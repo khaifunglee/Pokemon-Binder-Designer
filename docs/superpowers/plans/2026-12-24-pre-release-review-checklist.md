@@ -1,6 +1,6 @@
 # Pre-release review checklist
 
-Run on the iPhone SE (3rd gen) Simulator, iOS 17.5, on `fix/pre-release-review`. Reply "R1. pass" or with notes. R1–R23 passed (reported 2026-12-27). R24 and R25 are still open: R24 needs VoiceOver on a real phone, and R25 needs the first EAS build.
+Run on the iPhone SE (3rd gen) Simulator, iOS 17.5, on `fix/pre-release-review`. Reply "R1. pass" or with notes. R1–R23 passed (reported 2026-12-27; R14 on an iPhone 17 Simulator). R24 and R25 are still open: R24 needs VoiceOver on a real phone, and R25 needs the first EAS build.
 
 Tags:
 - **[KB]** needs the software keyboard. In the Simulator, press Cmd+K to toggle it.
