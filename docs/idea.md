@@ -390,8 +390,7 @@ Each step gets its own plan → approval → tested commits.
    collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*). The device pass moved to step 10 (D54).
 9. **Pre-release review and store release prep** (D54, 2026-12-24). The whole-codebase review (threat
    model, security audit, three code reviews) found 1 Critical and 9 Important findings. Fixes are on
-   `fix/pre-release-review`, not merged and not yet checked on screen. Then: the user's Simulator pass,
-   one review of the fix diff, PR and merge. Release prep branch: rename to Grail Pages (D56), bundle id,
+   `fix/pre-release-review`, not merged. Simulator pass and fix-diff review done 2026-12-27; PR and merge next. Release prep branch: rename to Grail Pages (D56), bundle id,
    icon and splash, in-app "unofficial" notice, privacy policy and App Privacy label check, encryption
    declaration, `eas.json`, first EAS build, then TestFlight beta (D14, D15). Then doc drift, the README,
    and screenshots (I take these).
