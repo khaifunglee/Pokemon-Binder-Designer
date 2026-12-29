@@ -546,13 +546,14 @@ describe('daily re-check of unpriced cards', () => {
   it.each<[string, Failure]>([
     ['every card is refused', 429],
     ['the connection is lost', 'offline'],
-  ])('stops after the first batch when %s', async (_case, failure) => {
+  ])('stops after the first batch and does not count as done when %s', async (_case, failure) => {
     seedUnpriced(300);
     const server = fakeServer({ sets: unpricedSets(300), cardFailure: () => failure });
 
     await runStartupSync(t.db, NOW);
 
     expect(server.asked('card')).toHaveLength(60);
+    expect(await recheckedAt()).toBeNull();
   });
 
   it('gets to the other cards over several starts when a full batch is refused every time', async () => {
