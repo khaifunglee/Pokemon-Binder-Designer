@@ -529,3 +529,118 @@ describe('resyncSet', () => {
     expect(useSyncStore.getState().busySetIds).toEqual(['s1']);
   });
 });
+
+describe('daily re-check of unpriced cards', () => {
+  const localIds = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1).padStart(3, '0'));
+  const seedUnpriced = (n: number) =>
+    seed({
+      id: 's1',
+      cards: localIds(n).map((localId) => ({ localId, priceVariants: [], priceCheckedDaysAgo: 8 })),
+    });
+  const unpricedSets = (n: number): ServerSet[] => [
+    { id: 's1', cards: localIds(n).map((localId) => ({ localId })) },
+  ];
+
+  it.each<[string, Failure]>([
+    ['every card is refused', 429],
+    ['the connection is lost', 'offline'],
+  ])('stops after the first batch when %s', async (_case, failure) => {
+    seedUnpriced(300);
+    const server = fakeServer({ sets: unpricedSets(300), cardFailure: () => failure });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(server.asked('card')).toHaveLength(60);
+  });
+
+  it('counts as done when one card always answers 404', async () => {
+    seedUnpriced(2);
+    seed({ id: 's2', releaseDate: RECENT });
+    const server = fakeServer({
+      sets: [...unpricedSets(2), { id: 's2', releaseDate: RECENT, cards: [{ localId: '001' }] }],
+      cardFailure: (id) => (id === 's1-001' ? 404 : undefined),
+    });
+
+    await runStartupSync(t.db, NOW);
+    server.forget();
+    await runStartupSync(t.db, new Date(NOW.getTime() + HOUR_MS));
+
+    // Neither the recent set nor the dead card is asked for again.
+    expect(server.asked('cards')).toEqual([]);
+    expect(server.asked('card')).toEqual([]);
+  });
+
+  it('goes on past a batch that only answers 404', async () => {
+    seedUnpriced(61);
+    const server = fakeServer({
+      sets: unpricedSets(61),
+      cardFailure: (id) => (id === 's1-061' ? undefined : 404),
+    });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(server.asked('card')).toHaveLength(61);
+    expect(rows('SELECT card_id FROM card_prices')).toEqual([{ card_id: 's1-061' }]);
+    expect(await recheckedAt()).toBe(NOW.toISOString());
+  });
+
+  it('goes on past a batch where some cards arrived, but does not count as done', async () => {
+    seedUnpriced(61);
+    const server = fakeServer({
+      sets: unpricedSets(61),
+      cardFailure: (id) => (id === 's1-001' ? 429 : undefined),
+    });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(server.asked('card')).toHaveLength(61);
+    expect(await recheckedAt()).toBeNull();
+  });
+
+  it('a missing card does not hide another card that was refused', async () => {
+    seedUnpriced(3);
+    fakeServer({
+      sets: unpricedSets(3),
+      cardFailure: (id) => ({ 's1-001': 404, 's1-002': 503 })[id],
+    });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(await recheckedAt()).toBeNull();
+  });
+});
+
+describe('daily re-check when TCGdex has deleted a set', () => {
+  const seedBoth = () => {
+    seed({ id: 'gone', releaseDate: RECENT }, { id: 's2', releaseDate: RECENT });
+    own(t.raw, 'gone-001', 'normal');
+  };
+  const sets: ServerSet[] = [{ id: 's2', releaseDate: RECENT, cards: [{ localId: '001' }] }];
+
+  it('counts as done, and keeps the set and its cards on the device', async () => {
+    seedBoth();
+    const server = fakeServer({ sets, setFailure: (id) => (id === 'gone' ? 404 : undefined) });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(server.asked('set')).toEqual(['gone', 's2']);
+    expect(await recheckedAt()).toBe(NOW.toISOString());
+    expect(storedSetIds()).toEqual(['gone', 's2']);
+    expect(rows('SELECT id FROM cards ORDER BY id')).toEqual([{ id: 'gone-001' }, { id: 's2-001' }]);
+    expect(rows('SELECT card_id FROM collection')).toEqual([{ card_id: 'gone-001' }]);
+
+    server.forget();
+    await runStartupSync(t.db, new Date(NOW.getTime() + HOUR_MS));
+    expect(server.asked('set')).toEqual([]);
+    expect(server.asked('cards')).toEqual([]);
+  });
+
+  it('does not count as done when another set row was refused', async () => {
+    seedBoth();
+    fakeServer({ sets, setFailure: (id) => (id === 'gone' ? 404 : 500) });
+
+    await runStartupSync(t.db, NOW);
+
+    expect(await recheckedAt()).toBeNull();
+  });
+});

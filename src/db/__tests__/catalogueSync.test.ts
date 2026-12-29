@@ -124,7 +124,7 @@ describe('malformed set answers', () => {
       return json(id === 'bad' ? bad : good(id));
     });
 
-    await expect(refreshSetRows(t.db, ['a', 'bad', 'b'])).resolves.toBe(2);
+    await expect(refreshSetRows(t.db, ['a', 'bad', 'b'])).resolves.toEqual({ stored: 2, missing: 0 });
 
     const stored = t.raw.prepare('SELECT id FROM sets ORDER BY id').all() as { id: string }[];
     expect(stored.map((row) => row.id)).toEqual(['a', 'b']);

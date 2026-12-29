@@ -65,17 +65,20 @@ export async function ingestSets(db: Db): Promise<number> {
   );
   const missing = selectSetsToFetch(briefs, known, pocketIds);
   if (missing.length === 0) return 0;
-  return refreshSetRows(db, missing);
+  return (await refreshSetRows(db, missing)).stored;
 }
 
 /**
  * Fetch REST set details and upsert the ones that arrive, are well formed and
  * name a non-Pocket series. A failed or malformed set is logged by id, left out
- * of the returned count and retried next sync, instead of failing the whole
- * listing (and trapping onboarding).
+ * of `stored` and retried next sync, instead of failing the whole listing (and
+ * trapping onboarding). `missing` counts the sets TCGdex no longer has (404).
  */
-export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> {
-  const { details, failedIds } = await fetchSetDetailsSettled(setIds);
+export async function refreshSetRows(
+  db: Db,
+  setIds: string[],
+): Promise<{ stored: number; missing: number }> {
+  const { details, failedIds, missingIds } = await fetchSetDetailsSettled(setIds);
   // Details arrive in request order with the failures left out.
   const answeredIds = setIds.filter((id) => !failedIds.includes(id));
   const malformedIds = answeredIds.filter((id, i) => !isValidSetDetail(details[i], id));
@@ -85,7 +88,7 @@ export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> 
     .filter((detail, i) => isValidSetDetail(detail, answeredIds[i]))
     .filter(isKnownNonPocketSet);
   await upsertSets(db, kept.map(mapSetDetail));
-  return kept.length;
+  return { stored: kept.length, missing: missingIds.length };
 }
 
 /**

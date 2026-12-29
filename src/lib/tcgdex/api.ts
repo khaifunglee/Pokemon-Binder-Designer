@@ -38,6 +38,9 @@ export class HttpStatusError extends Error {
 const isRefusal = (e: unknown): boolean =>
   e instanceof HttpStatusError && (e.status === 429 || e.status >= 500);
 
+/** The server answered that it has no such set or card. */
+const isMissing = (e: unknown): boolean => e instanceof HttpStatusError && e.status === 404;
+
 /**
  * Tags a failed fetch or body read as a NetworkError. Done at the call because
  * Expo's fetch gives these failures no stable class, and their text comes from
@@ -178,6 +181,8 @@ export async function pooledSettled<T, R>(
 export interface SettledDetails<T> {
   details: T[];
   failedIds: string[];
+  /** The failed ids TCGdex doesn't have (404). Asking again soon won't help, unlike the other failures. */
+  missingIds: string[];
   /** At least one failure never reached an answer (offline, dropped or timed out). */
   networkFailed: boolean;
   /** At least one request was turned away (429 or 5xx), as opposed to a card that isn't there (404). */
@@ -185,7 +190,13 @@ export interface SettledDetails<T> {
 }
 
 function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): SettledDetails<T> {
-  const out: SettledDetails<T> = { details: [], failedIds: [], networkFailed: false, refused: false };
+  const out: SettledDetails<T> = {
+    details: [],
+    failedIds: [],
+    missingIds: [],
+    networkFailed: false,
+    refused: false,
+  };
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') {
       out.details.push(r.value);
@@ -194,6 +205,7 @@ function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): Set
     out.failedIds.push(ids[i]);
     if (r.reason instanceof NetworkError) out.networkFailed = true;
     if (isRefusal(r.reason)) out.refused = true;
+    if (isMissing(r.reason)) out.missingIds.push(ids[i]);
   });
   return out;
 }

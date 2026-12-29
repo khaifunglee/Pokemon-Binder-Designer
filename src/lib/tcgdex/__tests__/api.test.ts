@@ -176,6 +176,19 @@ describe('fetchSetDetailsSettled / fetchCardDetailsSettled', () => {
     expect(sets.failedIds).toEqual(['bad']);
   });
 
+  it('counts only 404 answers as missing', async () => {
+    const statuses: Record<string, number> = { gone: 404, busy: 429, down: 503 };
+    global.fetch = jest.fn(async (url: string) => {
+      const id = url.split('/').pop() as string;
+      return id in statuses
+        ? { ok: false, status: statuses[id] }
+        : { ok: true, text: async () => JSON.stringify({ id: id === 'wrong' ? 'other' : id }) };
+    }) as unknown as typeof fetch;
+    const result = await fetchCardDetailsSettled(['a', 'gone', 'busy', 'down', 'wrong']);
+    expect(result.failedIds).toEqual(['gone', 'busy', 'down', 'wrong']);
+    expect(result.missingIds).toEqual(['gone']);
+  });
+
   it('rejects a card detail whose id is not the one requested', async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,

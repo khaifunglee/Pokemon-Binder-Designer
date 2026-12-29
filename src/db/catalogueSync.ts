@@ -393,6 +393,8 @@ async function cardCounts(db: Db): Promise<Map<string, { local: number; missing:
  * Daily: refresh recent / incomplete set rows and their cards, re-open
  * recent placeholder top-ups, re-check unpriced cards weekly. Each stage
  * fails on its own; the timestamp is set only when all of them succeeded.
+ * A set or card TCGdex no longer has (404) is not a failure here: it would
+ * fail every time, so the whole re-check would run again at every start.
  */
 async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   let clean = true;
@@ -409,8 +411,8 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   // Set rows first: a new set's total and release date fill in over weeks.
   const refresh = setsToRefreshMetadata(withImages, now);
   if (refresh.length > 0) {
-    const refreshed = await refreshSetRows(db, refresh);
-    if (refreshed < refresh.length) clean = false;
+    const { stored, missing } = await refreshSetRows(db, refresh);
+    if (stored + missing < refresh.length) clean = false;
   }
 
   const recheck = setsToRecheck(withImages, now);
@@ -434,9 +436,14 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   const unpriced = cardsDuePriceRecheck(unpricedRows, now);
   if (unpriced.length > 0) logCatalogue(`re-checking prices for ${unpriced.length} unpriced cards`);
   for (const ids of chunk(unpriced, UNPRICED_BATCH)) {
-    const { details, failedIds } = await fetchCardDetailsSettled(ids);
+    const { details, failedIds, missingIds, networkFailed, refused } = await fetchCardDetailsSettled(ids);
     await applyRestDetails(db, details);
-    if (failedIds.length > 0) clean = false;
+    if (failedIds.length > missingIds.length) clean = false;
+    // Offline or turned away: the batches after this one would fail too.
+    if (details.length === 0 && (networkFailed || refused)) {
+      warnCatalogue('unpriced card re-check stopped: no card details arrived');
+      break;
+    }
   }
 
   if (clean) await setSetting(db, CATALOGUE_RECHECKED_KEY, now.toISOString());
