@@ -22,6 +22,10 @@ updates:
       - dependency-name: "@types/jest"
       - dependency-name: "jest"
       - dependency-name: "typescript"
+      # eslint-config-expo brings a React plugin that crashes on ESLint 10. Minor and patch
+      # updates still come through; revisit the major with the next SDK upgrade.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
