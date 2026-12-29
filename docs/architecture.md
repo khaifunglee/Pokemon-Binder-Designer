@@ -120,7 +120,7 @@ src/
                         printing names inverse of the import's variant map)
     onboarding/         tourGate (what the first-launch screen shows; finish only after a successful download
                         and a closed tour), tourPages (the 13 tour pages: copy caps, visual mapping; no React)
-    currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts catalogueLog.ts
+    currency.ts (convert/format, parseRatesResponse) text.ts errorSummary.ts userFacingError.ts throttle.ts shuffle.ts (random order for sync work) catalogueLog.ts
     serialQueue.ts      Runs async tasks one at a time in queue order (template pocket taps + Undo)
   features/             UI, one folder per feature (screens + co-located helpers)
     binders/            list, binder spread (BinderPager shared with templates, PageGrid, DragOverlay, PageTurnOverlay,
@@ -223,7 +223,9 @@ App → useDbReady
   Progress: useSyncStore (SyncStatusLine) + `[catalogue]` console lines (dev).
 ```
 
-Daily re-check: a 404 (card or set deleted by TCGdex) is not a failure, so the re-check can finish. The unpriced check stops after a batch where nothing arrived (connection or refusal).
+Daily re-check: a 404 (card or set deleted by TCGdex) is not a failure, so the re-check can finish. The unpriced check stops after a batch where nothing arrived (connection or refusal). Unpriced cards are asked for in random order.
+
+Variant top-up: due sets are tried in random order. It stops when the connection is lost, or after three sets in a row where nothing arrived and the server refused (403, 429 or 5xx); the next start resumes. Sets that only answer 404 don't count. A set is marked checked when every card arrived, or when the only failures are 404s and at least one card arrived.
 
 ingestSets: look up TCG Pocket set ids (series tcgp), diff the set list without them,
 fetch details for new sets only, and keep only details that pass `isValidSetDetail`
@@ -332,7 +334,7 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 58** on device
-npm test                  # Jest: 146 suites / 2677 tests (2674 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
+npm test                  # Jest: 147 suites / 2691 tests (2688 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)

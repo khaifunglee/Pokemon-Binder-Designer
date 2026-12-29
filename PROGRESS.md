@@ -6,9 +6,9 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-29): the pre-release review fixes are merged as PR #16 (2026-12-29, merge commit `048bb92`) after the Simulator pass (R1–R23) and the review of the fix diff; the whole-codebase `test-writer` pass is done on `test/whole-codebase-pass` (not reviewed or merged yet). Store name Grail Pages (D56). Before that, (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then the pre-release review and release prep (D54), SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D59 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-29): the pre-release review fixes are merged as PR #16 (2026-12-29, merge commit `048bb92`) after the Simulator pass (R1–R23) and the review of the fix diff; the whole-codebase `test-writer` pass is done on `test/whole-codebase-pass` (reviewed, not merged yet). Store name Grail Pages (D56). Before that, (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then the pre-release review and release prep (D54), SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D59 and roadmap: docs/idea.md. Code map: docs/architecture.md.
 
-## Whole-codebase test pass (2026-12-29) — on `test/whole-codebase-pass`, not reviewed or merged yet
+## Whole-codebase test pass (2026-12-29) — on `test/whole-codebase-pass`, reviewed, not merged yet
 
 - **Plan:** `docs/superpowers/plans/2026-12-29-whole-codebase-tests.md`. Commits, oldest first:
   - `7111842` test: backup files, restore and the name repair (Area A)
@@ -23,9 +23,24 @@ always be enough for a fresh session to resume.
     2. A card or a whole set that TCGdex deleted (404) kept the re-check from ever counting as done, so it ran again at every app start. A 404 no longer counts as a failure. The card and set stay on the device.
     No user data was at risk from either bug.
 - **Break check:** tests were checked by breaking the code on purpose in scratch copies. 63 of 64 breaks were caught. The one not caught removed a check in `refreshRunner.ts` that later checks repeat, so behaviour did not change.
-- **Check results** at `6d715a5`: `npx tsc --noEmit` clean; `npm run lint` 0 errors, 43 warnings; `npm test` 146 suites, 2674 passed, 1 skipped, 2 todo (2677 total). Before the pass: 137 suites, 2524 passed, 1 skipped, 2 todo.
+- **Review** (2026-12-29, at `47cad1d`):
+  - code-reviewer: 0 Critical, 3 Important, 5 Minor. security-auditor: 0 Critical, High or Medium, 6 Low.
+  - Fixed afterwards, oldest first:
+    - `4633f48` fix: the variant top-up tries due sets in random order. In a fixed order, three sets refused every time stopped it at the same place at every start.
+    - `76ec9b6` fix: the unpriced card re-check also uses a random order, for the same reason (a full batch of 60 that fails every time).
+    - `28b53a7` fix: a set's top-up is finished when its only failures are deleted cards (404) and at least one card arrived. Before, the whole set could be downloaded at every start.
+    - `ec798b4` fix: a 403 counts as a refusal, like 429 and 5xx.
+    - `6493201` test: a re-check cut short (offline or refused) is not recorded as done.
+    - `158cb5f` test: the random-binder coverage check runs on its own.
+  - Left for later (all on master before this branch):
+    - a card answer without a variants block resets the card's flag variants, and an empty TCGplayer price block deletes its stored prices (`applyRestDetails`, `src/db/ingest.ts`);
+    - an empty card list marks a set as synced and takes it out of the variant top-up (`syncSetCardsNow`);
+    - a card id in a set download is not checked against the requested set's prefix (`fetchSetCards`);
+    - a refused GraphQL set download does not stop the sync early (`syncSets`);
+    - an unpriced card that answers 404 is asked for daily, not weekly.
+- **Check results** at `158cb5f`: `npx tsc --noEmit` clean; `npm run lint` 0 errors, 43 warnings; `npm test` 147 suites, 2688 passed, 1 skipped, 2 todo (2691 total). Before the pass: 137 suites, 2524 passed, 1 skipped, 2 todo.
 - **Not run on this branch:** the Simulator, `npx expo export`, `npm audit`.
-- **Dependabot / CI:** PR #21 (`fix/node-forge-audit`) updates node-forge to 1.6.0 and stops Dependabot from proposing ESLint major updates. Its CI passed. It is open, not merged.
+- **Dependabot / CI:** PR #21 (`fix/node-forge-audit`) updates node-forge to 1.6.0 and stops Dependabot from proposing ESLint major updates. Its CI passed. It is merged (2026-12-29, merge commit `df522f4`). This branch was made before that merge, so it does not contain it yet.
 
 ## Pre-release review and fixes (2026-12-24) — merged as PR #16 (2026-12-29, merge commit `048bb92`)
 
@@ -71,7 +86,7 @@ always be enough for a fresh session to resume.
   - `287d2ab` correct the privacy, audit coverage and backup limit wording (docs, plus comments in three code files)
 - **Review of the fix diff** (2026-12-27, at `e872279`): code-reviewer found 0 Critical, 0 Important, 6 Minor. security-auditor found 0 Critical, High or Medium, 6 Low, and no secrets. Fixed afterwards in `6699448` and `287d2ab`. Left for later: the variant top-up keeps requesting when the server refuses every card (`src/db/catalogueSync.ts`) (fixed later in `651f553`); decide whether the App Privacy "Data Not Collected" label holds; VoiceOver labels omit the variant and mirror capture pockets are announced as buttons that do nothing (device pass); a second drag right after a template swap can act on a stale view (pre-existing, no cards lost); the failed-update screen reads every backup at once, and failed starts keep adding pre-update backups.
 - **Check results** at `287d2ab` (nothing after it changes app code): `npx tsc --noEmit` clean; `npm run lint` 0 errors, 43 warnings; `npm test` 137 suites, 2524 passed, 1 skipped, 2 todo (2527 total); `npm audit --omit=dev --audit-level=high` passes (3 moderate, build tooling); `npx expo export --platform ios` OK; `npx expo install --check` up to date.
-- **CI:** the workflow passed on PR #16 (2026-12-27). The run on `master` after the merge failed only at the audit step, because of new `node-forge` advisories (build tooling, through `@expo/cli`). The fix is PR #21 (open).
+- **CI:** the workflow passed on PR #16 (2026-12-27). The run on `master` after the merge failed only at the audit step, because of new `node-forge` advisories (build tooling, through `@expo/cli`). The fix is PR #21 (merged 2026-12-29, merge commit `df522f4`).
 - **Not verified yet:**
   - The Simulator pass is done for R1–R23 (reported 2026-12-27; R14 on an iPhone 17 Simulator). R24 (VoiceOver, needs a real phone) and R25 (iPhone-only, needs the first EAS build) are open; the `[DEV]` items need a native build.
   - The backup date and reason line on the failed-update screen (`6699448`) was not separately confirmed on screen.

@@ -63,7 +63,7 @@ backup transform and its migration could disagree without a failure.
 
   `binders`, `pages`, `slots`, `collection`, manual variants and settings must be identical.
 - After route 1, every seeded card and owned print is still there, so the two routes cannot agree on losing data.
-- The loop reads the migration journal, so the next migration is covered automatically.
+- The loop reads the migration journal, so the next version is run automatically, but a new table or column is only checked once the test's sample data and comparison include it.
 
 ## Area C: catalogue sync
 Extend `src/db/__tests__/catalogueSync.test.ts`; new `src/db/__tests__/startupSync.test.ts`.
