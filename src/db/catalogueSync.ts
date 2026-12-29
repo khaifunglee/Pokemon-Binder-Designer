@@ -219,8 +219,8 @@ type TopUpOutcome = 'progress' | 'nothing' | 'refused';
  * Variant top-up for one set: REST details per card, variants from
  * TCGplayer price keys. applyRestDetails also stores the prices that come
  * with them. Only cards not checked yet are fetched (a re-opened set fetches
- * all), cards that arrive are applied, and the set is marked checked only when none failed, so a
- * retry re-fetches just the failures.
+ * all), cards that arrive are applied, and the set is marked checked only when none failed other than
+ * cards TCGdex no longer has (404), so a retry re-fetches just the failures.
  */
 export function topUpSet(db: Db, setId: string): Promise<TopUpOutcome> {
   return whileBusy(setId, () => topUpSetNow(db, setId));
@@ -233,13 +233,16 @@ async function topUpSetNow(db: Db, setId: string): Promise<TopUpOutcome> {
     .where(eq(cards.setId, setId));
   const unchecked = before.filter((c) => c.prices == null).map((c) => c.id);
   const ids = unchecked.length > 0 ? unchecked : before.map((c) => c.id);
-  const { details, failedIds, networkFailed, refused } = await fetchCardDetailsSettled(ids, (done, total) => {
+  const { details, failedIds, missingIds, networkFailed, refused } = await fetchCardDetailsSettled(ids, (done, total) => {
     if (done % 10 === 0 || done === total) {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
   });
   await applyRestDetails(db, details);
-  if (failedIds.length === 0) {
+  // A deleted card fails every time: waiting for it would download the whole set again at every start.
+  // Something must have arrived, so a server that answers 404 to everything marks nothing as checked.
+  const onlyMissingFailed = details.length > 0 && failedIds.length === missingIds.length;
+  if (failedIds.length === 0 || onlyMissingFailed) {
     await db.update(sets).set({ variantsCheckedAt: new Date() }).where(eq(sets.id, setId));
   } else {
     warnCatalogue(`variant top-up ${setId}: ${failedIds.length} cards failed, retrying next start`);

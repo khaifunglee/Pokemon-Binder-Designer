@@ -186,6 +186,32 @@ describe('runVariantTopUp', () => {
     expect(checkedSetIds()).toEqual(['s2']);
   });
 
+  it('is done with a set whose other cards arrived when one card is gone (404)', async () => {
+    seedCatalogue(t.raw, [], [{ id: 's1-002', setId: 's1', number: '002', name: 'Here', variants: ['normal'] }]);
+    // Re-opened: every card was priced before, so the whole set is asked for.
+    t.raw.exec(`UPDATE cards SET price_variants = '["normal"]'`);
+    const fetchMock = useStatusBySet({}, { 's1-001': 404 });
+
+    await runVariantTopUp(t.db);
+    expect(checkedSetIds()).toEqual(['s1', 's2']);
+
+    fetchMock.mockClear();
+    await runVariantTopUp(t.db);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('is not done with a set when another card was refused', async () => {
+    seedCatalogue(t.raw, [], [
+      { id: 's1-002', setId: 's1', number: '002', name: 'Busy', variants: ['normal'] },
+      { id: 's1-003', setId: 's1', number: '003', name: 'Here', variants: ['normal'] },
+    ]);
+    useStatusBySet({}, { 's1-001': 404, 's1-002': 503 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s2']);
+  });
+
   it('still stops at the first set when the connection is lost', async () => {
     const fetchMock = useFetch(offlineFetch);
 
@@ -206,11 +232,11 @@ describe('runVariantTopUp', () => {
     t.raw.exec('UPDATE sets SET placeholder_flags = 1');
   };
   const cardIdOf = (url: string) => url.split('/').pop() as string;
-  /** Answers each card with the given error status for its set, or with details when there is none. */
-  const useStatusBySet = (statusBySet: Record<string, number>) =>
+  /** Answers each card with the error status given for it or its set, or with details when there is none. */
+  const useStatusBySet = (statusBySet: Record<string, number>, statusByCard: Record<string, number> = {}) =>
     useFetch(async (url) => {
       const id = cardIdOf(url);
-      const status = statusBySet[id.split('-')[0]];
+      const status = statusByCard[id] ?? statusBySet[id.split('-')[0]];
       return status == null ? cardJson(id) : { ok: false, status };
     });
 
