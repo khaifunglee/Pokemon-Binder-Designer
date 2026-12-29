@@ -47,6 +47,8 @@ const status = () => useSyncStore.getState();
 
 /** Consecutive network failures before the rest of a batch is skipped. */
 const NETWORK_FAILURE_LIMIT = 3;
+/** Sets in a row the server refused outright before the variant top-up stops. */
+const REFUSED_SET_LIMIT = 3;
 /** Pause before onboarding retries the sets that failed. */
 const RETRY_DELAY_MS = 3000;
 
@@ -209,6 +211,9 @@ async function syncSets(
   return { failed, connectionLost: streak.tripped() };
 }
 
+/** 'refused': nothing arrived and the server turned requests away. 'nothing': only bad answers, e.g. a 404. */
+type TopUpOutcome = 'progress' | 'nothing' | 'refused';
+
 /**
  * Variant top-up for one set: REST details per card, variants from
  * TCGplayer price keys. applyRestDetails also stores the prices that come
@@ -216,18 +221,18 @@ async function syncSets(
  * all), cards that arrive are applied, and the set is marked checked only when none failed, so a
  * retry re-fetches just the failures.
  */
-export function topUpSet(db: Db, setId: string): Promise<void> {
+export function topUpSet(db: Db, setId: string): Promise<TopUpOutcome> {
   return whileBusy(setId, () => topUpSetNow(db, setId));
 }
 
-async function topUpSetNow(db: Db, setId: string): Promise<void> {
+async function topUpSetNow(db: Db, setId: string): Promise<TopUpOutcome> {
   const before = await db
     .select({ id: cards.id, variants: cards.variants, prices: cards.priceVariants })
     .from(cards)
     .where(eq(cards.setId, setId));
   const unchecked = before.filter((c) => c.prices == null).map((c) => c.id);
   const ids = unchecked.length > 0 ? unchecked : before.map((c) => c.id);
-  const { details, failedIds, networkFailed } = await fetchCardDetailsSettled(ids, (done, total) => {
+  const { details, failedIds, networkFailed, refused } = await fetchCardDetailsSettled(ids, (done, total) => {
     if (done % 10 === 0 || done === total) {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
@@ -257,13 +262,20 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
   if (details.length === 0 && networkFailed) {
     throw new NetworkError(`variant top-up ${setId}: no card details arrived`);
   }
+  if (details.length > 0) return 'progress';
+  return refused ? 'refused' : 'nothing';
 }
 
-/** Background: top up every placeholder-flag set not checked yet. */
+/**
+ * Background: top up every placeholder-flag set not checked yet. Stops early when offline or when
+ * the server refuses several sets in a row; the next app start resumes. Sets that only answer
+ * 404 don't count: they come first at every start, so they would block the sets after them for good.
+ */
 export async function runVariantTopUp(db: Db): Promise<void> {
   const setRows = await loadSetRows(db);
   const due = setsNeedingTopUp(setRows);
   const names = new Map(setRows.map((s) => [s.id, s.name]));
+  const refusals = createFailureStreak(REFUSED_SET_LIMIT);
   for (const [i, setId] of due.entries()) {
     status().setStatus({
       phase: 'topup',
@@ -272,7 +284,13 @@ export async function runVariantTopUp(db: Db): Promise<void> {
       total: due.length,
     });
     try {
-      await topUpSet(db, setId);
+      const outcome = await topUpSet(db, setId);
+      if (outcome === 'progress') refusals.succeed();
+      if (outcome === 'refused') refusals.fail();
+      if (refusals.tripped()) {
+        warnCatalogue(`variant top-up stopped: the server refused ${REFUSED_SET_LIMIT} sets in a row`);
+        break;
+      }
     } catch (e) {
       warnCatalogue(`variant top-up failed for ${setId}`, e);
       // Offline: stop here and resume at the next app start.

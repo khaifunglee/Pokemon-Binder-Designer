@@ -190,6 +190,62 @@ describe('runVariantTopUp', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(checkedSetIds()).toEqual([]);
   });
+
+  /** Adds due sets s3..sN after the seeded two, each with one card; due order is table order. */
+  const seedDueSets = (total: number) => {
+    const ids = Array.from({ length: total - 2 }, (_, i) => `s${i + 3}`);
+    seedCatalogue(
+      t.raw,
+      ids.map((id) => ({ id, releaseDate: '2026-01-01' })),
+      ids.map((id) => ({ id: `${id}-001`, setId: id, number: '001', name: id, variants: ['normal'] })),
+    );
+    t.raw.exec('UPDATE sets SET placeholder_flags = 1');
+  };
+  const cardIdOf = (url: string) => url.split('/').pop() as string;
+  /** Answers each card with the given error status for its set, or with details when there is none. */
+  const useStatusBySet = (statusBySet: Record<string, number>) =>
+    useFetch(async (url) => {
+      const id = cardIdOf(url);
+      const status = statusBySet[id.split('-')[0]];
+      return status == null ? cardJson(id) : { ok: false, status };
+    });
+
+  it.each([429, 503])('stops after three sets in a row where every card is refused with %i', async (status) => {
+    seedDueSets(6);
+    const fetchMock = useStatusBySet({ s1: status, s2: status, s3: status, s4: status, s5: status, s6: status });
+
+    await runVariantTopUp(t.db);
+
+    expect(fetchMock.mock.calls.map(([url]) => cardIdOf(url))).toEqual(['s1-001', 's2-001', 's3-001']);
+    expect(checkedSetIds()).toEqual([]);
+  });
+
+  it('does not count sets whose only card gives 404 towards stopping', async () => {
+    seedDueSets(5);
+    useStatusBySet({ s1: 404, s2: 404, s3: 404, s4: 404 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s5']);
+  });
+
+  it('keeps counting refused sets across a set whose only card gives 404', async () => {
+    seedDueSets(6);
+    const fetchMock = useStatusBySet({ s1: 429, s2: 429, s3: 404, s4: 429, s5: 429, s6: 429 });
+
+    await runVariantTopUp(t.db);
+
+    expect(fetchMock.mock.calls.map(([url]) => cardIdOf(url))).toEqual(['s1-001', 's2-001', 's3-001', 's4-001']);
+  });
+
+  it('starts counting refused sets again after a set that gets details', async () => {
+    seedDueSets(6);
+    useStatusBySet({ s1: 429, s2: 429, s4: 429, s5: 429 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s3', 's6']);
+  });
 });
 
 describe('re-syncing a set whose variants were already checked', () => {

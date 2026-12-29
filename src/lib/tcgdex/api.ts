@@ -23,6 +23,21 @@ export class NetworkError extends Error {
   }
 }
 
+/** The server answered with an error status. */
+export class HttpStatusError extends Error {
+  constructor(
+    label: string,
+    readonly status: number,
+  ) {
+    super(`${label} failed: ${status}`);
+    this.name = 'HttpStatusError';
+  }
+}
+
+/** The server is turning requests away (rate limit or outage), whatever they ask for. */
+const isRefusal = (e: unknown): boolean =>
+  e instanceof HttpStatusError && (e.status === 429 || e.status >= 500);
+
 /**
  * Tags a failed fetch or body read as a NetworkError. Done at the call because
  * Expo's fetch gives these failures no stable class, and their text comes from
@@ -57,7 +72,7 @@ export async function getCappedJson<T>(url: string, label: string): Promise<T> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await orNetworkError(fetch(url, { signal: controller.signal }));
-    if (!res.ok) throw new Error(`${label} failed: ${res.status}`);
+    if (!res.ok) throw new HttpStatusError(label, res.status);
     return await readCappedJson<T>(res, label);
   } finally {
     clearTimeout(timer);
@@ -165,10 +180,12 @@ export interface SettledDetails<T> {
   failedIds: string[];
   /** At least one failure never reached an answer (offline, dropped or timed out). */
   networkFailed: boolean;
+  /** At least one request was turned away (429 or 5xx), as opposed to a card that isn't there (404). */
+  refused: boolean;
 }
 
 function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): SettledDetails<T> {
-  const out: SettledDetails<T> = { details: [], failedIds: [], networkFailed: false };
+  const out: SettledDetails<T> = { details: [], failedIds: [], networkFailed: false, refused: false };
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') {
       out.details.push(r.value);
@@ -176,6 +193,7 @@ function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): Set
     }
     out.failedIds.push(ids[i]);
     if (r.reason instanceof NetworkError) out.networkFailed = true;
+    if (isRefusal(r.reason)) out.refused = true;
   });
   return out;
 }
