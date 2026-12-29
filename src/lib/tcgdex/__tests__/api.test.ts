@@ -189,6 +189,19 @@ describe('fetchSetDetailsSettled / fetchCardDetailsSettled', () => {
     expect(result.missingIds).toEqual(['gone']);
   });
 
+  it.each([
+    [403, true],
+    [429, true],
+    [500, true],
+    [502, true],
+    [504, true],
+    [400, false],
+    [404, false],
+  ])('a %i answer counts as refused: %s', async (status, refused) => {
+    global.fetch = jest.fn(async () => ({ ok: false, status })) as unknown as typeof fetch;
+    expect((await fetchCardDetailsSettled(['sm1-1'])).refused).toBe(refused);
+  });
+
   it('rejects a card detail whose id is not the one requested', async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,

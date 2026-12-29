@@ -34,9 +34,9 @@ export class HttpStatusError extends Error {
   }
 }
 
-/** The server is turning requests away (rate limit or outage), whatever they ask for. */
+/** The server is turning requests away (blocked, rate limit or outage), whatever they ask for. */
 const isRefusal = (e: unknown): boolean =>
-  e instanceof HttpStatusError && (e.status === 429 || e.status >= 500);
+  e instanceof HttpStatusError && (e.status === 403 || e.status === 429 || e.status >= 500);
 
 /** The server answered that it has no such set or card. */
 const isMissing = (e: unknown): boolean => e instanceof HttpStatusError && e.status === 404;
@@ -185,7 +185,7 @@ export interface SettledDetails<T> {
   missingIds: string[];
   /** At least one failure never reached an answer (offline, dropped or timed out). */
   networkFailed: boolean;
-  /** At least one request was turned away (429 or 5xx), as opposed to a card that isn't there (404). */
+  /** At least one request was turned away (403, 429 or 5xx), as opposed to a card that isn't there (404). */
   refused: boolean;
 }
 
