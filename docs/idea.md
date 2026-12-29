@@ -390,7 +390,7 @@ Each step gets its own plan → approval → tested commits.
    collection-binder prices (*PR #11*), 8d flexible templates (*PR #12*; all merged 2026-12-21), 8e onboarding tour (D50; *merged as PR #13, 2026-12-22*), 8f search fixes and template move animation (*merged as PR #14, 2026-12-22*), the SDK 58 upgrade (D53; *merged as PR #15, 2026-12-23*). The device pass moved to step 10 (D54).
 9. **Pre-release review and store release prep** (D54, 2026-12-24). The whole-codebase review (threat
    model, security audit, three code reviews) found 1 Critical and 9 Important findings. Fixes *merged as PR #16 (2026-12-29)* after the Simulator pass and fix-diff review (2026-12-27).
-   The whole-codebase test pass is next, on `test/whole-codebase-pass`.
+   The whole-codebase test pass is done on `test/whole-codebase-pass` (2026-12-29); review and PR next.
    Release prep branch: rename to Grail Pages (D56), bundle id,
    icon and splash, in-app "unofficial" notice, privacy policy and App Privacy label check, encryption
    declaration, `eas.json`, first EAS build, then TestFlight beta (D14, D15). Then doc drift, the README,
@@ -582,7 +582,7 @@ Each step gets its own plan → approval → tested commits.
 51. **"Try again" reruns startup** (added 2026-12-24, review). The error screen's Try again reruns
     startup, so a background sync could run twice at once. Untested.
 52. **Unused code** (added 2026-12-24, review): `planFromSequence`, unused helpers in `binder/layout.ts`,
-    and `RARITY_BUCKET_COUNT`. Remove them.
+    `RARITY_BUCKET_COUNT`, `getBinderDetail` (`src/db/binders.ts`) and `pooledFetch` (`src/lib/tcgdex/api.ts`; the last two added 2026-12-29). Remove them.
 53. **Duplicated helpers** (added 2026-12-24, review). Merge the five "undated sets last" comparisons and
     the `sameContents` copies into one helper each.
 54. **Synchronous catalogue reads** (added 2026-12-24, review). `listArtists` and `loadSpeciesIndex` are
@@ -595,6 +595,7 @@ Each step gets its own plan → approval → tested commits.
     iPhone-only.
 58. **Android-only items** (added 2026-12-24, review): hardware back leaves the whole template wizard;
     a greyscale layer below Android 10; `allowBackup`; `SYSTEM_ALERT_WINDOW`.
+59. **Restore keeps settings the file doesn't have** (added 2026-12-29, test pass). Restoring a backup never resets a setting that is missing from the file, so the device's current value stays. Decide whether that is wanted.
 
 ### Deferred minors (low risk, from reviews)
 

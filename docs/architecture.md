@@ -223,6 +223,8 @@ App → useDbReady
   Progress: useSyncStore (SyncStatusLine) + `[catalogue]` console lines (dev).
 ```
 
+Daily re-check: a 404 (card or set deleted by TCGdex) is not a failure, so the re-check can finish. The unpriced check stops after a batch where nothing arrived (connection or refusal).
+
 ingestSets: look up TCG Pocket set ids (series tcgp), diff the set list without them,
 fetch details for new sets only, and keep only details that pass `isValidSetDetail`
 (`src/lib/tcgdex/setGuard.ts`) and name a non-Pocket series. A bad answer is logged by id and
@@ -330,7 +332,7 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 58** on device
-npm test                  # Jest: 136 suites / 2523 tests (2520 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
+npm test                  # Jest: 146 suites / 2677 tests (2674 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)
