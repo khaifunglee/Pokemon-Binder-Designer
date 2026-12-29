@@ -8,6 +8,7 @@ import {
 } from '../lib/tcgdex/api';
 import { isKnownNonPocketSet, POCKET_SERIES_ID, selectSetsToFetch } from '../lib/tcgdex/filter';
 import { deriveVariants, extractPrices, mapSetDetail } from '../lib/tcgdex/mappers';
+import { isValidSetDetail } from '../lib/tcgdex/setGuard';
 import type { DexCardDetail } from '../lib/tcgdex/types';
 import { mergeVariants, priceVariants } from '../lib/tcgdex/variants';
 import type { Db } from './client';
@@ -68,24 +69,31 @@ export async function ingestSets(db: Db): Promise<number> {
 }
 
 /**
- * Fetch REST set details and upsert the ones that arrive and name a
- * non-Pocket series. One bad set is logged and retried next sync instead
- * of failing the whole listing (and trapping onboarding).
+ * Fetch REST set details and upsert the ones that arrive, are well formed and
+ * name a non-Pocket series. A failed or malformed set is logged by id, left out
+ * of the returned count and retried next sync, instead of failing the whole
+ * listing (and trapping onboarding).
  */
 export async function refreshSetRows(db: Db, setIds: string[]): Promise<number> {
   const { details, failedIds } = await fetchSetDetailsSettled(setIds);
-  if (failedIds.length > 0) warnCatalogue(`set details failed for ${failedIds.join(', ')}`);
-  const kept = details.filter(isKnownNonPocketSet);
+  // Details arrive in request order with the failures left out.
+  const answeredIds = setIds.filter((id) => !failedIds.includes(id));
+  const malformedIds = answeredIds.filter((id, i) => !isValidSetDetail(details[i], id));
+  const badIds = [...failedIds, ...malformedIds];
+  if (badIds.length > 0) warnCatalogue(`set details failed for ${badIds.join(', ')}`);
+  const kept = details
+    .filter((detail, i) => isValidSetDetail(detail, answeredIds[i]))
+    .filter(isKnownNonPocketSet);
   await upsertSets(db, kept.map(mapSetDetail));
   return kept.length;
 }
 
 /**
  * Write what REST card details say about variants (TCGplayer price keys)
- * and their prices. Every REST write stores prices, because
- * `price_checked_at` is the "prices are fresh" marker and must never be
- * set without them. A card's price rows are replaced wholesale, so a
- * variant TCGplayer no longer lists loses its row. Never touches card
+ * and their prices. A card's price rows are replaced wholesale, so a
+ * variant TCGplayer no longer lists loses its row; an answer with no
+ * TCGplayer block at all keeps the rows and their age, and only stamps the
+ * card checked so it is asked again after the TTL. Never touches card
  * metadata or the set's sync marker, so it can't regress GraphQL data.
  * Cards not in SQLite are skipped.
  */
@@ -106,10 +114,23 @@ export async function applyRestDetails(
       uniqueDetails.map((d) => d.id),
     );
     const known = uniqueDetails.filter((d) => stored.has(d.id));
+    const priced = new Set<string>();
+    for (const ids of chunk(known.map((d) => d.id))) {
+      const rows = tx
+        .select({ cardId: cardPrices.cardId })
+        .from(cardPrices)
+        .where(inArray(cardPrices.cardId, ids))
+        .all();
+      for (const row of rows) priced.add(row.cardId);
+    }
+    // No price data at all is a gap in the answer, not a price change: what is stored stays.
+    const keepsPrices = (d: DexCardDetail) => d.pricing?.tcgplayer == null && priced.has(d.id);
     for (const detail of known) {
       const sources = stored.get(detail.id)!;
       const flags = deriveVariants(detail);
-      const prices = priceVariants(detail.pricing?.tcgplayer, (key) => unknownKeys.add(key));
+      const prices = keepsPrices(detail)
+        ? (sources.prices ?? [])
+        : priceVariants(detail.pricing?.tcgplayer, (key) => unknownKeys.add(key));
       tx.update(cards)
         .set({
           flagVariants: flags,
@@ -125,8 +146,8 @@ export async function applyRestDetails(
         .where(eq(cards.id, detail.id))
         .run();
     }
-    const knownIds = known.map((c) => c.id);
-    for (const ids of chunk(knownIds)) {
+    const replacedIds = known.filter((d) => !keepsPrices(d)).map((d) => d.id);
+    for (const ids of chunk(replacedIds)) {
       tx.delete(cardPrices).where(inArray(cardPrices.cardId, ids)).run();
     }
     // Several TCGdex keys alias one variant (holo/holofoil, ...). Keep the last

@@ -52,9 +52,13 @@ export function upgradeToSpares(data: BackupData): BackupData {
     else slotsByBinder.set(binderId, [slot]);
   }
 
-  for (const binder of data.binders) {
-    if (!(Number(binder.variant_stacking) === 1)) continue;
-    const binderSlots = (slotsByBinder.get(String(binder.id)) ?? [])
+  // Upgrades run before validation, so a crafted file may repeat a binder thousands of
+  // times; re-stacking the same pockets for each would hang the restore.
+  const stackedIds = new Set(
+    data.binders.filter((binder) => Number(binder.variant_stacking) === 1).map((binder) => String(binder.id)),
+  );
+  for (const binderId of stackedIds) {
+    const binderSlots = (slotsByBinder.get(binderId) ?? [])
       .slice()
       .sort(
         (a, b) =>

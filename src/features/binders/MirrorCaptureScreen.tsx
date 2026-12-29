@@ -19,6 +19,7 @@ import { clearSlot } from '../../db/slots';
 import { layoutSpec } from '../../lib/binder/layout';
 import { likePattern, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
+import { alertFailure } from '../alerts';
 import { CardFace } from '../cards/CardFace';
 import { placeIntoSlot } from '../cards/placement';
 import { variantLabel } from '../cards/variantLabels';
@@ -80,14 +81,20 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
     };
   }, [query, searching]);
 
-  const advance = () => {
+  const advance = async () => {
     const next = pointer + 1;
+    setQuery('');
     if (next >= pages.length * slotsPerPage) {
       // Walked off the last pocket: mirror binders grow with the capture.
-      void addPages(db, binderId, 1);
+      try {
+        await addPages(db, binderId, 1);
+      } catch (e) {
+        // Stay on the last pocket: past it there would be no page to capture into.
+        alertFailure('[mirror] add page failed', 'Page not added', e);
+        return;
+      }
     }
     setPointer(next);
-    setQuery('');
   };
 
   const pick = (card: CardRow, variant?: string) => {
@@ -98,7 +105,7 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
       return;
     }
     void Haptics.selectionAsync();
-    advance();
+    void advance();
   };
 
   const pickVariant = (card: CardRow) => {
@@ -147,6 +154,8 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
         <Pressable
           style={styles.controlBtn}
           disabled={pointer === 0}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           onPress={() => {
             setPointer((p) => Math.max(0, p - 1));
             setQuery('');
@@ -160,16 +169,25 @@ export function MirrorCaptureScreen({ route, navigation }: Props) {
           <Pressable
             style={styles.controlBtn}
             // The physical pocket is empty: clear the digital one too.
-            onPress={() => {
-              void clearSlot(db, currentPocket.slot.id);
-              void Haptics.selectionAsync();
-              advance();
-            }}
+            onPress={() =>
+              void clearSlot(db, currentPocket.slot.id).then(
+                () => {
+                  void Haptics.selectionAsync();
+                  return advance();
+                },
+                (e: unknown) => alertFailure('[mirror] clear failed', 'Pocket not cleared', e),
+              )
+            }
           >
             <Text style={styles.controlText}>Empty it</Text>
           </Pressable>
         )}
-        <Pressable style={styles.controlBtn} onPress={advance}>
+        <Pressable
+          style={styles.controlBtn}
+          onPress={() => void advance()}
+          accessibilityRole="button"
+          accessibilityLabel="Skip pocket"
+        >
           <Text style={styles.controlText}>Skip pocket ›</Text>
         </Pressable>
       </View>

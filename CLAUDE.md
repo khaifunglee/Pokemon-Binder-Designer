@@ -37,8 +37,9 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   Images are lazy-loaded and disk-cached (expo-image).
 - `cards.variants` is always `mergeVariants(...)` of TCGdex flags + REST price keys + the
   user's hand-added variants. Never infer variants.
-- Prices: 24h TTL; every REST card write stores prices and `price_checked_at` means prices
-  were stored. Requested only when a binder's stats screen is open (template stats, collection
+- Prices: 24h TTL. A card with price data replaces its stored prices. A card answered without
+  price data keeps its stored prices and their dates, and `price_checked_at` is still stamped, so it is
+  asked again after 24h (D57). Requested only when a binder's stats screen is open (template stats, collection
   owned list; D46). Checklists make no price requests.
 - Heavy work (re-sorting, diffing, import parsing, colour extraction) runs off the UI thread.
   Animations use fixed-cost proxies (~20 sprites, or the visible page's cards), never per-card.
@@ -66,9 +67,10 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
 - Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
-- SDK 59 next, in January
-- Device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import), after SDK 59
-- Final review of the entire codebase, after the device pass and before any release work: `threat-model`, `security-auditor`, `code-reviewer`, `test-writer`; then doc drift and README (`readme-portfolio`), with screenshots from the user
+- Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done; the whole-codebase `test-writer` pass is still to do. Fixes are on `fix/pre-release-review` (not merged; Simulator pass and fix-diff review done 2026-12-27): PR and merge next
+- Doc drift and README (`readme-portfolio`), with screenshots from the user
+- Release prep: rename to Grail Pages (D56), bundle id `com.khaifunglee.grailpages`, icon and splash, privacy policy and App Privacy label, encryption declaration, `eas.json`, first EAS build, then TestFlight
+- SDK 59 next, in January, then the device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import). The device pass comes before store submission
 
 ## Out of scope (do not build, do not scaffold)
 

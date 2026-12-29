@@ -6,7 +6,7 @@ import { copyName } from '../lib/binder/names';
 import { buildBinder, buildPages } from '../lib/binder/provision';
 import type { NewBinderInput } from '../lib/binder/provision';
 import { assertCollectionBinder } from './binderGuards';
-import type { Tx } from './appendPages';
+import { assertGrowthFitsSync, type Tx } from './appendPages';
 import type { Db } from './client';
 import { binders, pages, slots } from './schema';
 import type { BinderRow, PageRow, SlotRow, VisualTheme } from './schema';
@@ -38,6 +38,7 @@ export async function createBinder(
   const provision = buildBinder(input, randomUUID);
   // Sync callback: expo-sqlite commits as soon as the callback returns, so nothing inside may await.
   db.transaction((tx) => {
+    assertGrowthFitsSync(tx, null, provision.pages.length, layoutSpec(input.layout).slotsPerPage);
     tx.insert(binders).values(provision.binder).run();
     insertInChunks(tx, pages, provision.pages, PAGE_INSERT_CHUNK_SIZE);
     // One page of slots per insert.
@@ -90,6 +91,7 @@ export async function addPages(
       .where(eq(pages.binderId, binderId))
       .all();
     const nextIndex = (maxIndex ?? -1) + 1;
+    assertGrowthFitsSync(tx, binderId, count, layoutSpec(binder.layout).slotsPerPage);
 
     const built = buildPages(binder.layout, binderId, nextIndex, count, randomUUID);
     tx.insert(pages).values(built.pages).run();
@@ -141,6 +143,7 @@ export async function duplicateBinder(
   }));
 
   db.transaction((tx) => {
+    assertGrowthFitsSync(tx, null, copiedPages.length, layoutSpec(copy.layout).slotsPerPage);
     tx.insert(binders).values(copy).run();
     insertInChunks(tx, pages, copiedPages, PAGE_INSERT_CHUNK_SIZE);
     // One page of slots per insert.
@@ -187,7 +190,7 @@ export async function getBinderDetail(
   return { binder, pages: binderPages, slotsByPage };
 }
 
-/** Filled pockets per binder in one grouped query, for the home list (use with useLiveQuery). */
+/** Filled pockets per binder in one grouped query, for the home list (watch `slots` and `pages`). */
 export function placedCardCountsQuery(db: Db) {
   return db
     .select({ binderId: pages.binderId, placed: count() })

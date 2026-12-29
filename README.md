@@ -101,7 +101,7 @@ npm run lint                      # ESLint (Expo config)
 npx expo export --platform ios    # bundle smoke test (catches Metro resolution errors)
 ```
 
-218 Jest tests across 21 suites (run 2026-11-25) cover the core logic: sorting, auto-organize, the
+2,520 Jest tests across 136 suites (run 2026-12-24) cover the core logic: sorting, auto-organize, the
 re-sort diff engine and its phrasing, layout, drag & drop, stacking, completion stats, CSV parsing /
 format detection / card matching, search, currency, and the TCGdex layer (REST and GraphQL mapping,
 TCG Pocket filtering, sync planning, variant merging).
@@ -111,7 +111,7 @@ TCG Pocket filtering, sync planning, variant merging).
 - **SQLite as the single source of truth, with live queries instead of a client-side store.**
   Every read and write hits local SQLite first, and Drizzle `useLiveQuery` re-renders screens on change. Zustand only carries short-lived UI signals. _Trade-off:_ the expo-sqlite driver runs on the JS thread, so heavy jobs like auto-organize start the shuffle animation first and yield ~80ms before computing, letting the animation act as the loading state.
 - **Business logic as pure functions, separate from the database.**
-  Sorting, organize planning, the move diff and CSV parsing live in `src/lib/` with no React or DB imports. This makes the hardest logic quick to unit-test and means the DB layer is mostly thin orchestration. _Trade-off:_ the DB services and screens have no automated tests.
+  Sorting, organize planning, the move diff and CSV parsing live in `src/lib/` with no React or DB imports. This makes the hardest logic quick to unit-test and means the DB layer is mostly thin orchestration. _Trade-off:_ screens have no automated tests.
 - **A move engine you can follow by hand.**
   [`src/lib/binder/diff.ts`](src/lib/binder/diff.ts) treats the re-sort as a permutation of pockets. It first chains cards into pockets that become free just in time, then resolves cards that block each other as rotation "rings" (one card in hand at a time). Every card is touched at most once, and runs of ±1 moves on the same page are collapsed into "shift" instructions. The tests replay each plan with a step simulator to prove it reaches the target. The physical target is built by the same planner as digital auto-organize, so committing the move list gives the same layout.
 - **Fixed-cost animations.**
@@ -121,11 +121,11 @@ TCG Pocket filtering, sync planning, variant merging).
 - **Variants merged from sources, never guessed.**
   TCGdex's variant flags are placeholders ("normal only") for some whole sets, so [`mergeVariants`](src/lib/tcgdex/variants.ts) combines the flags, the TCGplayer price keys, variants the user added by hand, and variants already owned or placed. Real price data beats a placeholder flag, but nothing is inferred, and a variant the user owns is never dropped by a re-sync.
 - **Ownership stored apart from placement.**
-  The `collection` table (card + variant → quantity) records what you own, independently of which pockets a card sits in. Checklists, import and stats stay correct even when a card isn't in any binder. Prices are stored in USD and converted only at display time.
+  The `collection` table (one row per owned card + variant, with a spares flag) records what you own, independently of which pockets a card sits in. Checklists, import and stats stay correct even when a card isn't in any binder. Prices are stored in USD and converted only at display time.
 
 ## Security
 
-- **No accounts, backend or user data leaving the device.** Binders and collection live only in on-device SQLite.
+- **No accounts, no analytics, no developer server.** Binders and the collection are stored on the device, in SQLite and in JSON backup files, and the app never uploads them as such. An iOS device or iCloud backup normally includes both. Some requests do reveal data: opening a binder's stats sends its card ids to TCGdex, and browsing, viewing your binders and colour sorting load card images from TCGdex, which can show which cards you hold. Exchange rates come from frankfurter.dev. Like any request, these reveal your IP address. See the [threat model](docs/security/threat-model-whole-app.md).
 - **No secrets.** Both external APIs are keyless, and the app reads no environment variables. `.env` files are gitignored. [.env.example](.env.example) notes that `EXPO_PUBLIC_` variables are bundled in plain text, so they must never hold secrets.
 - **Untrusted input is parsed defensively.** CSV imports go through an RFC 4180 parser, format detection by header, and card matching that collects per-line problems for review instead of failing or writing bad rows. Database access goes through Drizzle's query builder and parameterised `sql` templates, never string-built SQL. Card search escapes LIKE wildcards in user input.
 
@@ -135,12 +135,10 @@ TCG Pocket filtering, sync planning, variant merging).
 
 ## Roadmap / known limitations
 
-- **Checked on the iOS Simulator, not yet on a physical phone** since the catalogue onboarding landed (including offline first launch and a dropped connection mid-download). The phone pass is planned with the mirror-capture test on real binders.
+- **Phone checks:** SDK 58 checks C1–C12 passed on an iPhone SE Simulator and on a phone (Expo Go). Mirror capture and the physical re-sort on real binders are still to do (device pass, after SDK 59).
 - **60fps profiling pass not done yet.** It needs a real, ideally low-end, Android device.
-- The pkmnbindr and Collectr CSV formats are based on reconstructed samples and need real export files to confirm.
-- Pages can't be deleted yet.
-- Next up: local backup / restore of the database through the share sheet, then template binders (a set, Pokédex range or artist that fills itself from your collection, with missing cards in black and white).
-- Release prep not started: app icon and splash screen, bundle ID, EAS build, and the upgrade to Expo SDK 59.
+- The Collectr CSV format is based on a reconstructed sample and needs a real export to confirm. The pkmnbindr format was checked against a real export (received 2026-12-08).
+- Release prep is next, after the Simulator pass on `fix/pre-release-review`: store name Grail Pages, bundle ID `com.khaifunglee.grailpages`, app icon and splash screen, privacy policy, EAS build. The upgrade to Expo SDK 59 is planned for January.
 - Planned later: cloud sync and shareable binder links (Phase 2), camera card scanning (Phase 3).
 
 ## License

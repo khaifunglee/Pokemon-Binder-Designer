@@ -22,3 +22,6 @@ export function parseHomeFilter(value: string | null): HomeFilter {
 export function parseHomeSort(value: string | null): HomeSort {
   return HOME_SORTS.find((sort) => sort === value) ?? 'modified';
 }
+
+// Set once the first import has suggested a backup. Not backed up: it is about this phone.
+export const BACKUP_SUGGESTED_KEY = 'backupSuggested';

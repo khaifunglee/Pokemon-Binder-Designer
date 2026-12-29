@@ -73,6 +73,53 @@ const cards: CardRef[] = [
   { id: 'cel25-11a', name: 'Mew (Alt)', number: '11a', variants: ['holofoil'] },
 ];
 
+describe('matchCardInSet without a number', () => {
+  const byName = (name: string, inSet: CardRef[]) =>
+    matchCardInSet({ name, number: null, variantHint: null, variantRaw: null }, inSet, 'sv1');
+  const card = (id: string, name: string): CardRef => ({ id, name, number: id, variants: ['normal'] });
+
+  it.each([
+    ['Charizard ex', 'Charizard-ex'],
+    ['Nidoran M', 'Nidoran♂'],
+    ["Professor's Research [Professor Sada]", "Professor's Research (Professor Sada)"],
+  ])('matches "%s" to "%s"', (rowName, cardName) => {
+    expect(byName(rowName, [card('1', cardName)])).toMatchObject({ status: 'matched' });
+  });
+
+  it('still reports two cards that share the normalised name', () => {
+    expect(byName('Charizard ex', [card('1', 'Charizard ex'), card('2', 'Charizard-ex')])).toEqual({
+      status: 'ambiguous',
+    });
+  });
+});
+
+describe('matching many rows against one set', () => {
+  /** A card that counts how often its name is read, which each normalisation does once. */
+  const countedCard = (id: string, name: string, reads: { count: number }): CardRef => ({
+    id,
+    get name() {
+      reads.count += 1;
+      return name;
+    },
+    number: id,
+    variants: ['normal'],
+  });
+
+  it('normalises each card name once across numberless rows', () => {
+    const reads = { count: 0 };
+    const inSet = [countedCard('1', 'Pikachu', reads), countedCard('2', 'Charizard-ex', reads)];
+    const row = { number: null, variantHint: null, variantRaw: null };
+
+    for (let i = 0; i < 50; i++) {
+      expect(matchCardInSet({ ...row, name: 'Mewtwo' }, inSet, 'sv1')).toEqual({
+        status: 'no-card',
+      });
+    }
+
+    expect(reads.count).toBe(inSet.length);
+  });
+});
+
 describe('matchCardInSet', () => {
   it('matches by normalized number', () => {
     const m = matchCardInSet(

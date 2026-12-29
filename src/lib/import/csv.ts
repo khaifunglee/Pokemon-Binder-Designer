@@ -1,9 +1,13 @@
+import { UserFacingError } from '../userFacingError';
+
 /**
  * Minimal RFC 4180 CSV parser — quoted fields, escaped quotes ("" inside
  * quotes), commas and newlines inside quotes, CRLF/LF endings. No deps;
  * import files are small enough to parse in one pass off the UI thread.
+ * With `maxRows`, parsing stops once one more row than that has been read, so
+ * the caller can refuse an oversized file before all of it is built.
  */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, maxRows: number = Infinity): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -16,11 +20,12 @@ export function parseCsv(text: string): string[][] {
   };
   const endRow = () => {
     endField();
-    rows.push(row);
+    // Rows that are entirely empty (blank lines) are dropped, and don't count.
+    if (row.some((f) => f.trim() !== '')) rows.push(row);
     row = [];
   };
 
-  while (i < text.length) {
+  while (i < text.length && rows.length <= maxRows) {
     const ch = text[i];
     if (inQuotes) {
       if (ch === '"') {
@@ -61,9 +66,12 @@ export function parseCsv(text: string): string[][] {
     field += ch;
     i++;
   }
+  // Otherwise everything after the stray quote would be read as one field and lost.
+  if (inQuotes) {
+    throw new UserFacingError('This file has a quote that is never closed. Fix it and try again.');
+  }
   // Trailing field/row without final newline.
   if (field !== '' || row.length > 0) endRow();
 
-  // Drop rows that are entirely empty (blank trailing lines).
-  return rows.filter((r) => r.some((f) => f.trim() !== ''));
+  return rows;
 }

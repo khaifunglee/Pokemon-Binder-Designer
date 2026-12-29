@@ -11,6 +11,7 @@ import {
   type ScopeCatalogue,
   type TemplateState,
 } from '../../db/templateService';
+import { useWatchedQuery } from '../../db/useWatchedQuery';
 import { variantBadgeLabel } from '../../lib/binder/badges';
 import { layoutSpec } from '../../lib/binder/layout';
 import { SHOW_VARIANT_BADGES_KEY, parseBoolSetting } from '../../lib/settings';
@@ -74,10 +75,13 @@ export function useTemplateSpread(binderId: string, currentPage: number) {
     }
   }, [binderId]);
 
-  const { data: ownedRows } = useLiveQuery(
+  // useWatchedQuery: an import or restore writes `collection` row by row while this is mounted.
+  const ownedRows = useWatchedQuery(
     db.select({ cardId: collection.cardId, variant: collection.variant }).from(collection),
+    [collection],
+    [],
   );
-  const owned = useMemo(() => ownedLookupFrom(ownedRows ?? []), [ownedRows]);
+  const owned = useMemo(() => ownedLookupFrom(ownedRows), [ownedRows]);
 
   const { data: badgeSettingRows } = useLiveQuery(
     db.select().from(appSettings).where(inArray(appSettings.key, [SHOW_VARIANT_BADGES_KEY])),

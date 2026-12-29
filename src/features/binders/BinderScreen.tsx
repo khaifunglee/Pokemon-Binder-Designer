@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addPages } from '../../db/binders';
 import { db } from '../../db/client';
@@ -24,11 +25,13 @@ import {
   stackVariants,
   unstackVariants,
 } from '../../db/stackingService';
+import { findMoveSource, type MoveSource } from '../../lib/binder/moveSource';
 import { deletePageMessage } from '../../lib/binder/pageOps';
 import { resolveDrop } from '../../lib/binder/stacking';
 import { errorSummary } from '../../lib/errorSummary';
 import { isUserFacingError } from '../../lib/userFacingError';
 import type { RootStackParamList } from '../../navigation/types';
+import { alertFailure } from '../alerts';
 import { TemplateBinderView } from '../template/TemplateBinderView';
 import { CardMoveOverlay } from './CardMoveOverlay';
 import { BinderPager, useBinderPager } from './BinderPager';
@@ -69,8 +72,12 @@ function applyStackChange(apply: () => number): void {
   try {
     apply();
   } catch (e) {
-    console.warn('[stacking] change failed', errorSummary(e));
-    Alert.alert('Stacking not changed', 'Something went wrong. Your pockets were not changed.');
+    alertFailure(
+      '[stacking] change failed',
+      'Stacking not changed',
+      e,
+      'Something went wrong. Your pockets were not changed.',
+    );
   }
 }
 
@@ -135,9 +142,12 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   const { binderId } = route.params;
   const { binder, pages } = useBinderSpread(binderId);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { bottom: safeAreaBottom } = useSafeAreaInsets();
   const pager = useBinderPager<PageVM>();
   const { currentPageRef, pagerRef, pagerHeight, flipBy: flipPage, jumpTo } = pager;
-  const [moveSource, setMoveSource] = useState<PocketVM | null>(null);
+  const [moveSource, setMoveSource] = useState<(MoveSource & { cardName: string | null }) | null>(
+    null,
+  );
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   // 1-based number of the page the Move page modal is open for; null = closed.
   const [movingPageNumber, setMovingPageNumber] = useState<number | null>(null);
@@ -189,7 +199,16 @@ function CollectionBinderScreen({ route, navigation }: Props) {
           >
             <Text style={styles.headerBtn}>⇅</Text>
           </Pressable>
-          <Pressable onPress={() => void addPages(db, binderId)} hitSlop={12}>
+          <Pressable
+            onPress={() =>
+              void addPages(db, binderId).catch((e: unknown) =>
+                alertFailure('[pages] add failed', 'Page not added', e),
+              )
+            }
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Add page"
+          >
             <Text style={styles.addPage}>＋ page</Text>
           </Pressable>
         </View>
@@ -198,7 +217,12 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   }, [navigation, binder?.name, binderId, pickStrategy]);
 
   const layout = binder?.layout ?? '3x3';
-  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(layout, windowWidth, windowHeight);
+  const { rows, cols, pocketWidth, pocketHeight } = pocketSize(
+    layout,
+    windowWidth,
+    windowHeight,
+    safeAreaBottom,
+  );
 
   const stackingRef = useRef(false);
   stackingRef.current = binder?.variantStacking ?? false;
@@ -213,13 +237,16 @@ function CollectionBinderScreen({ route, navigation }: Props) {
       });
       try {
         if (drop === 'merge') {
-          mergeSlotVariant(db, source.slot);
+          mergeSlotVariant(db, source.slot, target.slot);
         } else {
           swapSlotContents(db, source.slot, target.slot);
         }
       } catch (e) {
         console.warn('[dnd] drop failed', errorSummary(e));
-        Alert.alert('Card not moved', 'Something went wrong. Your pockets were not changed.');
+        Alert.alert(
+          'Card not moved',
+          isUserFacingError(e) ? e.message : 'Something went wrong. Your pockets were not changed.',
+        );
         return;
       }
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -274,9 +301,15 @@ function CollectionBinderScreen({ route, navigation }: Props) {
   if (!binder) return <View style={styles.container} />;
 
   const executeMoveTo = (target: PocketVM) => {
-    const source = moveSource;
+    const remembered = moveSource;
     setMoveSource(null);
-    if (source) finishSwap(source, target);
+    if (!remembered) return;
+    const source = findMoveSource(pagesRef.current, remembered);
+    if (!source) {
+      Alert.alert('Card not moved', 'This binder changed. Pick the card again.');
+      return;
+    }
+    finishSwap(source, target);
   };
 
   const pageToolFailed = (e: unknown) => {
@@ -356,7 +389,16 @@ function CollectionBinderScreen({ route, navigation }: Props) {
     setSheet({
       title: pocket.cardName ?? 'Pocket',
       options: [
-        { label: 'Move (tap a pocket)', onPress: () => setMoveSource(pocket) },
+        {
+          label: 'Move (tap a pocket)',
+          onPress: () =>
+            setMoveSource({
+              slotId: pocket.slot.id,
+              cardId: pocket.slot.cardId,
+              variant: pocket.slot.variant,
+              cardName: pocket.cardName,
+            }),
+        },
         {
           label: colourGroupEntryLabel(db, cardId),
           // OptionSheet runs this after the first sheet has closed, so the second sheet opens cleanly.
@@ -365,7 +407,10 @@ function CollectionBinderScreen({ route, navigation }: Props) {
         {
           label: 'Clear pocket',
           destructive: true,
-          onPress: () => void clearSlot(db, pocket.slot.id),
+          onPress: () =>
+            void clearSlot(db, pocket.slot.id).catch((e: unknown) =>
+              alertFailure('[pocket] clear failed', 'Pocket not cleared', e),
+            ),
         },
       ],
     });
@@ -410,7 +455,7 @@ function CollectionBinderScreen({ route, navigation }: Props) {
             pocketWidth={pocketWidth}
             gap={GRID_GAP}
             hiddenSlotIds={hiddenSlotIds}
-            highlightSlotId={moveSource?.slot.id ?? null}
+            highlightSlotId={moveSource?.slotId ?? null}
             onPocketPress={onPocketPress}
             onPocketLongPress={pocketMenu}
           />

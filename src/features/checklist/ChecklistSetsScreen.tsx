@@ -1,6 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
 import { desc, eq, sql } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -10,6 +9,7 @@ import type { CardSearchHit } from '../../db/cards';
 import { db } from '../../db/client';
 import { setOwnedState } from '../../db/collectionService';
 import { cards, collection, sets } from '../../db/schema';
+import { useWatchedQuery } from '../../db/useWatchedQuery';
 import { nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import type { OwnedState } from '../../lib/checklist/overrides';
@@ -23,11 +23,14 @@ import { useVariantMenu } from './useVariantMenu';
 
 export function ChecklistSetsScreen() {
   const navigation = useNavigation();
-  const { data: setRows } = useLiveQuery(
+  // useWatchedQuery, not useLiveQuery: a sync or an import writes these tables row by row.
+  const setRows = useWatchedQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
+    [sets],
+    [],
   );
   // Distinct owned cards per set (any variant counts as owned once).
-  const { data: ownedRows } = useLiveQuery(
+  const ownedRows = useWatchedQuery(
     db
       .select({
         setId: cards.setId,
@@ -36,6 +39,8 @@ export function ChecklistSetsScreen() {
       .from(collection)
       .innerJoin(cards, eq(collection.cardId, cards.id))
       .groupBy(cards.setId),
+    [collection, cards],
+    [],
   );
 
   useLayoutEffect(() => {
@@ -82,10 +87,10 @@ export function ChecklistSetsScreen() {
   }, [query, searching]);
 
   // Ownership for the result rows: the database state plus taps its echo has not confirmed yet.
-  const { data: allOwned } = useLiveQuery(db.select().from(collection));
+  const allOwned = useWatchedQuery(db.select().from(collection), [collection], []);
   const dbOwned = useMemo(() => {
     const map = new Map<string, OwnedState>();
-    for (const row of allOwned ?? []) map.set(`${row.cardId}::${row.variant}`, { spares: row.hasSpares });
+    for (const row of allOwned) map.set(`${row.cardId}::${row.variant}`, { spares: row.hasSpares });
     return map;
   }, [allOwned]);
   const [overrides, setOverrides] = useState<Map<string, OwnedState | null>>(new Map());
@@ -136,7 +141,7 @@ export function ChecklistSetsScreen() {
   );
 
   const ownedBySet = useMemo(
-    () => new Map((ownedRows ?? []).map((r) => [r.setId, r.owned])),
+    () => new Map(ownedRows.map((r) => [r.setId, r.owned])),
     [ownedRows],
   );
 
@@ -181,7 +186,7 @@ export function ChecklistSetsScreen() {
       <FlatList
         style={styles.list}
         keyboardShouldPersistTaps="handled"
-        data={setRows ?? []}
+        data={setRows}
         keyExtractor={(s) => s.id}
         renderItem={({ item }) => {
           const owned = ownedBySet.get(item.id) ?? 0;

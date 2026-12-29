@@ -67,6 +67,7 @@ export function SetScopePicker({ onChange }: Props) {
         data={visibleSets}
         keyExtractor={(row) => row.id}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         renderItem={({ item }) => {
           const downloaded = item.cardsIngestedAt !== null;
           return (

@@ -179,6 +179,21 @@ export function normalizeCardName(raw: string): string {
     .trim();
 }
 
+/**
+ * A file can have thousands of rows for one set, and every numberless row
+ * compares against every card, so each card's name is normalised only once.
+ */
+const normalizedCardNames = new WeakMap<CardRef, string>();
+
+function normalizedNameOf(card: CardRef): string {
+  let normalized = normalizedCardNames.get(card);
+  if (normalized === undefined) {
+    normalized = normalizeCardName(card.name);
+    normalizedCardNames.set(card, normalized);
+  }
+  return normalized;
+}
+
 /** Drops (...) and [...] parts in one pass; a regex would backtrack on "((((". */
 function dropBracketed(text: string): string {
   let depth = 0;
@@ -273,15 +288,16 @@ export function matchCardInSet(
     candidates = cards.filter((c) => numberKey(c.number) === key);
     if (reprintSet && row.name !== null) {
       const wanted = normalizeCardName(row.name);
-      const agreeing = candidates.filter((c) => normalizeCardName(c.name) === wanted);
+      const agreeing = candidates.filter((c) => normalizedNameOf(c) === wanted);
       candidates =
-        agreeing.length > 0 ? agreeing : cards.filter((c) => normalizeCardName(c.name) === wanted);
+        agreeing.length > 0 ? agreeing : cards.filter((c) => normalizedNameOf(c) === wanted);
     } else if (candidates.length > 1 && ciName) {
       const byName = candidates.filter((c) => c.name.trim().toLowerCase() === ciName);
       if (byName.length > 0) candidates = byName;
     }
-  } else if (ciName) {
-    candidates = cards.filter((c) => c.name.trim().toLowerCase() === ciName);
+  } else if (row.name !== null) {
+    const wanted = normalizeCardName(row.name);
+    if (wanted !== '') candidates = cards.filter((c) => normalizedNameOf(c) === wanted);
   }
 
   if (candidates.length === 0) return { status: 'no-card' };

@@ -71,6 +71,15 @@ describe('mapSetDetail', () => {
     });
     expect(row).toMatchObject({ series: '', releaseDate: '', ptcgoCode: null, logoUri: null });
   });
+
+  it('drops symbol and logo URLs that are not on the TCGdex asset host', () => {
+    const row = mapSetDetail({
+      ...setDetail,
+      logo: 'https://evil.example/logo',
+      symbol: 'http://assets.tcgdex.net/univ/me/me04/symbol',
+    });
+    expect(row).toMatchObject({ logoUri: null, symbolUri: null });
+  });
 });
 
 describe('deriveVariants', () => {

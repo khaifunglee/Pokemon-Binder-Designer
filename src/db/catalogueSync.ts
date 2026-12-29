@@ -147,8 +147,14 @@ async function syncSetCardsNow(
         })
         .run();
     }
+    // New cards have not had their variants checked, so a placeholder set is topped up again.
+    const reopenTopUp = placeholderFlags && rows.some((row) => !stored.has(row.id));
     tx.update(sets)
-      .set({ placeholderFlags, cardsIngestedAt: now })
+      .set({
+        placeholderFlags,
+        cardsIngestedAt: now,
+        ...(reopenTopUp ? { variantsCheckedAt: null } : {}),
+      })
       .where(eq(sets.id, setId))
       .run();
   });
@@ -205,9 +211,9 @@ async function syncSets(
 
 /**
  * Variant top-up for one set: REST details per card, variants from
- * TCGplayer price keys. Prices are discarded (D19). Only cards not checked
- * yet are fetched (a re-opened set fetches all), cards that arrive are
- * applied, and the set is marked checked only when none failed, so a
+ * TCGplayer price keys. applyRestDetails also stores the prices that come
+ * with them. Only cards not checked yet are fetched (a re-opened set fetches
+ * all), cards that arrive are applied, and the set is marked checked only when none failed, so a
  * retry re-fetches just the failures.
  */
 export function topUpSet(db: Db, setId: string): Promise<void> {
@@ -221,7 +227,7 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
     .where(eq(cards.setId, setId));
   const unchecked = before.filter((c) => c.prices == null).map((c) => c.id);
   const ids = unchecked.length > 0 ? unchecked : before.map((c) => c.id);
-  const { details, failedIds } = await fetchCardDetailsSettled(ids, (done, total) => {
+  const { details, failedIds, networkFailed } = await fetchCardDetailsSettled(ids, (done, total) => {
     if (done % 10 === 0 || done === total) {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
@@ -246,8 +252,9 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
     }
   }
   for (const [variant, n] of gained) logCatalogue(`${setId} +${variant} on ${n} cards`);
-  // Every request failing is the offline signal for the caller's loop.
-  if (ids.length > 0 && details.length === 0) {
+  // Nothing arriving because the network failed is the offline signal for the caller's loop.
+  // Cards that only ever answer badly (a 404) must not hold back the sets after them.
+  if (details.length === 0 && networkFailed) {
     throw new NetworkError(`variant top-up ${setId}: no card details arrived`);
   }
 }

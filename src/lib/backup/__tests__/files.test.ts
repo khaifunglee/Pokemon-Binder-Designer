@@ -77,6 +77,25 @@ describe('selectForDeletion', () => {
     expect(selectForDeletion(names)).toEqual([nameAt(1)]);
   });
 
+  it('keeps the newest manual backup on top of the 5, however many automatic ones follow', () => {
+    const names = [
+      nameAt(1),
+      nameAt(2),
+      ...[3, 4, 5, 6, 7].map((day) => nameAt(day, 'pre-restore')),
+    ];
+    // Day 2 is the newest manual one; day 1 prunes normally.
+    expect(selectForDeletion(names)).toEqual([nameAt(1)]);
+  });
+
+  it('keeps both the newest manual and the newest pre-update backup on top of the 5', () => {
+    const names = [
+      nameAt(1, 'pre-update'),
+      nameAt(2),
+      ...[3, 4, 5, 6, 7].map((day) => nameAt(day, 'pre-restore')),
+    ];
+    expect(selectForDeletion(names)).toEqual([]);
+  });
+
   it('deletes nothing with fewer than 5', () => {
     expect(selectForDeletion([1, 2, 3].map((day) => nameAt(day)))).toEqual([]);
   });
@@ -110,21 +129,21 @@ describe('selectForDeletion with a protected file', () => {
     expect(selectForDeletion(sevenDays, 5, '')).toEqual([nameAt(2), nameAt(1)]);
   });
 
-  it('with keep = 1 keeps only the protected file', () => {
+  it('with keep = 1 keeps only the protected file and the newest manual backup', () => {
     expect(selectForDeletion(sevenDays, 1, nameAt(4))).toEqual(
-      [7, 6, 5, 3, 2, 1].map((day) => nameAt(day)),
+      [6, 5, 3, 2, 1].map((day) => nameAt(day)),
     );
   });
 
   it('with keep = 0 still never returns the protected file', () => {
     expect(selectForDeletion(sevenDays, 0, nameAt(4))).toEqual(
-      [7, 6, 5, 3, 2, 1].map((day) => nameAt(day)),
+      [6, 5, 3, 2, 1].map((day) => nameAt(day)),
     );
   });
 
-  it('with keep = 0 and nothing protected deletes every backup but no junk', () => {
+  it('with keep = 0 and nothing protected deletes every backup but the newest manual, and no junk', () => {
     expect(selectForDeletion([...sevenDays, 'notes.json'], 0)).toEqual(
-      [7, 6, 5, 4, 3, 2, 1].map((day) => nameAt(day)),
+      [6, 5, 4, 3, 2, 1].map((day) => nameAt(day)),
     );
   });
 

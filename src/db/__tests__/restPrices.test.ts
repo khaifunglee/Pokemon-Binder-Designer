@@ -44,11 +44,31 @@ describe('applyRestDetails prices', () => {
     expect(priceRows()).toEqual([{ card_id: 's1-001', variant: 'normal', market_usd: 3.0 }]);
   });
 
-  it('no tcgplayer block clears the card prices and still stamps checked', async () => {
-    insertPrice('normal', 1.0);
+  it.each([
+    ['absent', undefined],
+    ['null', { tcgplayer: null as unknown as undefined }],
+  ])('a %s tcgplayer block keeps the stored prices and their age, and stamps checked', async (_case, pricing) => {
+    await applyRestDetails(t.db, [detail({ tcgplayer: { 'reverse-holofoil': { marketPrice: 2.0 } } })]);
+    t.raw.exec('UPDATE card_prices SET fetched_at = 1; UPDATE cards SET price_checked_at = 1');
+
+    await applyRestDetails(t.db, [detail(pricing)]);
+
+    expect(priceRows()).toEqual([{ card_id: 's1-001', variant: 'reverseHolofoil', market_usd: 2.0 }]);
+    expect(t.raw.prepare('SELECT fetched_at AS at FROM card_prices').get()).toMatchObject({ at: 1 });
+    expect(checkedAt()).toBeGreaterThan(1);
+    const card = t.raw.prepare('SELECT price_variants AS p, variants AS v FROM cards').get() as {
+      p: string;
+      v: string;
+    };
+    expect(JSON.parse(card.p)).toEqual(['reverseHolofoil']);
+    expect(JSON.parse(card.v)).toContain('reverseHolofoil');
+  });
+
+  it('a card that never had prices is stored as unpriced when there is no tcgplayer block', async () => {
     await applyRestDetails(t.db, [detail()]);
     expect(priceRows()).toEqual([]);
     expect(checkedAt()).not.toBeNull();
+    expect(t.raw.prepare('SELECT price_variants AS p FROM cards').get()).toMatchObject({ p: '[]' });
   });
 
   it('all-null price entries store nothing but stamp checked', async () => {

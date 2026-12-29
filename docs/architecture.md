@@ -40,11 +40,12 @@ There is no backend, no accounts, and no sync. Everything lives in on-device SQL
 | FX rates | frankfurter.dev (ECB), no key | 24h TTL cache |
 | Other Expo modules | expo-image (disk cache), expo-file-system (legacy API), expo-document-picker, expo-image-picker, expo-haptics, expo-sharing, expo-crypto; react-native-view-shot | |
 | Tests | Jest 30 via `jest-expo` preset | Pure-logic tests, plus DB-service tests on an in-memory `node:sqlite` database |
+| CI | GitHub Actions (`.github/workflows/checks.yml`), Dependabot (`.github/dependabot.yml`) | On pull requests and `master`: `npm ci`, `tsc`, lint, tests, then `npm audit --omit=dev --audit-level=high`. Read-only token; actions pinned by commit SHA. Dependabot (weekly) skips Expo SDK-tied packages |
 
 ## 3. Structure
 
 ```
-App.tsx                 Startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
+App.tsx                 Root ErrorBoundary + startup gate (useDbReady, backup-failed and migration-failed screens) + navigation stack (11 screens)
 index.ts                Expo entry
 drizzle/                SQL migrations 0000–0011 + migrations.js (bundled into the app)
 drizzle.config.ts       drizzle-kit config (dialect sqlite, driver expo)
@@ -54,7 +55,8 @@ src/
     schema.ts           Drizzle tables (source of truth for the data model)
     client.ts           Opens pokebinder.db, WAL + foreign keys, exports `db`
     hooks.ts            useDbReady: pre-update backup → migrate → binder-name repair → onboarding gate or background sync
-    ingest.ts           Sets catalog (REST, no TCG Pocket), REST price/variant writes, stats prices
+    useWatchedQuery.ts  Live query for screens: re-runs when any of its tables changes, bursts of writes coalesced
+    ingest.ts           Sets catalog (REST, no TCG Pocket; malformed set answers skipped), REST price/variant writes, stats prices
     catalogueSync.ts    GraphQL per-set card sync, onboarding, startup sync, variant top-up
     variantSources.ts   Loads each card's stored variant sources + in-use variants
     variantService.ts   Add / remove a manual variant
@@ -71,7 +73,7 @@ src/
     priceService.ts     Per-card REST price refresh: findStalePriceIds (24h TTL) + refreshPriceBatch, replaces stored prices
     templateStatsService.ts  Loads template stats from pockets + stored prices
     ratesService.ts                         FX rates + display currency (app_settings); validates and writes rates atomically
-    backupService.ts    Backup I/O: write/list/share/prune files, atomic restore
+    backupService.ts    Backup I/O: write/list/share/prune files (newest manual and pre-update kept), atomic restore
     rawExport.ts        Schema-agnostic raw export (SELECT *) behind a narrow reader, so tests can run it
     exportService.ts    CSV export rows: exportCollectionEntries (whole collection), exportBinderEntries (one binder); read-only
     repairService.ts    Startup repair of binder names stored before name cleaning (names only)
@@ -97,10 +99,10 @@ src/
                         matches set/card/variant), setAliases (hand-kept set-name aliases),
                         block (findImportBlock: where the import lands), display (preview text)
     tcgdex/             api client (pooled REST), graphql client + queries, types, mappers,
-                        filter (Pocket exclusion), variants (merge rules), syncPlan (what's due)
+                        filter (Pocket exclusion), setGuard (runtime checks for set answers), variants (merge rules), syncPlan (what's due)
     backup/             format (schema version, types), upgrades (one step per migration),
                         validate (parseBackup: the trust boundary for files), build, missing
-                        (cards not on this device), files (names + retention), startup
+                        (cards not on this device), files (names + retention; newest manual and pre-update always kept), startup
                         (pre-update decision), repair (binder-name planner),
                         sparesUpgrade (v6 → v7 backup transform: counts → spares),
                         fieldRules (shared string/id checks, used by validate and template scope)
@@ -136,6 +138,7 @@ src/
                         DownloadStrip (progress / ready / paused under the tour), TourScreen (Settings replay)
     checklist/          per-set checklists with optimistic multi-tap toggles; ChecklistRow (shared row, set name
                         subtitle in search results), useVariantMenu (long-press variant sheet)
+    errors/             ErrorBoundary (root catch): fixed text and Try again; logs errorSummary only
     export/             exportCsv.ts: binder and collection CSV share sheet (expo-sharing)
     import/             CSV import flow (also "import to collection only")
     template/           create wizard + set/Pokédex/artist/Pokémon scope pickers (PokemonScopePicker), setup, species
@@ -162,6 +165,8 @@ sample backup. New user data must also be added to the backup
 (`src/db/backupService.ts` export, `src/lib/backup/validate.ts`).
 `upgrades.test.ts` fails if an entry is missing, and `validate.test.ts` fails if the
 validator's column lists drift from `src/db/schema.ts`.
+
+**Growth cap:** all binders together may not grow past 80,000 slot rows (`MAX_GROWN_SLOT_ROWS`, `src/lib/import/limits.ts`), so backups stay under their 20 MB restore limit in normal use. `collection` rows are in the file too and have no cap; if a backup would exceed the limit, `createBackup` refuses to write it. `assertGrowthFitsSync` (`src/db/appendPages.ts`) checks it before binder create, add pages, duplicate and template growth; `appendPagesForSlotsSync` checks it for import, collection sort apply and unstacking.
 
 ## 4. Data flow
 
@@ -219,15 +224,21 @@ App → useDbReady
 ```
 
 ingestSets: look up TCG Pocket set ids (series tcgp), diff the set list without them,
-fetch details for new sets only, and keep only details that name a non-Pocket series.
+fetch details for new sets only, and keep only details that pass `isValidSetDetail`
+(`src/lib/tcgdex/setGuard.ts`) and name a non-Pocket series. A bad answer is logged by id and
+retried next sync; it does not stop the other sets.
 Lookup fails → skip sync. Card data is only fetched for sets it let in.
 
 ### Reads: offline-first and reactive
 
-Screens read through Drizzle `useLiveQuery` (BinderList, the binder spread via
-`useBinderSpread`, the picker, and checklists). The SQLite change listener re-runs
-those queries after any write, so the UI never waits on the network. It only
-reflects what is local.
+Screens read through Drizzle `useLiveQuery`, or through `useWatchedQuery` /
+`useWatchedQueryState` (`src/db/useWatchedQuery.ts`) where bulk writes land: the home screen
+(`BinderListScreen`), the binder spread (`useBinderSpread`), checklists (`ChecklistScreen`,
+`ChecklistSetsScreen`) and templates (`useTemplateSpread`, `useOwnedToggle`). A watched query
+re-runs when any of its tables changes, not only its FROM table, and a burst of row writes
+(import, restore, re-sort) becomes one re-run. `useWatchedQueryState` tells "not read yet" from
+"no rows", so a screen does not flash an empty state. The SQLite change listener re-runs
+queries after any write, so the UI never waits on the network. It only reflects what is local.
 
 ### Card data and variants (step 2)
 
@@ -244,7 +255,7 @@ shows name + number when there's no image or it fails to load.
 Prices: requested only when a binder's stats screen is open. Template stats fetch for missing cards
 (Pokédex pockets: the chase card only); the collection owned list fetches for the placed cards. Both
 use priceService, which fetches REST details per card when older than 24h; lib/prices/freshness picks
-the cards. Every REST card write stores and replaces prices. The owned list has a six-option sort and
+the cards. A REST card write replaces the stored prices when the answer has a TCGplayer block. A card answered without one keeps its stored prices and their dates; `price_checked_at` is still stamped, so it is asked again after 24h (D57). The owned list has a six-option sort and
 shows per-row prices plus an estimated value. Checklists, the picker, binder pages and the home page show none.
 ```
 
@@ -253,7 +264,10 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 - **Place / move / clear a card:** `features/cards/placement.ts` or the drag
   gesture → `db/slots.ts` (`placeCard`, `swapSlotContents`, …), then `lib/binder/stacking`
   decides stack vs. new pocket. The live query re-renders, and `uiStore.notePlacement`
-  triggers the sleeve animation on that pocket only.
+  triggers the sleeve animation on that pocket only. A drag-and-drop move or stack re-reads both
+  pockets inside its transaction; if one is gone or its card or variant differs from pick-up, nothing
+  is written and the user sees "This binder changed. Pick the card again." (`readUnchangedPocketSync`,
+  `db/slots.ts`).
 - **Organize (collection binders):** ⇅ → "Organize by" sheet → `OrganizePreviewScreen`.
   After first paint, `db/organize.buildOrganizePlan` loads pockets, cards and colour readings,
   `lib/colour/resolve` gives each card its colour group, `lib/binder/organize` builds the
@@ -304,6 +318,8 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 - The expo-sqlite driver runs queries **synchronously on the JS thread**.
   The organize preview builds its plan after first paint so the screen appears first;
   colour decoding also runs on the JS thread, 10 cards per batch.
+- Bulk writes (import, restore, re-sort) arrive one row at a time. `useWatchedQuery` coalesces each
+  burst into one re-run (50 ms quiet wait, 500 ms at most).
 - Animations are fixed-cost: the card-move overlay draws at most the returned page's
   cards (≤ 2 × pockets), and the page turn is one sheet, never per card.
 - Drag edge-dwell is checked in a `useFrameCallback` worklet, not on finger
@@ -314,7 +330,7 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
 npx expo start            # dev server; open in Expo Go **SDK 58** on device
-npm test                  # Jest: 124 suites / 2424 tests (2421 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
+npm test                  # Jest: 136 suites / 2523 tests (2520 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
 npx expo export --platform ios   # bundle smoke test (catches Metro resolution errors)

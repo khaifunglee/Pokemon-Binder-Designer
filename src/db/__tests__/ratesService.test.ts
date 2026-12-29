@@ -1,3 +1,4 @@
+import { MAX_TCGDEX_RESPONSE_BYTES } from '../../lib/tcgdex/api';
 import { openTestDb, type TestDb } from './helpers/nodeSqliteDb';
 import { refreshRates } from '../ratesService';
 import { exchangeRates } from '../schema';
@@ -17,7 +18,7 @@ function mockFetchJson(body: unknown) {
   global.fetch = jest.fn(async () => ({
     ok: true,
     status: 200,
-    json: async () => body,
+    text: async () => JSON.stringify(body),
   })) as unknown as typeof fetch;
 }
 
@@ -72,5 +73,29 @@ describe('refreshRates', () => {
     await expect(refreshRates(t.db)).rejects.toThrow('rates fetch failed: 503');
     expect(await t.db.select().from(exchangeRates)).toEqual([]);
   });
-});
 
+  it('gives up on a request that never answers', async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn(
+      (_url: string, init?: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    ) as unknown as typeof fetch;
+    try {
+      const refused = expect(refreshRates(t.db)).rejects.toThrow('aborted');
+      await jest.advanceTimersByTimeAsync(15_000);
+      await refused;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('refuses an oversized response and writes nothing', async () => {
+    mockFetchJson({ rates: { EUR: 0.9 }, padding: 'x'.repeat(MAX_TCGDEX_RESPONSE_BYTES) });
+
+    await expect(refreshRates(t.db)).rejects.toThrow('too large');
+
+    expect(await t.db.select().from(exchangeRates)).toEqual([]);
+  });
+});

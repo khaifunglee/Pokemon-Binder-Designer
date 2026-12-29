@@ -11,6 +11,9 @@
 export function cleanSetName(raw: string): string {
   return raw
     .replace(/^[A-Z0-9]{1,8}:\s+/, '')
+    // Accents are split off and removed, so "Pokémon" and "Pokemon" compare the same.
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/&/g, 'and')
     .replace(/[^a-z0-9 ]/g, '')

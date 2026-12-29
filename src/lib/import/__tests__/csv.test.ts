@@ -1,3 +1,4 @@
+import { UserFacingError } from '../../userFacingError';
 import { parseCsv } from '../csv';
 
 describe('parseCsv', () => {
@@ -30,6 +31,20 @@ describe('parseCsv', () => {
       ['a', '', 'c'],
       ['1', '2', '3'],
     ]);
+  });
+
+  it.each(['a,b\n"1,2\n3,4', 'a,"b', 'a,b\n1,"say ""hi""'])('refuses a quote that is never closed: %j', (text) => {
+    expect(() => parseCsv(text)).toThrow(UserFacingError);
+    expect(() => parseCsv(text)).toThrow('quote that is never closed');
+  });
+
+  it('stops one row past the row limit, without reading the rest of the file', () => {
+    // The unclosed quote at the end would throw if the parser got that far.
+    expect(parseCsv('a\n1\n\n2\n3\n4\n"', 2)).toEqual([['a'], ['1'], ['2']]);
+  });
+
+  it('reads a file that is exactly at the row limit', () => {
+    expect(parseCsv('a\n1\n\n\n', 2)).toEqual([['a'], ['1']]);
   });
 
   it('parses empty input to no rows', () => {

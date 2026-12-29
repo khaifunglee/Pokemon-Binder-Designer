@@ -1,6 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { asc, eq, sql } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Haptics from 'expo-haptics';
 import {
   useCallback,
@@ -26,6 +25,7 @@ import { setOwnedState } from '../../db/collectionService';
 import { resyncSet } from '../../db/catalogueSync';
 import { cards, collection, sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
+import { useWatchedQuery, useWatchedQueryState } from '../../db/useWatchedQuery';
 import { filterByTextAndNumber, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import { reconcileOverrides } from '../../lib/checklist/overrides';
 import { TapBursts, nextOwnedState, nextSparesState } from '../../lib/checklist/tapBursts';
@@ -62,19 +62,22 @@ export function ChecklistScreen({ route, navigation }: Props) {
   /** key → optimistic state (null = not owned); cleared on DB echo. */
   const [overrides, setOverrides] = useState<Map<string, { spares: boolean } | null>>(new Map());
 
-  const { data: setRows } = useLiveQuery(
+  // useWatchedQuery, not useLiveQuery: a sync or an import writes these tables row by row.
+  const setRows = useWatchedQuery(
     db.select().from(sets).where(eq(sets.id, setId)),
+    [sets],
     [setId],
   );
-  const { data: cardRows, updatedAt: cardsLoadedAt } = useLiveQuery(
+  const { data: cardRows, loaded: cardsLoaded } = useWatchedQueryState(
     db
       .select()
       .from(cards)
       .where(eq(cards.setId, setId))
       .orderBy(asc(sql`CAST(${cards.number} AS INTEGER)`), asc(cards.number)),
+    [cards],
     [setId],
   );
-  const { data: ownedRows } = useLiveQuery(
+  const ownedRows = useWatchedQuery(
     db
       .select({
         cardId: collection.cardId,
@@ -84,13 +87,14 @@ export function ChecklistScreen({ route, navigation }: Props) {
       .from(collection)
       .innerJoin(cards, eq(collection.cardId, cards.id))
       .where(eq(cards.setId, setId)),
+    [collection, cards],
     [setId],
   );
 
   // One row per (card, variant) — holos and reverses are tracked apart.
   const entries = useMemo<ChecklistEntry[]>(
     () =>
-      (cardRows ?? []).flatMap((card) =>
+      cardRows.flatMap((card) =>
         (card.variants.length > 0 ? card.variants : ['normal']).map((variant) => ({
           card,
           variant,
@@ -108,7 +112,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
 
   const dbOwnedByKey = useMemo(() => {
     const map = new Map<string, { spares: boolean }>();
-    for (const row of ownedRows ?? []) {
+    for (const row of ownedRows) {
       map.set(`${row.cardId}::${row.variant}`, { spares: row.spares });
     }
     return map;
@@ -223,6 +227,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
           <Pressable
             hitSlop={10}
             disabled={busy}
+            accessibilityRole="button"
             accessibilityLabel={busy ? 'Syncing this set' : 'Re-sync this set'}
             // Re-download the set's cards (plus the variant top-up if needed).
             onPress={() => {
@@ -248,7 +253,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
 
   // Wait for the first read, so an already-downloaded set doesn't flash
   // the "not downloaded" message.
-  if (cardsLoadedAt === undefined) {
+  if (!cardsLoaded) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
@@ -269,7 +274,7 @@ export function ChecklistScreen({ route, navigation }: Props) {
   }
 
   const listedTotal = setRows?.[0]?.total ?? 0;
-  const cardCount = cardRows?.length ?? 0;
+  const cardCount = cardRows.length;
 
   return (
     <View style={styles.screen}>

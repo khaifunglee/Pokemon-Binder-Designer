@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,6 +14,8 @@ import {
 import { listSetCards } from '../../db/cards';
 import { db } from '../../db/client';
 import type { CardRow } from '../../db/schema';
+import { errorSummary } from '../../lib/errorSummary';
+import { createPickGuard } from '../../lib/pickGuard';
 import { filterByTextAndNumber, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
@@ -33,21 +35,21 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
   const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
   // A quick double tap would add the card, then alert "Already in this binder".
-  const picking = useRef(false);
-  const pick = async (card: CardRow, variant?: string) => {
+  const [guardPick] = useState(createPickGuard);
+  const pick = (card: CardRow, variant?: string) =>
     // Back past the set picker to the binder; stay put when the add was refused.
-    if (picking.current) return;
-    picking.current = true;
-    try {
-      if (await pickCard(db, params, card, variant)) navigation.pop(2);
-    } finally {
-      picking.current = false;
-    }
-  };
+    guardPick(async () => {
+      const added = await pickCard(db, params, card, variant);
+      if (added) navigation.pop(2);
+      return added;
+    });
   const { width } = useWindowDimensions();
   const [cards, setCards] = useState<CardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** Bumped by Retry to run the load again. */
+  const [attempt, setAttempt] = useState(0);
   const [sheet, setSheet] = useState<SheetSpec | null>(null);
   const [query, setQuery] = useState('');
   const shownCards = useMemo(
@@ -58,18 +60,23 @@ export function PickerCardsScreen({ route, navigation }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const rows = await listSetCards(db, setId);
-      if (cancelled) return;
-      setCards(rows);
-      setLoading(false);
-      if (rows.length === 0) {
-        setError("This set hasn't downloaded yet. It will retry next time the app starts.");
+      try {
+        const rows = await listSetCards(db, setId);
+        if (cancelled) return;
+        setCards(rows);
+        if (rows.length === 0) {
+          setError("This set hasn't downloaded yet. It will retry next time the app starts.");
+        }
+      } catch (e) {
+        console.warn('[picker] card load failed', errorSummary(e));
+        if (!cancelled) setLoadFailed(true);
       }
+      if (!cancelled) setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [setId]);
+  }, [setId, attempt]);
 
   const cardWidth = Math.floor((width - 12 * 2 - 8 * (COLUMNS - 1)) / COLUMNS);
 
@@ -78,6 +85,24 @@ export function PickerCardsScreen({ route, navigation }: Props) {
       <View style={styles.center}>
         <ActivityIndicator />
         <Text style={styles.hint}>Downloading set…</Text>
+      </View>
+    );
+  }
+  if (loadFailed) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.hint}>Could not load these cards.</Text>
+        <Pressable
+          hitSlop={12}
+          accessibilityRole="button"
+          onPress={() => {
+            setLoadFailed(false);
+            setLoading(true);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <Text style={styles.retry}>Retry</Text>
+        </Pressable>
       </View>
     );
   }
@@ -148,6 +173,7 @@ export function PickerCardsScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   hint: { color: '#999', textAlign: 'center' },
+  retry: { color: '#e3350d', fontWeight: '600', fontSize: 15 },
   search: {
     margin: 12,
     marginBottom: 0,

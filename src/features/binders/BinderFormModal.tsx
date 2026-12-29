@@ -112,6 +112,8 @@ export function BinderFormModal({
                 <Pressable
                   style={styles.stepBtn}
                   onPress={() => setPageCount((n) => Math.max(1, n - 1))}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fewer pages"
                 >
                   <Text style={styles.stepBtnText}>−</Text>
                 </Pressable>
@@ -119,6 +121,8 @@ export function BinderFormModal({
                 <Pressable
                   style={styles.stepBtn}
                   onPress={() => setPageCount((n) => Math.min(50, n + 1))}
+                  accessibilityRole="button"
+                  accessibilityLabel="More pages"
                 >
                   <Text style={styles.stepBtnText}>+</Text>
                 </Pressable>

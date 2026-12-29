@@ -69,6 +69,10 @@ describe('resolveColourGroup', () => {
     expect(resolveColourGroup(meta({ rarity: 'Rare Holo', types: ['Fighting'] }), null, null)).toBe('brown');
   });
 
+  it.each(['Pokémon', 'Trainer'])('files a Mega Hyper Rare %s under gold', (supertype) => {
+    expect(resolveColourGroup(meta({ supertype, rarity: 'Mega Hyper Rare' }), null, null)).toBe('gold');
+  });
+
   it('files Hyper rare under gold', () => {
     expect(resolveColourGroup(meta({ rarity: 'Hyper rare' }), null, null)).toBe('gold');
   });

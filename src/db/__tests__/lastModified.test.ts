@@ -61,7 +61,7 @@ describe('collection binder writes bump last modified', () => {
 
   it('mergeSlotVariant bumps the binder', () => {
     seedTwoBinders();
-    mergeSlotVariant(t.db, slotRow('a-p0-s1'));
+    mergeSlotVariant(t.db, slotRow('a-p0-s1'), slotRow('a-p0-s0'));
     expect(updatedAt('a')).toBeGreaterThan(0);
   });
 

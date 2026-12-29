@@ -166,7 +166,7 @@ describe('createTemplateBinder', () => {
 
   it('refuses growth past the backup limit and writes nothing', async () => {
     seedCatalogue(t.raw, [{ id: 's1', releaseDate: '2026-01-01' }], setCards(3));
-    // Fill the slots table to just under MAX_ROWS (100000) with one filler binder.
+    // Fill the slots table to just under the growth limit (80000) with one filler binder.
     t.raw
       .prepare(
         `INSERT INTO binders (id, name, layout, sort_strategy, variant_stacking, created_at, updated_at)
@@ -176,7 +176,7 @@ describe('createTemplateBinder', () => {
     t.raw.prepare("INSERT INTO pages (id, binder_id, page_index) VALUES ('filler-p0', 'filler', 0)").run();
     t.raw
       .prepare(
-        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 99995)
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 79995)
          INSERT INTO slots (id, page_id, slot_index) SELECT 'f' || i, 'filler-p0', i FROM n`,
       )
       .run();
@@ -654,7 +654,7 @@ describe('restore order', () => {
     t.raw.prepare("INSERT INTO pages (id, binder_id, page_index) VALUES ('filler-p0', 'filler', 0)").run();
     t.raw
       .prepare(
-        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 99995)
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 79995)
          INSERT INTO slots (id, page_id, slot_index) SELECT 'f' || i, 'filler-p0', i FROM n`,
       )
       .run();

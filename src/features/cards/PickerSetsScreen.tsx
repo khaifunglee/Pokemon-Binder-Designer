@@ -2,7 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { desc } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Image } from 'expo-image';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -18,6 +18,7 @@ import { db } from '../../db/client';
 import { sets } from '../../db/schema';
 import type { CardRow } from '../../db/schema';
 import { errorSummary } from '../../lib/errorSummary';
+import { createPickGuard } from '../../lib/pickGuard';
 import { parseSearchQuery, SEARCH_INPUT_MAX_LENGTH } from '../../lib/search';
 import type { RootStackParamList } from '../../navigation/types';
 import { OptionSheet } from '../checklist/OptionSheet';
@@ -35,7 +36,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
   // Read once: it is a synchronous DB query and the screen re-renders on every keystroke.
   const [canChooseVariant] = useState(() => 'slotId' in params || addExtraUsesVariants(db, binderId));
   // A quick double tap would add the card, then alert "Already in this binder".
-  const picking = useRef(false);
+  const [guardPick] = useState(createPickGuard);
   const { data: setRows } = useLiveQuery(
     db.select().from(sets).where(browsableSet).orderBy(desc(sets.releaseDate)),
   );
@@ -67,15 +68,12 @@ export function PickerSetsScreen({ route, navigation }: Props) {
     };
   }, [query, searching]);
 
-  const pick = async (card: CardRow, variant?: string) => {
-    if (picking.current) return;
-    picking.current = true;
-    try {
-      if (await pickCard(db, params, card, variant)) navigation.goBack();
-    } finally {
-      picking.current = false;
-    }
-  };
+  const pick = (card: CardRow, variant?: string) =>
+    guardPick(async () => {
+      const added = await pickCard(db, params, card, variant);
+      if (added) navigation.goBack();
+      return added;
+    });
 
   const pickVariant = (card: CardRow) => {
     if (!canChooseVariant || card.variants.length < 2) return;
@@ -108,7 +106,7 @@ export function PickerSetsScreen({ route, navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.hint}>
-              No matches in downloaded sets. Browse a set below to download it.
+              No matches in downloaded sets.
             </Text>
           }
           renderItem={({ item: { card: item, setName } }) => (

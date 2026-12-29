@@ -136,7 +136,7 @@ export async function shareBackup(fileName: string): Promise<void> {
 }
 
 /**
- * Keeps the newest KEEP_BACKUPS plus the newest pre-update backup;
+ * Keeps the newest KEEP_BACKUPS plus the newest manual and pre-update backups;
  * `protectedName` (the restore source) is never deleted.
  */
 export async function pruneBackups(protectedName?: string): Promise<void> {

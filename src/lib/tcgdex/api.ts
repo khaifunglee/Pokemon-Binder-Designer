@@ -1,3 +1,4 @@
+import { isValidSetBrief } from './setGuard';
 import type { DexCardDetail, DexSeriesDetail, DexSetBrief, DexSetDetail } from './types';
 
 const BASE_URL = 'https://api.tcgdex.net/v2/en';
@@ -50,20 +51,28 @@ export async function readCappedJson<T>(res: Response, label: string): Promise<T
   return JSON.parse(text) as T;
 }
 
-async function getJson<T>(path: string): Promise<T> {
+/** GET a JSON body with the request timeout and the size cap; used for the exchange rates too. */
+export async function getCappedJson<T>(url: string, label: string): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await orNetworkError(fetch(`${BASE_URL}${path}`, { signal: controller.signal }));
-    if (!res.ok) throw new Error(`TCGdex ${path} failed: ${res.status}`);
-    return await readCappedJson<T>(res, `TCGdex ${path}`);
+    const res = await orNetworkError(fetch(url, { signal: controller.signal }));
+    if (!res.ok) throw new Error(`${label} failed: ${res.status}`);
+    return await readCappedJson<T>(res, label);
   } finally {
     clearTimeout(timer);
   }
 }
 
-export function fetchSetBriefs(): Promise<DexSetBrief[]> {
-  return getJson<DexSetBrief[]>('/sets');
+function getJson<T>(path: string): Promise<T> {
+  return getCappedJson<T>(`${BASE_URL}${path}`, `TCGdex ${path}`);
+}
+
+/** The set list, without entries too malformed to ask for. */
+export async function fetchSetBriefs(): Promise<DexSetBrief[]> {
+  const briefs = await getJson<unknown>('/sets');
+  if (!Array.isArray(briefs)) throw new Error('TCGdex /sets did not answer with a list');
+  return briefs.filter(isValidSetBrief);
 }
 
 /**
@@ -154,13 +163,19 @@ export async function pooledSettled<T, R>(
 export interface SettledDetails<T> {
   details: T[];
   failedIds: string[];
+  /** At least one failure never reached an answer (offline, dropped or timed out). */
+  networkFailed: boolean;
 }
 
 function splitSettled<T>(ids: string[], results: PromiseSettledResult<T>[]): SettledDetails<T> {
-  const out: SettledDetails<T> = { details: [], failedIds: [] };
+  const out: SettledDetails<T> = { details: [], failedIds: [], networkFailed: false };
   results.forEach((r, i) => {
-    if (r.status === 'fulfilled') out.details.push(r.value);
-    else out.failedIds.push(ids[i]);
+    if (r.status === 'fulfilled') {
+      out.details.push(r.value);
+      return;
+    }
+    out.failedIds.push(ids[i]);
+    if (r.reason instanceof NetworkError) out.networkFailed = true;
   });
   return out;
 }

@@ -1,17 +1,19 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { takeBackupSuggestion } from '../../db/backupSuggestion';
 import { db } from '../../db/client';
 import {
   applyImport,
@@ -21,6 +23,7 @@ import {
 } from '../../db/importService';
 import type { ImportResolution } from '../../db/importService';
 import { deletePickedFileCopy } from '../../db/pickedFileCopy';
+import { bottomSpacing } from '../../lib/bottomSpacing';
 import { errorSummary } from '../../lib/errorSummary';
 import {
   countText,
@@ -31,6 +34,7 @@ import {
   skipBreakdownText,
 } from '../../lib/import/display';
 import { parseImportCsv } from '../../lib/import/formats';
+import { previewSections, type PreviewRow } from '../../lib/import/previewSections';
 import type { ImportFormat, ParsedImport } from '../../lib/import/types';
 import { variantLabel } from '../cards/variantLabels';
 import { isUserFacingError } from '../../lib/userFacingError';
@@ -60,21 +64,59 @@ type Phase =
   | { kind: 'preview'; format: ImportFormat; resolution: ImportResolution; skipped: ParsedImport['skipped'] }
   | { kind: 'applying' };
 
+function PreviewRowText({ row }: { row: PreviewRow }) {
+  if (row.kind === 'problem') {
+    return (
+      <Text style={styles.problemRow}>
+        line {row.problem.line}: {displayCsvText(row.problem.detail)}
+      </Text>
+    );
+  }
+  const m = row.match;
+  if (row.kind === 'warning') {
+    return (
+      <Text style={styles.warningRow}>
+        {m.cardName}: imported as {variantLabel(m.variant)}, because &quot;
+        {displayCsvText(m.variantWarning?.requested ?? '')}&quot; isn&apos;t listed for this card
+      </Text>
+    );
+  }
+  return (
+    <Text style={styles.matchRow}>
+      {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
+    </Text>
+  );
+}
+
 export function ImportScreen({ route, navigation }: Props) {
   // Params are omitted entirely when opened from the Checklists tab.
   const binderId = route.params?.binderId;
   const ownedOnly = binderId === undefined;
+  const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
 
   useLayoutEffect(() => {
     if (ownedOnly) navigation.setOptions({ title: 'Import to collection' });
   }, [ownedOnly, navigation]);
 
+  // A second tap while the picker opens would make it throw "picking in progress".
+  const pickingRef = useRef(false);
+
   const pickFile = async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['text/csv', 'text/comma-separated-values', 'text/plain'],
-      copyToCacheDirectory: true,
-    });
+    if (pickingRef.current) return;
+    pickingRef.current = true;
+    let result: DocumentPicker.DocumentPickerResult;
+    try {
+      result = await DocumentPicker.getDocumentAsync({
+        type: ['text/csv', 'text/comma-separated-values', 'text/plain'],
+        copyToCacheDirectory: true,
+      });
+    } catch (e) {
+      Alert.alert('Import failed', importErrorMessage(e, 'Could not open the file picker.'));
+      return;
+    } finally {
+      pickingRef.current = false;
+    }
     if (result.canceled || result.assets.length === 0) return;
 
     setPhase({ kind: 'resolving' });
@@ -101,6 +143,29 @@ export function ImportScreen({ route, navigation }: Props) {
     }
   };
 
+  /** The completion message; after the first import it also points to Backups. */
+  const showComplete = async (message: string) => {
+    const close = () => navigation.goBack();
+    if (!(await takeBackupSuggestion(db))) {
+      Alert.alert('Import complete', message, [{ text: 'OK', onPress: close }]);
+      return;
+    }
+    Alert.alert(
+      'Import complete',
+      `${message}\n\nSave a backup off the phone so you can't lose your collection with it.`,
+      [
+        { text: 'Later', style: 'cancel', onPress: close },
+        {
+          text: 'Open Backups',
+          onPress: () => {
+            close();
+            navigation.navigate('Backups');
+          },
+        },
+      ],
+    );
+  };
+
   const apply = async (resolution: ImportResolution) => {
     setPhase({ kind: 'applying' });
     // applyImport blocks the JS thread, so wait one frame for the spinner to paint first.
@@ -109,25 +174,21 @@ export function ImportScreen({ route, navigation }: Props) {
       if (binderId === undefined) {
         const marked = applyImportOwnedOnly(db, resolution.matched);
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert(
-          'Import complete',
+        await showComplete(
           `Marked ${countText(marked.cardsMarked, 'card', 'cards')} owned.` +
             sparesText(marked.sparesMarked),
-          [{ text: 'OK', onPress: () => navigation.goBack() }],
         );
         return;
       }
       const result = applyImport(db, binderId, resolution.matched);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const placed = placedPagesText(result.firstPage, result.lastPage);
-      Alert.alert(
-        'Import complete',
+      await showComplete(
         `${countText(result.pocketsFilled, 'pocket', 'pockets')} filled` +
           (result.pagesAdded > 0 ? `, ${countText(result.pagesAdded, 'page', 'pages')} added` : '') +
           ', collection updated.' +
           sparesText(result.sparesMarked) +
           (placed ? `\n\n${placed}` : ''),
-        [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } catch (e) {
       setPhase({ kind: 'idle' });
@@ -170,7 +231,6 @@ export function ImportScreen({ route, navigation }: Props) {
 
   const { resolution, format, skipped } = phase;
   const skipText = skipBreakdownText(skipped);
-  const variantWarnings = resolution.matched.filter((m) => m.variantWarning !== null);
   const distinctPrints = new Set(resolution.matched.map((m) => `${m.cardId}::${m.variant}`)).size;
   const totalCards = resolution.matched.reduce((n, m) => n + m.row.quantity, 0);
 
@@ -190,38 +250,19 @@ export function ImportScreen({ route, navigation }: Props) {
         </Text>
       </View>
 
-      <ScrollView style={styles.scroll}>
-        {resolution.problems.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Won&apos;t be imported</Text>
-            {resolution.problems.map((p) => (
-              <Text key={`p-${p.line}`} style={styles.problemRow}>
-                line {p.line}: {displayCsvText(p.detail)}
-              </Text>
-            ))}
-          </>
+      {/* Virtualised: a file can have 20,000 rows. */}
+      <SectionList
+        style={styles.scroll}
+        sections={previewSections(resolution)}
+        keyExtractor={(row) => row.key}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <Text style={styles.sectionHeader}>{section.title}</Text>
         )}
-        {variantWarnings.length > 0 && (
-          <>
-            <Text style={styles.sectionHeader}>Imported with a different variant</Text>
-            {variantWarnings.map((m) => (
-              <Text key={`w-${m.row.line}-${m.cardId}`} style={styles.warningRow}>
-                {m.cardName}: imported as {variantLabel(m.variant)}, because &quot;
-                {displayCsvText(m.variantWarning?.requested ?? '')}&quot; isn&apos;t listed for
-                this card
-              </Text>
-            ))}
-          </>
-        )}
-        <Text style={styles.sectionHeader}>Will be imported</Text>
-        {resolution.matched.map((m) => (
-          <Text key={`m-${m.row.line}-${m.cardId}`} style={styles.matchRow}>
-            {displayCount(m.row.quantity)}× {m.cardName} ({m.setId} · {m.variant})
-          </Text>
-        ))}
-      </ScrollView>
+        renderItem={({ item }) => <PreviewRowText row={item} />}
+      />
 
-      <View style={styles.actions}>
+      <View style={[styles.actions, { paddingBottom: bottomSpacing(16, insets.bottom) }]}>
         <Pressable style={styles.secondaryBtn} onPress={() => setPhase({ kind: 'idle' })}>
           <Text style={styles.secondaryBtnText}>Back</Text>
         </Pressable>

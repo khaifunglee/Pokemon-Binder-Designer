@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { db } from '../../db/client';
 import { loadScopeCatalogue } from '../../db/templateService';
@@ -75,7 +75,13 @@ export function PokedexScopePicker({ onChange }: Props) {
   };
 
   return (
-    <View style={styles.container}>
+    // Scrolls so the fields stay reachable over the number pad, which has no Done key:
+    // a drag or a tap outside a field closes it.
+    <ScrollView
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
       <Text style={styles.label}>Generations</Text>
       <View style={styles.chips}>
         {GENERATIONS.map(({ gen }) => {
@@ -118,7 +124,7 @@ export function PokedexScopePicker({ onChange }: Props) {
         />
       </View>
       {!isValid ? <Text style={styles.error}>Enter two numbers, with the first no higher than the second.</Text> : null}
-    </View>
+    </ScrollView>
   );
 }
 

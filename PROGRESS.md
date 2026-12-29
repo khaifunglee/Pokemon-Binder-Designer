@@ -6,7 +6,59 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D53 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2026-12-27): the pre-release review fixes are on `fix/pre-release-review`. The Simulator pass (R1–R23) and the review of the fix diff are done. They are not merged; the PR is next (see the section below). Store name Grail Pages (D56). Before that, (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then the pre-release review and release prep (D54), SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D59 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Pre-release review and fixes (2026-12-24) — on `fix/pre-release-review`, not merged
+
+- **Review** of `7ae3127`: the threat model (`docs/security/threat-model-whole-app.md`), one security audit and three code reviews (`src/lib`, `src/db`, `src/features`). Result: 1 Critical, 9 Important and smaller findings. No Critical or High security finding. Plan: `docs/superpowers/plans/2026-12-24-pre-release-review-fixes.md`. Decisions D54–D59 in `docs/idea.md`. Backlog #50–#58 holds the items left out.
+- **Fixes**, oldest first (`git log --oneline master..fix/pre-release-review`):
+  - `cfa83bc` refuse a pocket move when the binder changed since pick-up (the Critical finding)
+  - `828bb68` skip malformed set answers instead of failing the whole listing
+  - `67801d3` keep the variant top-up going when a card only ever fails to answer
+  - `a888232` top up variants again when a checked set gains cards
+  - `36eabe2` keep stored prices when a card answers without price data
+  - `0bd6f93` never prune the newest manual backup
+  - `acd9633` stack each binder once when upgrading an old backup
+  - `b8b3072` stop binders growing past what a backup can restore
+  - `99685d0` match accented set names and unnumbered card names on import
+  - `4705ecf` refuse a CSV with an unclosed quote and stop reading oversized ones early
+  - `a16ff45` give the exchange rate request a timeout and a size cap
+  - `559439f` show yen and won without decimals
+  - `6a19c69` list a card once when it repeats a dex number
+  - `cab3f28` treat Mega Hyper Rare as full art and Gold
+  - `05046fd` report a price run as failed when the batch it waited on failed
+  - `fa5bd0a` correct the variant top-up comment about prices
+  - `59518f8` check the move source again when the target is tapped
+  - `0583914` normalise each card name once per import
+  - `29baf79` coalesce live queries on tables that get bulk writes
+  - `11a4c43` keep the template steps usable with the keyboard open
+  - `7169a91` build for iPhone only
+  - `7763b39` show a retry screen instead of closing on a render crash
+  - `7d4a5e7` report the actions that failed silently
+  - `53d1a99` say why a change was refused
+  - `dea7e73` virtualise the import preview
+  - `2d7366e` delete the page PNG after sharing and ignore double taps
+  - `1921d0c` label pockets and icon buttons for VoiceOver
+  - `b8a338a` keep the bottom controls clear of the home indicator
+  - `d74611a` ask before leaving a part-done move list
+  - `6997b87` suggest a backup after the first import
+  - `c13aedf` export the latest backup when the database update fails
+  - `d9ea122` drop the picker hint about browsing a set to download it
+  - `e236c5d` keep the pickers closed after a card is added
+  - `c3e8a0c` ci: run type check, lint, tests and audit on pull requests
+  - `f44847b` let Dependabot update packages not tied to the Expo SDK
+  - `7064b2b` record the store name, subtitle and bundle id (docs only)
+  - `6699448` show the date and reason of the latest backup on the failed-update screen
+  - `287d2ab` correct the privacy, audit coverage and backup limit wording (docs, plus comments in three code files)
+- **Review of the fix diff** (2026-12-27, at `e872279`): code-reviewer found 0 Critical, 0 Important, 6 Minor. security-auditor found 0 Critical, High or Medium, 6 Low, and no secrets. Fixed afterwards in `6699448` and `287d2ab`. Left for later: the variant top-up keeps requesting when the server refuses every card (`src/db/catalogueSync.ts`); decide whether the App Privacy "Data Not Collected" label holds; VoiceOver labels omit the variant and mirror capture pockets are announced as buttons that do nothing (device pass); a second drag right after a template swap can act on a stale view (pre-existing, no cards lost); the failed-update screen reads every backup at once, and failed starts keep adding pre-update backups.
+- **Check results** at `287d2ab` (nothing after it changes app code): `npx tsc --noEmit` clean; `npm run lint` 0 errors, 43 warnings; `npm test` 137 suites, 2524 passed, 1 skipped, 2 todo (2527 total); `npm audit --omit=dev --audit-level=high` passes (3 moderate, build tooling); `npx expo export --platform ios` OK; `npx expo install --check` up to date.
+- **Not verified yet:**
+  - The Simulator pass is done for R1–R23 (reported 2026-12-27; R14 on an iPhone 17 Simulator). R24 (VoiceOver, needs a real phone) and R25 (iPhone-only, needs the first EAS build) are open; the `[DEV]` items need a native build.
+  - The backup date and reason line on the failed-update screen (`6699448`) was not separately confirmed on screen.
+  - Android has not been tested.
+  - The CI workflow has not run on GitHub yet; the first run is with the PR.
+  - No PR or merge yet (the user merges).
+  - Not done: the store icon, the bundle id and name in `app.json`, the privacy policy and App Privacy label, the encryption declaration, `eas.json`, and a trademark search for Grail Pages.
 
 ## Expo SDK 58 upgrade (2026-12-22) — merged as PR #15 (2026-12-23, merge commit `8bb8379`)
 

@@ -1,6 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
 import { count } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -13,9 +12,10 @@ import {
 } from '../../db/binders';
 import { getSetting, setSetting } from '../../db/appSettings';
 import { db } from '../../db/client';
-import { binders, collection } from '../../db/schema';
+import { binders, collection, pages, slots } from '../../db/schema';
 import { getTemplateState } from '../../db/templateService';
 import type { BinderRow } from '../../db/schema';
+import { useWatchedQuery } from '../../db/useWatchedQuery';
 import { binderSubtitle, listForHome, summaryLine } from '../../lib/binder/homeList';
 import { layoutSpec } from '../../lib/binder/layout';
 import { errorSummary } from '../../lib/errorSummary';
@@ -33,6 +33,7 @@ import { BinderFormModal } from './BinderFormModal';
 import { isFlexibleTemplateBinder } from '../../db/binderGuards';
 import { strategyLabelsFor } from './strategyLabels';
 import { SyncStatusLine } from '../catalogue/SyncStatusLine';
+import { alertFailure } from '../alerts';
 import { showFailure } from '../template/showFailure';
 import { exportBinderCsv } from '../export/exportCsv';
 
@@ -51,14 +52,20 @@ const SORT_CHOICES: readonly (readonly [HomeSort, string])[] = [
 export function BinderListScreen() {
   const navigation = useNavigation();
   // Sorting happens in memory (listForHome), so a sort change needs no new query.
-  const { data } = useLiveQuery(db.select().from(binders));
+  // useWatchedQuery, not useLiveQuery: an import, restore or re-sort writes thousands of rows
+  // (one change event each) while this screen stays mounted underneath.
+  const data = useWatchedQuery(db.select().from(binders), [binders], []);
   // One COUNT over the collection; a card + variant is one row.
-  const { data: ownedCountRows } = useLiveQuery(db.select({ owned: count() }).from(collection));
-  const ownedCount = ownedCountRows?.[0]?.owned ?? 0;
+  const ownedCountRows = useWatchedQuery(
+    db.select({ owned: count() }).from(collection),
+    [collection],
+    [],
+  );
+  const ownedCount = ownedCountRows[0]?.owned ?? 0;
   // One grouped COUNT over filled pockets, not a query per row.
-  const { data: placedRows } = useLiveQuery(placedCardCountsQuery(db));
+  const placedRows = useWatchedQuery(placedCardCountsQuery(db), [slots, pages], []);
   const placedByBinder = useMemo(
-    () => new Map((placedRows ?? []).map((row) => [row.binderId, row.placed])),
+    () => new Map(placedRows.map((row) => [row.binderId, row.placed])),
     [placedRows],
   );
   const [filter, setFilter] = useState<HomeFilter>('all');
@@ -101,7 +108,7 @@ export function BinderListScreen() {
     savePreference(HOME_SORT_KEY, next);
   };
   const shownBinders = useMemo(
-    () => listForHome(data ?? [], { filter, sort, query }),
+    () => listForHome(data, { filter, sort, query }),
     [data, filter, sort, query],
   );
   const [creating, setCreating] = useState(false);
@@ -131,7 +138,12 @@ export function BinderListScreen() {
           <Pressable onPress={() => navigation.navigate('ChecklistSets')} hitSlop={12}>
             <Text style={styles.headerAction}>Checklists</Text>
           </Pressable>
-          <Pressable onPress={chooseKind} hitSlop={12}>
+          <Pressable
+            onPress={chooseKind}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="New binder"
+          >
             <Text style={styles.addButton}>＋</Text>
           </Pressable>
         </View>
@@ -145,7 +157,10 @@ export function BinderListScreen() {
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => void deleteBinder(db, binder.id),
+        onPress: () =>
+          void deleteBinder(db, binder.id).catch((e: unknown) =>
+            alertFailure('[binders] delete failed', 'Binder not deleted', e),
+          ),
       },
     ]);
 
@@ -218,8 +233,7 @@ export function BinderListScreen() {
             try {
               await duplicateBinder(db, binder.id);
             } catch (e: unknown) {
-              console.warn('duplicate failed', errorSummary(e));
-              Alert.alert("Couldn't duplicate this binder. Please try again.");
+              alertFailure('[binders] duplicate failed', "Couldn't duplicate this binder", e);
             }
           },
         },
@@ -231,7 +245,7 @@ export function BinderListScreen() {
   return (
     <View style={styles.container}>
       <SyncStatusLine />
-      <Text style={styles.summary}>{summaryLine((data ?? []).length, ownedCount)}</Text>
+      <Text style={styles.summary}>{summaryLine(data.length, ownedCount)}</Text>
       <TextInput
         style={styles.search}
         placeholder="Search binders by name"
@@ -274,7 +288,7 @@ export function BinderListScreen() {
         keyExtractor={(b) => b.id}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
-          (data ?? []).length === 0 ? (
+          data.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No binders yet</Text>
               <Text style={styles.emptyBody}>Tap ＋ to create your first binder.</Text>
@@ -318,8 +332,7 @@ export function BinderListScreen() {
             await createBinder(db, values);
             setCreating(false);
           } catch (e: unknown) {
-            console.warn('[binders] create failed', errorSummary(e));
-            Alert.alert("Couldn't create this binder. Please try again.");
+            alertFailure('[binders] create failed', "Couldn't create this binder", e, 'Please try again.');
           }
         }}
       />

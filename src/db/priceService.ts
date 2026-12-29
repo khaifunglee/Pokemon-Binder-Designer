@@ -41,7 +41,9 @@ export async function findStalePriceIds(
 export async function refreshPriceBatch(
   db: Db,
   batch: string[],
-  fetchDetails: (ids: string[]) => Promise<SettledDetails<DexCardDetail>> = fetchCardDetailsSettled,
+  fetchDetails: (
+    ids: string[],
+  ) => Promise<Pick<SettledDetails<DexCardDetail>, 'details' | 'failedIds'>> = fetchCardDetailsSettled,
 ): Promise<PriceBatchResult> {
   const { details, failedIds } = await fetchDetails(batch);
   await applyRestDetails(db, details);

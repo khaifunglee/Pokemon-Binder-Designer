@@ -9,12 +9,14 @@ import { OnboardingScreen } from './src/features/catalogue/OnboardingScreen';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { TourScreen } from './src/features/onboarding/TourScreen';
 import { BackupsScreen } from './src/features/backup/BackupsScreen';
+import { DatabaseFailedScreen } from './src/features/backup/DatabaseFailedScreen';
 import { BinderListScreen } from './src/features/binders/BinderListScreen';
 import { BinderScreen } from './src/features/binders/BinderScreen';
 import { PickerCardsScreen } from './src/features/cards/PickerCardsScreen';
 import { PickerSetsScreen } from './src/features/cards/PickerSetsScreen';
 import { ChecklistScreen } from './src/features/checklist/ChecklistScreen';
 import { ChecklistSetsScreen } from './src/features/checklist/ChecklistSetsScreen';
+import { ErrorBoundary } from './src/features/errors/ErrorBoundary';
 import { ImportScreen } from './src/features/import/ImportScreen';
 import { MirrorCaptureScreen } from './src/features/binders/MirrorCaptureScreen';
 import { MoveListScreen } from './src/features/binders/MoveListScreen';
@@ -29,6 +31,15 @@ import type { RootStackParamList } from './src/navigation/types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <Root />
+    </ErrorBoundary>
+  );
+}
+
+/** The startup gates and the navigator, inside the error boundary. */
+function Root() {
   const {
     ready,
     error,
@@ -55,13 +66,7 @@ export default function App() {
       </View>
     );
   }
-  if (error) {
-    return (
-      <View style={styles.gate}>
-        <Text>Database update failed. Please restart the app.</Text>
-      </View>
-    );
-  }
+  if (error) return <DatabaseFailedScreen />;
   if (!ready || onboarded === null) return <View style={styles.gate} />;
   if (!onboarded) return <OnboardingScreen onFinished={finishOnboarding} />;
 

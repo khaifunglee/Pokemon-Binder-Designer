@@ -39,6 +39,7 @@ const FULL_ART_RARITIES = new Set([
   'illustration rare',
   'special illustration rare',
   'hyper rare',
+  'mega hyper rare',
   'secret rare',
   'full art trainer',
   'shiny ultra rare',
@@ -77,7 +78,7 @@ export function resolveColourGroup(
     return named ? energyGroup([named]) : 'trainer';
   }
   if (FRAME_RARITIES.has(rarity)) return energyGroup(meta.types);
-  if (rarity === 'hyper rare') return 'gold';
+  if (rarity === 'hyper rare' || rarity === 'mega hyper rare') return 'gold';
 
   if (!meta.hasImage) return 'no-image';
   if (reading === null) return 'pending';

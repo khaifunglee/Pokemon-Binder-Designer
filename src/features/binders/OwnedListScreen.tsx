@@ -107,7 +107,7 @@ export function OwnedListScreen({ route, navigation }: Props) {
           updatingPrices={updatingPrices}
           progress={progress}
           failed={failed}
-          oldestDate={oldestDate}
+          oldestPriceAt={value.oldestPriceAt}
         />
       </View>
       <View style={styles.sortRow}>

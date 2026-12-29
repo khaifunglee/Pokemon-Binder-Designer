@@ -15,6 +15,8 @@ describe('cleanSetName', () => {
     ['ME: 30th Celebration Classic Collection', '30th celebration classic collection'],
     ['Scarlet & Violet', 'scarlet and violet'],
     ["McDonald's Collection 2026", 'mcdonalds collection 2026'],
+    ['Pokémon GO', 'pokemon go'],
+    ['Poke\u0301mon GO', 'pokemon go'],
   ])('%s -> %s', (raw, cleaned) => {
     expect(cleanSetName(raw)).toBe(cleaned);
   });
