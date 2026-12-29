@@ -437,3 +437,32 @@ describe('parseImportCsv — size limits', () => {
     expect(parsed.skipped).toEqual([]);
   });
 });
+
+describe('parseImportCsv — line endings and uneven rows', () => {
+  it('reads a file with old Mac line endings the same as the original', () => {
+    const original = fixture('tcgplayer.csv');
+    const oldMac = original.replace(/\r?\n/g, '\r');
+    expect(oldMac).not.toContain('\n');
+    expect(parseImportCsv(oldMac)).toEqual(parseImportCsv(original));
+  });
+
+  it('keeps a row with fewer cells than the header, with one copy', () => {
+    const { rows, skipped } = parseImportCsv('Name,Set,Card Number,Quantity\nPikachu,Base Set');
+    expect(rows).toMatchObject([{ name: 'Pikachu', setName: 'Base Set', number: null, quantity: 1 }]);
+    expect(skipped).toEqual([]);
+  });
+
+  it('skips, not drops, a short row that has no name or number', () => {
+    const { rows, skipped } = parseImportCsv('Set,Name,Card Number\nBase Set');
+    expect(rows).toEqual([]);
+    expect(skipped).toMatchObject([{ line: 2, kind: 'no-identity' }]);
+  });
+
+  it('ignores cells past the last header without shifting the next row', () => {
+    const { rows } = parseImportCsv('Name,Set,Card Number,Quantity\nMew,Base Set,8,2,extra,9\nAbra,Base Set,43,3');
+    expect(rows).toMatchObject([
+      { line: 2, name: 'Mew', setName: 'Base Set', number: '8', quantity: 2 },
+      { line: 3, name: 'Abra', setName: 'Base Set', number: '43', quantity: 3 },
+    ]);
+  });
+});
