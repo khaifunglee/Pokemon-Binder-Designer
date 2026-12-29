@@ -436,7 +436,9 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
     })
     .from(cards)
     .where(sql`${cards.priceVariants} = '[]'`);
-  const unpriced = cardsDuePriceRecheck(unpricedRows, now);
+  // Random order: failed cards stay due, so in a fixed order a full batch that is refused every time
+  // would stop the loop below before the cards after it, at every start.
+  const unpriced = shuffled(cardsDuePriceRecheck(unpricedRows, now));
   if (unpriced.length > 0) logCatalogue(`re-checking prices for ${unpriced.length} unpriced cards`);
   for (const ids of chunk(unpriced, UNPRICED_BATCH)) {
     const { details, failedIds, missingIds, networkFailed, refused } = await fetchCardDetailsSettled(ids);

@@ -540,6 +540,8 @@ describe('daily re-check of unpriced cards', () => {
   const unpricedSets = (n: number): ServerSet[] => [
     { id: 's1', cards: localIds(n).map((localId) => ({ localId })) },
   ];
+  /** The due cards are shuffled; the highest random value leaves every one in place. */
+  const keepDueOrder = () => jest.spyOn(Math, 'random').mockReturnValue(1 - Number.EPSILON);
 
   it.each<[string, Failure]>([
     ['every card is refused', 429],
@@ -551,6 +553,26 @@ describe('daily re-check of unpriced cards', () => {
     await runStartupSync(t.db, NOW);
 
     expect(server.asked('card')).toHaveLength(60);
+  });
+
+  it('gets to the other cards over several starts when a full batch is refused every time', async () => {
+    seedUnpriced(70);
+    const refused = new Set(localIds(60).map((localId) => `s1-${localId}`));
+    fakeServer({ sets: unpricedSets(70), cardFailure: (id) => (refused.has(id) ? 500 : undefined) });
+    // A fixed sequence, so the test always sees the same orders.
+    let state = 1;
+    jest.spyOn(Math, 'random').mockImplementation(() => {
+      state = (state * 48271) % 2147483647;
+      return state / 2147483647;
+    });
+
+    for (let start = 0; start < 5; start++) await runStartupSync(t.db, NOW);
+
+    expect(rows('SELECT card_id FROM card_prices ORDER BY card_id').map((r) => r.card_id)).toEqual(
+      localIds(70)
+        .slice(60)
+        .map((localId) => `s1-${localId}`),
+    );
   });
 
   it('counts as done when one card always answers 404', async () => {
@@ -571,6 +593,7 @@ describe('daily re-check of unpriced cards', () => {
   });
 
   it('goes on past a batch that only answers 404', async () => {
+    keepDueOrder();
     seedUnpriced(61);
     const server = fakeServer({
       sets: unpricedSets(61),
@@ -585,6 +608,7 @@ describe('daily re-check of unpriced cards', () => {
   });
 
   it('goes on past a batch where some cards arrived, but does not count as done', async () => {
+    keepDueOrder();
     seedUnpriced(61);
     const server = fakeServer({
       sets: unpricedSets(61),
