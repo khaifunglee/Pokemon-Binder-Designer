@@ -198,9 +198,12 @@ const cardsIn = (pockets: (Pocket | null)[]): string[] =>
     .sort();
 
 const SORTS = SORT_STRATEGIES.filter((s) => s !== 'custom');
+const LAYOUTS = ['2x2', '3x3', '4x3'] as const;
 
-const seen = new Set<string>();
-let casesWithAddedPages = 0;
+/** One random stream per case: every sort gets the same binders and a failure replays alone. */
+function seedCase(t: TestDb, binderId: string, layout: BinderLayout, index: number): void {
+  seedRandomBinder(t, binderId, layout, mulberry32(SEED + SLOTS_PER_PAGE[layout]! * 1000 + index));
+}
 
 let t: TestDb;
 beforeAll(() => {
@@ -210,15 +213,13 @@ beforeAll(() => {
 afterAll(() => t.close());
 
 describe.each(SORTS)('%s', (strategy) => {
-  it.each(['2x2', '3x3', '4x3'] as const)(
+  it.each(LAYOUTS)(
     'following the move list gives what Apply stores, on random %s binders',
     async (layout) => {
       const slotsPerPage = SLOTS_PER_PAGE[layout]!;
       for (let index = 0; index < CASES_PER_LAYOUT; index++) {
-        // One stream per case: every sort gets the same binders and a failure replays alone.
-        const random = mulberry32(SEED + slotsPerPage * 1000 + index);
         const binderId = `${strategy}-${layout}-${index}`;
-        seedRandomBinder(t, binderId, layout, random);
+        seedCase(t, binderId, layout, index);
         try {
           const before = readPockets(t, binderId);
           const result = await computeMovePlan(t.db, binderId, strategy);
@@ -228,8 +229,6 @@ describe.each(SORTS)('%s', (strategy) => {
           });
           const added = Array<null>(result.pagesToAdd * slotsPerPage).fill(null);
           const byHand = follow([...before, ...added], result.instructions);
-          for (const i of result.instructions) seen.add(i.kind === 'shift' ? `shift ${i.offset}` : i.kind);
-          if (result.pagesToAdd > 0) casesWithAddedPages++;
 
           expect(applyOrganizePlan(t.db, result.plan).status).toBe('applied');
           const stored = readPockets(t, binderId);
@@ -244,8 +243,21 @@ describe.each(SORTS)('%s', (strategy) => {
   );
 });
 
-// Runs last. Guards the generator: a shape that never comes up is a shape that is not tested.
-it('covered every kind of instruction and binders that need more pages', () => {
-  expect([...seen].sort()).toEqual(['place', 'shift -1', 'shift 1', 'swap', 'swapCycle']);
-  expect(casesWithAddedPages).toBeGreaterThan(0);
+// Guards the generator: a shape that never comes up is a shape that is not tested.
+it('the random binders need every kind of instruction, and some need more pages', async () => {
+  const expected = ['added pages', 'place', 'shift -1', 'shift 1', 'swap', 'swapCycle'];
+  const seen = new Set<string>();
+  for (const strategy of SORTS) {
+    for (const layout of LAYOUTS) {
+      for (let index = 0; index < CASES_PER_LAYOUT; index++) {
+        const binderId = `shapes-${strategy}-${layout}-${index}`;
+        seedCase(t, binderId, layout, index);
+        const { instructions, pagesToAdd } = await computeMovePlan(t.db, binderId, strategy);
+        for (const i of instructions) seen.add(i.kind === 'shift' ? `shift ${i.offset}` : i.kind);
+        if (pagesToAdd > 0) seen.add('added pages');
+        if (seen.size === expected.length) break;
+      }
+    }
+  }
+  expect([...seen].sort()).toEqual(expected);
 });
