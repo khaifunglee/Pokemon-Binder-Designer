@@ -1,6 +1,7 @@
 import { count, eq, inArray, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
+import { shuffled } from '../lib/shuffle';
 import { fetchCardDetailsSettled, NetworkError, pooledSettled } from '../lib/tcgdex/api';
 import { fetchSetCards } from '../lib/tcgdex/graphql';
 import { mapGraphqlCard } from '../lib/tcgdex/mappers';
@@ -268,12 +269,14 @@ async function topUpSetNow(db: Db, setId: string): Promise<TopUpOutcome> {
 
 /**
  * Background: top up every placeholder-flag set not checked yet. Stops early when offline or when
- * the server refuses several sets in a row; the next app start resumes. Sets that only answer
- * 404 don't count: they come first at every start, so they would block the sets after them for good.
+ * the server refuses several sets in a row; the next app start resumes. The order is random at each
+ * start: in a fixed order, a few sets that are refused every time would stop it before the sets
+ * after them, at every start. Sets that only answer 404 don't count towards stopping: the server is
+ * answering, it just doesn't have those cards.
  */
 export async function runVariantTopUp(db: Db): Promise<void> {
   const setRows = await loadSetRows(db);
-  const due = setsNeedingTopUp(setRows);
+  const due = shuffled(setsNeedingTopUp(setRows));
   const names = new Map(setRows.map((s) => [s.id, s.name]));
   const refusals = createFailureStreak(REFUSED_SET_LIMIT);
   for (const [i, setId] of due.entries()) {

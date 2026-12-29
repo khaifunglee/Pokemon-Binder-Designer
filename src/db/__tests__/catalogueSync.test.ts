@@ -155,11 +155,15 @@ describe('runVariantTopUp', () => {
       ],
     );
     t.raw.exec('UPDATE sets SET placeholder_flags = 1');
+    keepDueOrder();
   });
   afterEach(() => {
     jest.restoreAllMocks();
     t.close();
   });
+
+  /** The due sets are shuffled at each start; the highest random value leaves every one in place. */
+  const keepDueOrder = () => jest.spyOn(Math, 'random').mockReturnValue(1 - Number.EPSILON);
 
   const checkedSetIds = () =>
     (t.raw.prepare('SELECT id FROM sets WHERE variants_checked_at IS NOT NULL ORDER BY id').all() as {
@@ -191,7 +195,7 @@ describe('runVariantTopUp', () => {
     expect(checkedSetIds()).toEqual([]);
   });
 
-  /** Adds due sets s3..sN after the seeded two, each with one card; due order is table order. */
+  /** Adds due sets s3..sN after the seeded two, each with one card; due order is table order (see keepDueOrder). */
   const seedDueSets = (total: number) => {
     const ids = Array.from({ length: total - 2 }, (_, i) => `s${i + 3}`);
     seedCatalogue(
@@ -245,6 +249,21 @@ describe('runVariantTopUp', () => {
     await runVariantTopUp(t.db);
 
     expect(checkedSetIds()).toEqual(['s3', 's6']);
+  });
+
+  it('gets to every healthy set over several starts when three sets are refused every time', async () => {
+    seedDueSets(6);
+    useStatusBySet({ s1: 500, s2: 500, s3: 500 });
+    // A fixed sequence, so the test always sees the same orders.
+    let state = 1;
+    jest.spyOn(Math, 'random').mockImplementation(() => {
+      state = (state * 48271) % 2147483647;
+      return state / 2147483647;
+    });
+
+    for (let start = 0; start < 10; start++) await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s4', 's5', 's6']);
   });
 });
 
