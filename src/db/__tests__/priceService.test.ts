@@ -89,4 +89,32 @@ describe('refreshPriceBatch', () => {
     // Stored prices make the cards fresh.
     expect(await findStalePriceIds(t.db, ['s1-a', 's1-b', 's1-c'])).toEqual(['s1-c']);
   });
+
+  it('a partly failed batch leaves the failed cards with their old prices and still due', async () => {
+    const ids = ['s1-a', 's1-b', 's1-c'];
+    const insert = t.raw.prepare(
+      'INSERT INTO card_prices (card_id, variant, market_usd, fetched_at) VALUES (?, ?, ?, 1)',
+    );
+    for (const id of ids) insert.run(id, 'normal', 9);
+    insert.run('s1-c', 'reverseHolofoil', 11);
+    t.raw.exec('UPDATE cards SET price_checked_at = 1');
+    const priceRows = (id: string) =>
+      t.raw.prepare('SELECT * FROM card_prices WHERE card_id = ? ORDER BY variant').all(id);
+    const checkedAt = (id: string) =>
+      (t.raw.prepare('SELECT price_checked_at AS p FROM cards WHERE id = ?').get(id) as { p: number }).p;
+    const failedBefore = priceRows('s1-c');
+
+    await refreshPriceBatch(t.db, ids, async () => ({
+      details: ['s1-a', 's1-b'].map(detail),
+      failedIds: ['s1-c'],
+    }));
+
+    for (const id of ['s1-a', 's1-b']) {
+      expect(priceRows(id)).toEqual([expect.objectContaining({ variant: 'normal', market_usd: 2 })]);
+      expect(checkedAt(id)).toBeGreaterThan(1);
+    }
+    expect(priceRows('s1-c')).toEqual(failedBefore);
+    expect(checkedAt('s1-c')).toBe(1);
+    expect(await findStalePriceIds(t.db, ids)).toEqual(['s1-c']);
+  });
 });
