@@ -74,10 +74,13 @@ class ShimClient {
   }
 }
 
-function runMigrations(raw: DatabaseSync): void {
-  const files = readdirSync(DRIZZLE_DIR)
+function migrationFiles(): string[] {
+  return readdirSync(DRIZZLE_DIR)
     .filter((file) => /^\d{4}_.*\.sql$/.test(file))
     .sort();
+}
+
+function runMigrations(raw: DatabaseSync, files: string[]): void {
   for (const file of files) {
     const text = readFileSync(join(DRIZZLE_DIR, file), 'utf8');
     for (const statement of text.split('--> statement-breakpoint')) {
@@ -89,17 +92,29 @@ function runMigrations(raw: DatabaseSync): void {
 export interface TestDb {
   db: Db;
   raw: DatabaseSync;
+  /** Applies the migrations `upTo` left out, as an app update does. */
+  migrateToLatest: () => void;
   close: () => void;
 }
 
-/** A fresh in-memory database at the current schema. */
-export function openTestDb(): TestDb {
+/** A fresh in-memory database at the current schema, or at schema version `upTo`. */
+export function openTestDb({ upTo }: { upTo?: number } = {}): TestDb {
+  const files = migrationFiles();
+  let applied = upTo ?? files.length;
+  if (applied < 0 || applied > files.length) throw new Error(`No schema version ${applied}`);
   const raw = new DatabaseSync(':memory:');
-  runMigrations(raw);
+  runMigrations(raw, files.slice(0, applied));
   raw.exec('PRAGMA foreign_keys = ON;');
   // The shim implements exactly the client surface the drizzle session calls.
   const db = drizzle(new ShimClient(raw) as never, { schema }) as unknown as Db;
-  return { db, raw, close: () => raw.close() };
+  const migrateToLatest = () => {
+    // Like drizzle's migrator on a device: foreign keys on, all pending files in one transaction.
+    raw.exec('BEGIN');
+    runMigrations(raw, files.slice(applied));
+    raw.exec('COMMIT');
+    applied = files.length;
+  };
+  return { db, raw, migrateToLatest, close: () => raw.close() };
 }
 
 export const SLOTS_PER_PAGE_3X3 = 9;
