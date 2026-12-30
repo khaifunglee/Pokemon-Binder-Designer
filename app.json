@@ -59,6 +59,12 @@
     },
     "plugins": [
       "expo-sqlite"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "02ed9655-ccaa-453f-9d8e-be52c21a2b9e"
+      }
+    },
+    "owner": "khaifungl"
   }
 }
