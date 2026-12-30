@@ -1,24 +1,31 @@
 import { KEEP_BACKUPS, type BackupReason } from './format';
 
-const PREFIX = 'pokebinder-backup-';
+const PREFIX = 'grail-pages-backup-';
+/** Backups made before the app was renamed. Read, never written: a user may still have one. */
+const OLD_PREFIX = 'pokebinder-backup-';
 // Anchored at the end because 'pre-restore' / 'pre-update' contain a hyphen.
 const REASON_SUFFIX = /-(manual|pre-restore|pre-update)\.json$/;
 
 export function backupFileName(createdAt: Date, reason: BackupReason): string {
+  return nameWithPrefix(PREFIX, createdAt, reason);
+}
+
+function nameWithPrefix(prefix: string, createdAt: Date, reason: BackupReason): string {
   // ':' is not allowed in file names on some platforms.
   const time = createdAt.toISOString().replace(/:/g, '-');
-  return `${PREFIX}${time}-${reason}.json`;
+  return `${prefix}${time}-${reason}.json`;
 }
 
 export function parseBackupFileName(
   name: string,
 ): { createdAt: Date; reason: BackupReason } | null {
-  if (!name.startsWith(PREFIX)) return null;
+  const prefix = [PREFIX, OLD_PREFIX].find((p) => name.startsWith(p));
+  if (!prefix) return null;
   const suffix = REASON_SUFFIX.exec(name);
   if (!suffix) return null;
 
   const reason = suffix[1] as BackupReason;
-  const timePart = name.slice(PREFIX.length, suffix.index);
+  const timePart = name.slice(prefix.length, suffix.index);
   // Restore ':' in the time portion only (the date part uses '-' legitimately).
   const match = /^(\d{4}-\d{2}-\d{2}T)(\d{2})-(\d{2})-(\d{2}\.\d{3}Z)$/.exec(timePart);
   if (!match) return null;
@@ -26,7 +33,7 @@ export function parseBackupFileName(
   const createdAt = new Date(`${match[1]}${match[2]}:${match[3]}:${match[4]}`);
   if (Number.isNaN(createdAt.getTime())) return null;
   // Round-trip keeps parsing strict (rejects e.g. month 13 that Date might normalise).
-  if (backupFileName(createdAt, reason) !== name) return null;
+  if (nameWithPrefix(prefix, createdAt, reason) !== name) return null;
   return { createdAt, reason };
 }
 
