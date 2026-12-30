@@ -60,10 +60,10 @@ export type ParseResult =
   | { ok: true; backup: BackupFile; restore: RestoreData }
   | { ok: false; reason: string };
 
-export const NOT_A_BACKUP = "This file isn't a PokéBinder backup.";
+export const NOT_A_BACKUP = "This file isn't a Grail Pages backup.";
 const TOO_NEW = 'This backup is from a newer version of the app. Update the app, then restore.';
 const TOO_OLD = "This backup is from an older version of the app and can't be restored.";
-const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
+const TOO_LARGE = 'This file is too large to be a Grail Pages backup.';
 
 const MAX_NAME_LENGTH = 200;
 // Looser than the 200 the app now writes: older duplicateBinder appended " (copy)" with no cap.

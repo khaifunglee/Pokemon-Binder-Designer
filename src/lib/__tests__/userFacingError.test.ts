@@ -3,11 +3,11 @@ import { isUserFacingError, UserFacingError } from '../userFacingError';
 
 describe('UserFacingError', () => {
   it('is an Error with its own name, so instanceof checks and log summaries work', () => {
-    const error = new UserFacingError('This file is too large to be a PokéBinder backup.');
+    const error = new UserFacingError('This file is too large to be a Grail Pages backup.');
     expect(error).toBeInstanceOf(Error);
     expect(error).toBeInstanceOf(UserFacingError);
     expect(error.name).toBe('UserFacingError');
-    expect(error.message).toBe('This file is too large to be a PokéBinder backup.');
+    expect(error.message).toBe('This file is too large to be a Grail Pages backup.');
     expect(errorSummary(error)).toBe('UserFacingError');
   });
 

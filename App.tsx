@@ -77,7 +77,7 @@ function Root() {
           <Stack.Screen
             name="BinderList"
             component={BinderListScreen}
-            options={{ title: 'PokéBinder' }}
+            options={{ title: 'Grail Pages' }}
           />
           <Stack.Screen name="Binder" component={BinderScreen} />
           <Stack.Screen

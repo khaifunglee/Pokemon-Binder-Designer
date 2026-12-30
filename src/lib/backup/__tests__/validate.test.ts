@@ -17,10 +17,10 @@ import {
 } from '../validate';
 import { emptySlot, withFullPages } from './helpers/fullPages';
 
-const NOT_OURS = "This file isn't a PokéBinder backup.";
+const NOT_OURS = "This file isn't a Grail Pages backup.";
 const NEWER = 'This backup is from a newer version of the app. Update the app, then restore.';
 const OLDER = "This backup is from an older version of the app and can't be restored.";
-const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
+const TOO_LARGE = 'This file is too large to be a Grail Pages backup.';
 const DAMAGED = 'This backup is damaged: ';
 
 function validBackup(): BackupFile {
