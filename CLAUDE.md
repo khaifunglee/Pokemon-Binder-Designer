@@ -67,9 +67,9 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
 - Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
-- Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done. Fixes merged 2026-12-29 (PR #16, merge commit `048bb92`); the whole-codebase `test-writer` pass is done and reviewed on `test/whole-codebase-pass`, PR next
+- Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done. Fixes merged 2026-12-29 (PR #16, merge commit `048bb92`); the whole-codebase `test-writer` pass merged 2026-12-30 (PR #22, merge commit `8fd60b9`)
+- Release prep: rename to Grail Pages (D56), bundle id `com.khaifunglee.grailpages`, icon and splash, privacy policy and App Privacy label, encryption declaration, `eas.json`, first EAS build, then TestFlight (plan: `docs/superpowers/plans/2026-12-30-release-prep.md`)
 - Doc drift and README (`readme-portfolio`), with screenshots from the user
-- Release prep: rename to Grail Pages (D56), bundle id `com.khaifunglee.grailpages`, icon and splash, privacy policy and App Privacy label, encryption declaration, `eas.json`, first EAS build, then TestFlight
 - SDK 59 next, in January, then the device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import). The device pass comes before store submission
 
 ## Out of scope (do not build, do not scaffold)

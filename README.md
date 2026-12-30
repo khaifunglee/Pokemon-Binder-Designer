@@ -138,7 +138,7 @@ TCG Pocket filtering, sync planning, variant merging).
 - **Phone checks:** SDK 58 checks C1–C12 passed on an iPhone SE Simulator and on a phone (Expo Go). Mirror capture and the physical re-sort on real binders are still to do (device pass, after SDK 59).
 - **60fps profiling pass not done yet.** It needs a real, ideally low-end, Android device.
 - The Collectr CSV format is based on a reconstructed sample and needs a real export to confirm. The pkmnbindr format was checked against a real export (received 2026-12-08).
-- Release prep is next, after the Simulator pass on `fix/pre-release-review`: store name Grail Pages, bundle ID `com.khaifunglee.grailpages`, app icon and splash screen, privacy policy, EAS build. The upgrade to Expo SDK 59 is planned for January.
+- Release prep is next: store name Grail Pages, bundle ID `com.khaifunglee.grailpages`, app icon and splash screen, privacy policy, EAS build. The upgrade to Expo SDK 59 is planned for January.
 - Planned later: cloud sync and shareable binder links (Phase 2), camera card scanning (Phase 3).
 
 ## License
