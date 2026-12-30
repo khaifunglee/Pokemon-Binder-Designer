@@ -33,7 +33,7 @@ always be enough for a fresh session to resume.
     - `6493201` test: a re-check cut short (offline or refused) is not recorded as done.
     - `158cb5f` test: the random-binder coverage check runs on its own.
   - Left for later (all on master before this branch):
-    - a card answer without a variants block resets the card's flag variants, and an empty TCGplayer price block deletes its stored prices (`applyRestDetails`, `src/db/ingest.ts`);
+    - a card answer without a variants block resets the card's flag variants, and an empty TCGplayer price block deletes its stored prices (`applyRestDetails`, `src/db/ingest.ts`) (fixed 2026-12-30 on `fix/keep-prices-on-incomplete-answers`);
     - an empty card list marks a set as synced and takes it out of the variant top-up (`syncSetCardsNow`);
     - a card id in a set download is not checked against the requested set's prefix (`fetchSetCards`);
     - a refused GraphQL set download does not stop the sync early (`syncSets`);

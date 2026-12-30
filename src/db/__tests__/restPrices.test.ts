@@ -25,6 +25,10 @@ const checkedAt = () =>
   (t.raw.prepare('SELECT price_checked_at AS p FROM cards WHERE id = ?').get('s1-001') as {
     p: number | null;
   }).p;
+const listOf = (column: 'flag_variants' | 'price_variants' | 'variants') =>
+  JSON.parse(
+    (t.raw.prepare(`SELECT ${column} AS list FROM cards WHERE id = 's1-001'`).get() as { list: string }).list,
+  ) as string[];
 const insertPrice = (variant: string, usd: number) =>
   t.raw
     .prepare('INSERT INTO card_prices (card_id, variant, market_usd, fetched_at) VALUES (?, ?, ?, 1)')
@@ -105,15 +109,36 @@ describe('applyRestDetails prices', () => {
     expect(priceRows()).toEqual([{ card_id: 's1-001', variant: 'holofoil', market_usd: 5.0 }]);
   });
 
-  it('a block with only unit and updated keys clears prices and stamps checked', async () => {
-    insertPrice('normal', 1.0);
-    await applyRestDetails(t.db, [
-      detail({ tcgplayer: { unit: 'USD', updated: '2026-12-15' } }),
-    ]);
+  it.each<[string, Record<string, unknown>]>([
+    ['is empty', {}],
+    ['has only unit and updated keys', { unit: 'USD', updated: '2026-12-15' }],
+    ['has only keys we do not know', { mystery: { marketPrice: 9 } }],
+    ['has a variant without a price entry', { normal: 'n/a' }],
+  ])('a tcgplayer block that %s keeps the stored prices and stamps checked', async (_case, tcgplayer) => {
+    await applyRestDetails(t.db, [detail({ tcgplayer: { 'reverse-holofoil': { marketPrice: 2.0 } } })]);
+    t.raw.exec('UPDATE card_prices SET fetched_at = 1; UPDATE cards SET price_checked_at = 1');
+
+    await applyRestDetails(t.db, [detail({ tcgplayer } as DexCardDetail['pricing'])]);
+
+    expect(priceRows()).toEqual([{ card_id: 's1-001', variant: 'reverseHolofoil', market_usd: 2.0 }]);
+    expect(t.raw.prepare('SELECT fetched_at AS at FROM card_prices').get()).toMatchObject({ at: 1 });
+    expect(checkedAt()).toBeGreaterThan(1);
+    expect(listOf('price_variants')).toEqual(['reverseHolofoil']);
+    expect(listOf('variants')).toContain('reverseHolofoil');
+  });
+
+  it('a listed variant with no current price still replaces the stored prices', async () => {
+    insertPrice('holofoil', 1.0);
+    await applyRestDetails(t.db, [detail({ tcgplayer: { holofoil: { marketPrice: null } } })]);
     expect(priceRows()).toEqual([]);
-    expect(checkedAt()).not.toBeNull();
-    const row = t.raw.prepare('SELECT price_variants AS v FROM cards WHERE id = ?').get('s1-001') as { v: string };
-    expect(JSON.parse(row.v)).toEqual([]);
+    expect(listOf('price_variants')).toEqual(['holofoil']);
+  });
+
+  it('keeps a variant known from an earlier answer when it had no price and the next answer has no price data', async () => {
+    await applyRestDetails(t.db, [detail({ tcgplayer: { holofoil: { marketPrice: null } } })]);
+    await applyRestDetails(t.db, [detail()]);
+    expect(listOf('price_variants')).toEqual(['holofoil']);
+    expect(listOf('variants')).toEqual(['holofoil']);
   });
 
   it('replaces only the cards in the batch; other cards keep their rows', async () => {
@@ -142,3 +167,27 @@ describe('applyRestDetails prices', () => {
   });
 });
 
+describe('applyRestDetails variant flags', () => {
+  const withVariants = (variants: unknown) => ({ ...detail(), variants }) as DexCardDetail;
+
+  it.each([
+    ['absent', undefined],
+    ['null', null],
+    ['not an object', 'normal'],
+    ['a list', []],
+  ])('keeps the stored flags when the variants block is %s', async (_case, variants) => {
+    await applyRestDetails(t.db, [withVariants({ holo: true, reverse: true })]);
+
+    await applyRestDetails(t.db, [withVariants(variants)]);
+
+    expect(listOf('flag_variants')).toEqual(['holofoil', 'reverseHolofoil']);
+    expect(listOf('variants')).toEqual(['holofoil', 'reverseHolofoil']);
+  });
+
+  it('replaces the stored flags when the answer has a variants block', async () => {
+    await applyRestDetails(t.db, [withVariants({ holo: true, reverse: true })]);
+    await applyRestDetails(t.db, [withVariants({ normal: true })]);
+    expect(listOf('flag_variants')).toEqual(['normal']);
+    expect(listOf('variants')).toEqual(['normal']);
+  });
+});
