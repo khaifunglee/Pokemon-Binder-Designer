@@ -17,6 +17,8 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+# EAS local signing credentials
+credentials.json
 
 # Metro
 .metro-health-check*

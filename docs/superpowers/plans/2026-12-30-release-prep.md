@@ -51,21 +51,21 @@ Branch: `chore/release-prep` off `master` (`8fd60b9`).
 
 ### Task 1: Before anything is renamed (user)
 
-- [ ] **Step 1:** On the phone and the Simulator: Settings → Backups → create a backup, then share it to Files or iCloud Drive. Check that the file is there.
-- [ ] **Step 2:** Search for "Grail Pages" in the App Store and in the trademark registers of the countries you will release in. Stop here if there is a conflict: the bundle id can't change later.
+- [x] **Step 1:** On the phone and the Simulator: Settings → Backups → create a backup, then share it to Files or iCloud Drive. Check that the file is there.
+- [x] **Step 2:** Search for "Grail Pages" in the App Store and in the trademark registers of the countries you will release in. Stop here if there is a conflict: the bundle id can't change later.
 - [ ] **Step 3:** Message TCGdex: may an unofficial free app show their card images, and do they keep request logs or IP addresses?
 
 ### Task 2: App identity and build config
 
 **Files:** Modify `app.json`, `package.json`, `.gitignore`. Create `eas.json`.
 
-- [ ] **Step 1:** `app.json`: `name` "Grail Pages", `slug` "grail-pages", `ios.bundleIdentifier` "com.khaifunglee.grailpages", `ios.config.usesNonExemptEncryption` `false`. The app only uses HTTPS through iOS and random ids from `expo-crypto`; it has no encryption of its own. Apple's page on this did not load during planning, so the user confirms the answer in App Store Connect.
-- [ ] **Step 2:** `ios.privacyManifests`: copy the reasons that apply to this app from the installed packages' `PrivacyInfo.xcprivacy` files, because Expo's docs say Apple does not reliably read those of static libraries. Expected: file timestamps `C617.1` and `3B52.1`, disk space `E174.1`, user defaults `CA92.1`. Also check React Native's timing manifest. Tracking `false`, no collected data types.
-- [ ] **Step 3:** `npx expo install expo-dev-client`, then `npx expo install --check`. Expected: no version mismatches, and `react-native-worklets` still 0.13.3.
-- [ ] **Step 4:** `eas.json`: `cli.appVersionSource` "remote"; profiles `development` (dev client, internal), `development-simulator` (extends it, `ios.simulator: true`) and `production` (`autoIncrement: true`).
-- [ ] **Step 5:** Add `credentials.json` to `.gitignore`.
-- [ ] **Step 6:** Run `npx expo prebuild --platform ios --no-install` in a scratch copy. Expected in `Info.plist`: the new name and bundle id, `ITSAppUsesNonExemptEncryption` false, `NSAllowsArbitraryLoads` false (already false today). Expected in the project: iPhone only.
-- [ ] **Step 7:** Commit `chore: set the store name, bundle id and EAS build profiles`.
+- [x] **Step 1:** `app.json`: `name` "Grail Pages", `slug` "grail-pages", `ios.bundleIdentifier` "com.khaifunglee.grailpages", `ios.config.usesNonExemptEncryption` `false`. The app only uses HTTPS through iOS and random ids from `expo-crypto`; it has no encryption of its own. Apple's page on this did not load during planning, so the user confirms the answer in App Store Connect.
+- [x] **Step 2:** `ios.privacyManifests`: copy the reasons that apply to this app from the installed packages' `PrivacyInfo.xcprivacy` files, because Expo's docs say Apple does not reliably read those of static libraries. Expected: file timestamps `C617.1` and `3B52.1`, disk space `E174.1`, user defaults `CA92.1`. React Native's timing manifest adds system boot time `35F9.1`. Tracking `false`, no collected data types.
+- [x] **Step 3:** `npx expo install expo-dev-client`, then `npx expo install --check`. Expected: no version mismatches, and `react-native-worklets` still 0.13.3.
+- [x] **Step 4:** `eas.json`: `cli.appVersionSource` "remote"; profiles `development` (dev client, internal), `development-simulator` (extends it, `ios.simulator: true`) and `production` (`autoIncrement: true`).
+- [x] **Step 5:** Add `credentials.json` to `.gitignore`.
+- [x] **Step 6:** Run `npx expo prebuild --platform ios --no-install` in a scratch copy. Expected in `Info.plist`: the new name and bundle id, `ITSAppUsesNonExemptEncryption` false, `NSAllowsArbitraryLoads` false (already false today). Expected in the project: iPhone only.
+- [x] **Step 7:** Commit `chore: set the store name, bundle id and EAS build profiles`.
 - [ ] **Step 8 (user):** `npx eas-cli@latest login`, then `init`. This adds the project id and owner to `app.json`: check the diff and commit it as `chore: link the EAS project`. Task 5 needs it for the Simulator build.
 
 With `expo-dev-client` installed, `npx expo start` opens the development build by default. Use `npx expo start --go` for Expo Go.
