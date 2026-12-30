@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useDbReady } from './src/db/hooks';
 import { OnboardingScreen } from './src/features/catalogue/OnboardingScreen';
+import { AboutScreen } from './src/features/settings/AboutScreen';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { TourScreen } from './src/features/onboarding/TourScreen';
 import { BackupsScreen } from './src/features/backup/BackupsScreen';
@@ -104,6 +105,11 @@ function Root() {
             name="Backups"
             component={BackupsScreen}
             options={{ title: 'Backups' }}
+          />
+          <Stack.Screen
+            name="About"
+            component={AboutScreen}
+            options={{ title: 'About' }}
           />
           <Stack.Screen
             name="Tour"

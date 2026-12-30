@@ -21,6 +21,8 @@ export type RootStackParamList = {
   Settings: undefined;
   /** Local backups: back up, export, restore. */
   Backups: undefined;
+  /** Unofficial notice, data credits, privacy policy and support links. */
+  About: undefined;
   /** The onboarding tour, replayed from Settings. */
   Tour: undefined;
   /** Collection checklists: pick a set, then tick owned cards. */

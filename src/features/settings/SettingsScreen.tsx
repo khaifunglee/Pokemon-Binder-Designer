@@ -75,6 +75,14 @@ export function SettingsScreen() {
           <Text style={styles.rowTitle}>Export collection as CSV</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
+        <Pressable
+          style={styles.row}
+          onPress={() => navigation.navigate('About')}
+          accessibilityRole="button"
+        >
+          <Text style={styles.rowTitle}>About and privacy</Text>
+          <Text style={styles.chevron}>›</Text>
+        </Pressable>
       </View>
     </View>
   );
