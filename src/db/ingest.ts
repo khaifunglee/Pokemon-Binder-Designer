@@ -91,12 +91,17 @@ export async function refreshSetRows(
   return { stored: kept.length, missing: missingIds.length };
 }
 
+/** The answer is untrusted, so the block can be missing or of another type. */
+const hasVariantFlags = (detail: DexCardDetail): boolean =>
+  detail.variants != null && typeof detail.variants === 'object' && !Array.isArray(detail.variants);
+
 /**
  * Write what REST card details say about variants (TCGplayer price keys)
  * and their prices. A card's price rows are replaced wholesale, so a
- * variant TCGplayer no longer lists loses its row; an answer with no
- * TCGplayer block at all keeps the rows and their age, and only stamps the
- * card checked so it is asked again after the TTL. Never touches card
+ * variant TCGplayer no longer lists loses its row; an answer that lists no
+ * TCGplayer variant at all keeps the rows and their age, and only stamps the
+ * card checked so it is asked again after the TTL. An answer without variant
+ * flags keeps the stored flags. Never touches card
  * metadata or the set's sync marker, so it can't regress GraphQL data.
  * Cards not in SQLite are skipped.
  */
@@ -117,23 +122,17 @@ export async function applyRestDetails(
       uniqueDetails.map((d) => d.id),
     );
     const known = uniqueDetails.filter((d) => stored.has(d.id));
-    const priced = new Set<string>();
-    for (const ids of chunk(known.map((d) => d.id))) {
-      const rows = tx
-        .select({ cardId: cardPrices.cardId })
-        .from(cardPrices)
-        .where(inArray(cardPrices.cardId, ids))
-        .all();
-      for (const row of rows) priced.add(row.cardId);
-    }
+    const listedById = new Map(
+      known.map((d) => [d.id, priceVariants(d.pricing?.tcgplayer, (key) => unknownKeys.add(key))]),
+    );
     // No price data at all is a gap in the answer, not a price change: what is stored stays.
-    const keepsPrices = (d: DexCardDetail) => d.pricing?.tcgplayer == null && priced.has(d.id);
+    const hasPriceData = (d: DexCardDetail) => listedById.get(d.id)!.length > 0;
     for (const detail of known) {
       const sources = stored.get(detail.id)!;
-      const flags = deriveVariants(detail);
-      const prices = keepsPrices(detail)
-        ? (sources.prices ?? [])
-        : priceVariants(detail.pricing?.tcgplayer, (key) => unknownKeys.add(key));
+      // Same for the flags: deriving them from a missing block would claim the card is normal only.
+      const flags =
+        hasVariantFlags(detail) || sources.flags.length === 0 ? deriveVariants(detail) : sources.flags;
+      const prices = hasPriceData(detail) ? listedById.get(detail.id)! : (sources.prices ?? []);
       tx.update(cards)
         .set({
           flagVariants: flags,
@@ -149,7 +148,7 @@ export async function applyRestDetails(
         .where(eq(cards.id, detail.id))
         .run();
     }
-    const replacedIds = known.filter((d) => !keepsPrices(d)).map((d) => d.id);
+    const replacedIds = known.filter(hasPriceData).map((d) => d.id);
     for (const ids of chunk(replacedIds)) {
       tx.delete(cardPrices).where(inArray(cardPrices.cardId, ids)).run();
     }

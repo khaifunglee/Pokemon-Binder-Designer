@@ -259,7 +259,7 @@ shows name + number when there's no image or it fails to load.
 Prices: requested only when a binder's stats screen is open. Template stats fetch for missing cards
 (Pokédex pockets: the chase card only); the collection owned list fetches for the placed cards. Both
 use priceService, which fetches REST details per card when older than 24h; lib/prices/freshness picks
-the cards. A REST card write replaces the stored prices when the answer has a TCGplayer block. A card answered without one keeps its stored prices and their dates; `price_checked_at` is still stamped, so it is asked again after 24h (D57). The owned list has a six-option sort and
+the cards. A REST card write replaces the stored prices when the answer lists at least one TCGplayer variant. A card answered without one (no block, or an empty one) keeps its stored prices and their dates, and an answer without variant flags keeps the stored flags; `price_checked_at` is still stamped, so it is asked again after 24h (D57). The owned list has a six-option sort and
 shows per-row prices plus an estimated value. Checklists, the picker, binder pages and the home page show none.
 ```
 
