@@ -124,7 +124,7 @@ describe('malformed set answers', () => {
       return json(id === 'bad' ? bad : good(id));
     });
 
-    await expect(refreshSetRows(t.db, ['a', 'bad', 'b'])).resolves.toBe(2);
+    await expect(refreshSetRows(t.db, ['a', 'bad', 'b'])).resolves.toEqual({ stored: 2, missing: 0 });
 
     const stored = t.raw.prepare('SELECT id FROM sets ORDER BY id').all() as { id: string }[];
     expect(stored.map((row) => row.id)).toEqual(['a', 'b']);
@@ -155,11 +155,15 @@ describe('runVariantTopUp', () => {
       ],
     );
     t.raw.exec('UPDATE sets SET placeholder_flags = 1');
+    keepDueOrder();
   });
   afterEach(() => {
     jest.restoreAllMocks();
     t.close();
   });
+
+  /** The due sets are shuffled at each start; the highest random value leaves every one in place. */
+  const keepDueOrder = () => jest.spyOn(Math, 'random').mockReturnValue(1 - Number.EPSILON);
 
   const checkedSetIds = () =>
     (t.raw.prepare('SELECT id FROM sets WHERE variants_checked_at IS NOT NULL ORDER BY id').all() as {
@@ -182,6 +186,32 @@ describe('runVariantTopUp', () => {
     expect(checkedSetIds()).toEqual(['s2']);
   });
 
+  it('is done with a set whose other cards arrived when one card is gone (404)', async () => {
+    seedCatalogue(t.raw, [], [{ id: 's1-002', setId: 's1', number: '002', name: 'Here', variants: ['normal'] }]);
+    // Re-opened: every card was priced before, so the whole set is asked for.
+    t.raw.exec(`UPDATE cards SET price_variants = '["normal"]'`);
+    const fetchMock = useStatusBySet({}, { 's1-001': 404 });
+
+    await runVariantTopUp(t.db);
+    expect(checkedSetIds()).toEqual(['s1', 's2']);
+
+    fetchMock.mockClear();
+    await runVariantTopUp(t.db);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('is not done with a set when another card was refused', async () => {
+    seedCatalogue(t.raw, [], [
+      { id: 's1-002', setId: 's1', number: '002', name: 'Busy', variants: ['normal'] },
+      { id: 's1-003', setId: 's1', number: '003', name: 'Here', variants: ['normal'] },
+    ]);
+    useStatusBySet({}, { 's1-001': 404, 's1-002': 503 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s2']);
+  });
+
   it('still stops at the first set when the connection is lost', async () => {
     const fetchMock = useFetch(offlineFetch);
 
@@ -189,6 +219,77 @@ describe('runVariantTopUp', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(checkedSetIds()).toEqual([]);
+  });
+
+  /** Adds due sets s3..sN after the seeded two, each with one card; due order is table order (see keepDueOrder). */
+  const seedDueSets = (total: number) => {
+    const ids = Array.from({ length: total - 2 }, (_, i) => `s${i + 3}`);
+    seedCatalogue(
+      t.raw,
+      ids.map((id) => ({ id, releaseDate: '2026-01-01' })),
+      ids.map((id) => ({ id: `${id}-001`, setId: id, number: '001', name: id, variants: ['normal'] })),
+    );
+    t.raw.exec('UPDATE sets SET placeholder_flags = 1');
+  };
+  const cardIdOf = (url: string) => url.split('/').pop() as string;
+  /** Answers each card with the error status given for it or its set, or with details when there is none. */
+  const useStatusBySet = (statusBySet: Record<string, number>, statusByCard: Record<string, number> = {}) =>
+    useFetch(async (url) => {
+      const id = cardIdOf(url);
+      const status = statusByCard[id] ?? statusBySet[id.split('-')[0]];
+      return status == null ? cardJson(id) : { ok: false, status };
+    });
+
+  it.each([429, 503])('stops after three sets in a row where every card is refused with %i', async (status) => {
+    seedDueSets(6);
+    const fetchMock = useStatusBySet({ s1: status, s2: status, s3: status, s4: status, s5: status, s6: status });
+
+    await runVariantTopUp(t.db);
+
+    expect(fetchMock.mock.calls.map(([url]) => cardIdOf(url))).toEqual(['s1-001', 's2-001', 's3-001']);
+    expect(checkedSetIds()).toEqual([]);
+  });
+
+  it('does not count sets whose only card gives 404 towards stopping', async () => {
+    seedDueSets(5);
+    useStatusBySet({ s1: 404, s2: 404, s3: 404, s4: 404 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s5']);
+  });
+
+  it('keeps counting refused sets across a set whose only card gives 404', async () => {
+    seedDueSets(6);
+    const fetchMock = useStatusBySet({ s1: 429, s2: 429, s3: 404, s4: 429, s5: 429, s6: 429 });
+
+    await runVariantTopUp(t.db);
+
+    expect(fetchMock.mock.calls.map(([url]) => cardIdOf(url))).toEqual(['s1-001', 's2-001', 's3-001', 's4-001']);
+  });
+
+  it('starts counting refused sets again after a set that gets details', async () => {
+    seedDueSets(6);
+    useStatusBySet({ s1: 429, s2: 429, s4: 429, s5: 429 });
+
+    await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s3', 's6']);
+  });
+
+  it('gets to every healthy set over several starts when three sets are refused every time', async () => {
+    seedDueSets(6);
+    useStatusBySet({ s1: 500, s2: 500, s3: 500 });
+    // A fixed sequence, so the test always sees the same orders.
+    let state = 1;
+    jest.spyOn(Math, 'random').mockImplementation(() => {
+      state = (state * 48271) % 2147483647;
+      return state / 2147483647;
+    });
+
+    for (let start = 0; start < 10; start++) await runVariantTopUp(t.db);
+
+    expect(checkedSetIds()).toEqual(['s4', 's5', 's6']);
   });
 });
 

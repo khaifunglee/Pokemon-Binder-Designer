@@ -32,6 +32,24 @@ function controlledRefresh() {
   return { calls, refresh, finishNext, failNext };
 }
 
+const IDLE_STATE = { running: false, done: 0, total: 0, failed: false };
+
+/** A selectStale that resolves only when the test says so. */
+function controlledSelect() {
+  let resolve: (ids: string[]) => void = () => {};
+  let reject: (e: unknown) => void = () => {};
+  const selectStale = () =>
+    new Promise<string[]>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+  return {
+    selectStale,
+    resolve: (ids: string[]) => resolve(ids),
+    reject: (e: unknown) => reject(e),
+  };
+}
+
 /** Let queued promise callbacks run. */
 async function flush() {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -233,7 +251,8 @@ describe('createPriceRefreshRunner', () => {
 
   it('cancel stops further batches, reloads and state updates', async () => {
     const onChange = jest.fn();
-    const { runner, reload, fake } = makeRunner({ onChange });
+    const onError = jest.fn();
+    const { runner, reload, fake } = makeRunner({ onChange, onError });
     const done = runner.start(['a', 'b', 'c']);
     await flush();
     onChange.mockClear();
@@ -243,6 +262,8 @@ describe('createPriceRefreshRunner', () => {
     expect(fake.calls).toEqual([['a', 'b']]);
     expect(reload).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.state()).toEqual(IDLE_STATE);
   });
 
   it('a rejecting mid-run reload goes to onError and the run continues', async () => {
@@ -332,5 +353,140 @@ describe('createPriceRefreshRunner', () => {
     fake.finishNext();
     await done;
     expect(onChange).toHaveBeenLastCalledWith({ running: false, done: 3, total: 3, failed: false });
+  });
+});
+
+describe('leaving the screen mid-refresh', () => {
+  it.each([
+    ['answers', (select: ReturnType<typeof controlledSelect>) => select.resolve(['a', 'b'])],
+    ['fails', (select: ReturnType<typeof controlledSelect>) => select.reject(new Error('db'))],
+  ])('cancel while cards are being chosen, then selectStale %s: nothing follows', async (_case, settle) => {
+    const select = controlledSelect();
+    const onChange = jest.fn();
+    const onError = jest.fn();
+    const { runner, reload, fake } = makeRunner({ selectStale: select.selectStale, onChange, onError });
+    const done = runner.start(['a', 'b']);
+    await flush();
+    onChange.mockClear();
+
+    runner.cancel();
+    settle(select);
+    await done;
+
+    expect(fake.calls).toEqual([]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.state()).toEqual(IDLE_STATE);
+  });
+
+  it.each([
+    ['throws', (fake: ReturnType<typeof controlledRefresh>) => fake.failNext()],
+    ['mostly fails', (fake: ReturnType<typeof controlledRefresh>) => fake.finishNext({ fetched: 0, failed: 2 })],
+  ])('a batch that %s after cancel is not reported', async (_case, settle) => {
+    const onChange = jest.fn();
+    const onError = jest.fn();
+    const { runner, reload, fake } = makeRunner({ onChange, onError });
+    const done = runner.start(['a', 'b', 'c']);
+    await flush();
+    onChange.mockClear();
+
+    runner.cancel();
+    settle(fake);
+    await done;
+
+    expect(fake.calls).toEqual([['a', 'b']]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.state()).toEqual(IDLE_STATE);
+  });
+
+  it.each([
+    ['succeeds', (fake: ReturnType<typeof controlledRefresh>) => fake.finishNext()],
+    ['fails', (fake: ReturnType<typeof controlledRefresh>) => fake.failNext()],
+  ])('cancel while waiting on another run, which then %s: nothing follows', async (_case, settle) => {
+    const inFlight: InFlightPriceIds = new Map();
+    const other = makeRunner({ inFlight });
+    const onChange = jest.fn();
+    const onError = jest.fn();
+    const waiting = makeRunner({ inFlight, onChange, onError });
+    const otherDone = other.runner.start(['a', 'b']);
+    await flush();
+    const done = waiting.runner.start(['a', 'b']);
+    await flush();
+    onChange.mockClear();
+
+    waiting.runner.cancel();
+    settle(other.fake);
+    await Promise.all([otherDone, done]);
+
+    expect(waiting.fake.calls).toEqual([]);
+    expect(waiting.reload).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(waiting.runner.state()).toEqual(IDLE_STATE);
+  });
+
+  it.each([
+    ['succeeds', (fake: ReturnType<typeof controlledRefresh>) => fake.finishNext()],
+    ['fails', (fake: ReturnType<typeof controlledRefresh>) => fake.failNext()],
+  ])('ids of a cancelled batch that %s can be fetched by a new runner', async (_case, settle) => {
+    const inFlight: InFlightPriceIds = new Map();
+    const left = makeRunner({ inFlight });
+    const leftDone = left.runner.start(['a', 'b']);
+    await flush();
+    left.runner.cancel();
+    settle(left.fake);
+    await leftDone;
+
+    const reopened = makeRunner({ inFlight });
+    const done = reopened.runner.start(['a', 'b']);
+    await flush();
+    expect(reopened.fake.calls).toEqual([['a', 'b']]);
+    reopened.fake.finishNext();
+    await done;
+  });
+
+  it('a new start() replaces the old run, even when the old batch then fails', async () => {
+    const onChange = jest.fn();
+    const onError = jest.fn();
+    const { runner, fake } = makeRunner({ onChange, onError });
+    const first = runner.start(['a', 'b', 'c', 'd']);
+    await flush();
+    const second = runner.start(['x', 'y']);
+    await flush();
+    onChange.mockClear();
+
+    fake.failNext();
+    await first;
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(runner.state()).toEqual({ running: true, done: 0, total: 2, failed: false });
+
+    fake.finishNext();
+    await second;
+    expect(fake.calls).toEqual([['a', 'b'], ['x', 'y']]);
+    expect(runner.state()).toEqual({ running: false, done: 2, total: 2, failed: false });
+  });
+
+  it('a new start() while the old run is still choosing cards means the old cards are never fetched', async () => {
+    const selects: ReturnType<typeof controlledSelect>[] = [];
+    const { runner, fake } = makeRunner({
+      selectStale: () => {
+        const select = controlledSelect();
+        const chosen = select.selectStale();
+        selects.push(select);
+        return chosen;
+      },
+    });
+    const first = runner.start(['a']);
+    const second = runner.start(['x']);
+    selects[1]!.resolve(['x']);
+    selects[0]!.resolve(['a']);
+    await flush();
+    expect(fake.calls).toEqual([['x']]);
+    fake.finishNext();
+    await Promise.all([first, second]);
   });
 });

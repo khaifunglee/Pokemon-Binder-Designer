@@ -1,6 +1,7 @@
 import { count, eq, inArray, sql } from 'drizzle-orm';
 
 import { logCatalogue, warnCatalogue } from '../lib/catalogueLog';
+import { shuffled } from '../lib/shuffle';
 import { fetchCardDetailsSettled, NetworkError, pooledSettled } from '../lib/tcgdex/api';
 import { fetchSetCards } from '../lib/tcgdex/graphql';
 import { mapGraphqlCard } from '../lib/tcgdex/mappers';
@@ -47,6 +48,8 @@ const status = () => useSyncStore.getState();
 
 /** Consecutive network failures before the rest of a batch is skipped. */
 const NETWORK_FAILURE_LIMIT = 3;
+/** Sets in a row the server refused outright before the variant top-up stops. */
+const REFUSED_SET_LIMIT = 3;
 /** Pause before onboarding retries the sets that failed. */
 const RETRY_DELAY_MS = 3000;
 
@@ -209,31 +212,37 @@ async function syncSets(
   return { failed, connectionLost: streak.tripped() };
 }
 
+/** 'refused': nothing arrived and the server turned requests away. 'nothing': only bad answers, e.g. a 404. */
+type TopUpOutcome = 'progress' | 'nothing' | 'refused';
+
 /**
  * Variant top-up for one set: REST details per card, variants from
  * TCGplayer price keys. applyRestDetails also stores the prices that come
  * with them. Only cards not checked yet are fetched (a re-opened set fetches
- * all), cards that arrive are applied, and the set is marked checked only when none failed, so a
- * retry re-fetches just the failures.
+ * all), cards that arrive are applied, and the set is marked checked only when none failed other than
+ * cards TCGdex no longer has (404), so a retry re-fetches just the failures.
  */
-export function topUpSet(db: Db, setId: string): Promise<void> {
+export function topUpSet(db: Db, setId: string): Promise<TopUpOutcome> {
   return whileBusy(setId, () => topUpSetNow(db, setId));
 }
 
-async function topUpSetNow(db: Db, setId: string): Promise<void> {
+async function topUpSetNow(db: Db, setId: string): Promise<TopUpOutcome> {
   const before = await db
     .select({ id: cards.id, variants: cards.variants, prices: cards.priceVariants })
     .from(cards)
     .where(eq(cards.setId, setId));
   const unchecked = before.filter((c) => c.prices == null).map((c) => c.id);
   const ids = unchecked.length > 0 ? unchecked : before.map((c) => c.id);
-  const { details, failedIds, networkFailed } = await fetchCardDetailsSettled(ids, (done, total) => {
+  const { details, failedIds, missingIds, networkFailed, refused } = await fetchCardDetailsSettled(ids, (done, total) => {
     if (done % 10 === 0 || done === total) {
       logCatalogue(`variant top-up ${setId}: ${done}/${total} cards`);
     }
   });
   await applyRestDetails(db, details);
-  if (failedIds.length === 0) {
+  // A deleted card fails every time: waiting for it would download the whole set again at every start.
+  // Something must have arrived, so a server that answers 404 to everything marks nothing as checked.
+  const onlyMissingFailed = details.length > 0 && failedIds.length === missingIds.length;
+  if (failedIds.length === 0 || onlyMissingFailed) {
     await db.update(sets).set({ variantsCheckedAt: new Date() }).where(eq(sets.id, setId));
   } else {
     warnCatalogue(`variant top-up ${setId}: ${failedIds.length} cards failed, retrying next start`);
@@ -257,13 +266,22 @@ async function topUpSetNow(db: Db, setId: string): Promise<void> {
   if (details.length === 0 && networkFailed) {
     throw new NetworkError(`variant top-up ${setId}: no card details arrived`);
   }
+  if (details.length > 0) return 'progress';
+  return refused ? 'refused' : 'nothing';
 }
 
-/** Background: top up every placeholder-flag set not checked yet. */
+/**
+ * Background: top up every placeholder-flag set not checked yet. Stops early when offline or when
+ * the server refuses several sets in a row; the next app start resumes. The order is random at each
+ * start: in a fixed order, a few sets that are refused every time would stop it before the sets
+ * after them, at every start. Sets that only answer 404 don't count towards stopping: the server is
+ * answering, it just doesn't have those cards.
+ */
 export async function runVariantTopUp(db: Db): Promise<void> {
   const setRows = await loadSetRows(db);
-  const due = setsNeedingTopUp(setRows);
+  const due = shuffled(setsNeedingTopUp(setRows));
   const names = new Map(setRows.map((s) => [s.id, s.name]));
+  const refusals = createFailureStreak(REFUSED_SET_LIMIT);
   for (const [i, setId] of due.entries()) {
     status().setStatus({
       phase: 'topup',
@@ -272,7 +290,13 @@ export async function runVariantTopUp(db: Db): Promise<void> {
       total: due.length,
     });
     try {
-      await topUpSet(db, setId);
+      const outcome = await topUpSet(db, setId);
+      if (outcome === 'progress') refusals.succeed();
+      if (outcome === 'refused') refusals.fail();
+      if (refusals.tripped()) {
+        warnCatalogue(`variant top-up stopped: the server refused ${REFUSED_SET_LIMIT} sets in a row`);
+        break;
+      }
     } catch (e) {
       warnCatalogue(`variant top-up failed for ${setId}`, e);
       // Offline: stop here and resume at the next app start.
@@ -375,6 +399,8 @@ async function cardCounts(db: Db): Promise<Map<string, { local: number; missing:
  * Daily: refresh recent / incomplete set rows and their cards, re-open
  * recent placeholder top-ups, re-check unpriced cards weekly. Each stage
  * fails on its own; the timestamp is set only when all of them succeeded.
+ * A set or card TCGdex no longer has (404) is not a failure here: it would
+ * fail every time, so the whole re-check would run again at every start.
  */
 async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   let clean = true;
@@ -391,8 +417,8 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
   // Set rows first: a new set's total and release date fill in over weeks.
   const refresh = setsToRefreshMetadata(withImages, now);
   if (refresh.length > 0) {
-    const refreshed = await refreshSetRows(db, refresh);
-    if (refreshed < refresh.length) clean = false;
+    const { stored, missing } = await refreshSetRows(db, refresh);
+    if (stored + missing < refresh.length) clean = false;
   }
 
   const recheck = setsToRecheck(withImages, now);
@@ -413,12 +439,19 @@ async function runDailyRecheck(db: Db, now: Date): Promise<void> {
     })
     .from(cards)
     .where(sql`${cards.priceVariants} = '[]'`);
-  const unpriced = cardsDuePriceRecheck(unpricedRows, now);
+  // Random order: failed cards stay due, so in a fixed order a full batch that is refused every time
+  // would stop the loop below before the cards after it, at every start.
+  const unpriced = shuffled(cardsDuePriceRecheck(unpricedRows, now));
   if (unpriced.length > 0) logCatalogue(`re-checking prices for ${unpriced.length} unpriced cards`);
   for (const ids of chunk(unpriced, UNPRICED_BATCH)) {
-    const { details, failedIds } = await fetchCardDetailsSettled(ids);
+    const { details, failedIds, missingIds, networkFailed, refused } = await fetchCardDetailsSettled(ids);
     await applyRestDetails(db, details);
-    if (failedIds.length > 0) clean = false;
+    if (failedIds.length > missingIds.length) clean = false;
+    // Offline or turned away: the batches after this one would fail too.
+    if (details.length === 0 && (networkFailed || refused)) {
+      warnCatalogue('unpriced card re-check stopped: no card details arrived');
+      break;
+    }
   }
 
   if (clean) await setSetting(db, CATALOGUE_RECHECKED_KEY, now.toISOString());

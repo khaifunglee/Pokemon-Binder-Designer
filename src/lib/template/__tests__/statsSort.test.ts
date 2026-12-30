@@ -46,6 +46,34 @@ describe('sortStatsItems', () => {
     expect(order(items, 'pokedex')).toEqual(['bulba', 'pika', 'none']);
   });
 
+  // Listed out of order, with the unknown values between the known ones.
+  const mixed = [
+    item('none-c', { setReleaseDate: '2024-01-01', setId: 'sv5', number: '1' }),
+    item('dear', { priceUsd: 9, dexNumber: 150, number: '40' }),
+    item('none-b', { number: '10' }),
+    item('free', { priceUsd: 0, dexNumber: 1, number: '50' }),
+    item('none-a', { number: '2' }),
+    item('mid', { priceUsd: 4, dexNumber: 25, number: '60' }),
+  ];
+
+  it.each([
+    ['price-asc', ['free', 'mid', 'dear']],
+    ['price-desc', ['dear', 'mid', 'free']],
+    ['pokedex', ['free', 'mid', 'dear']],
+  ] as const)('%s: rows with no value come last, in set + number order', (key, known) => {
+    const expected = [...known, 'none-a', 'none-b', 'none-c'];
+    expect(order(mixed, key)).toEqual(expected);
+    expect(order([...mixed].reverse(), key)).toEqual(expected);
+  });
+
+  it.each(['price-asc', 'price-desc', 'pokedex'] as const)(
+    '%s: rows equal in value, set and number stay in the order given',
+    (key) => {
+      const twins = [item('second', {}), item('first', {})];
+      expect(order(twins, key)).toEqual(['second', 'first']);
+    },
+  );
+
   it('orders by print date newest first with undated sets last', () => {
     const items = [
       item('old', { setReleaseDate: '2010-01-01', setId: 'a' }),

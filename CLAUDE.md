@@ -60,14 +60,14 @@ Build log: `PROGRESS.md`. The data model is `src/db/schema.ts` (the truth; not d
   (Apply writes in one transaction, refused if the binder changed, then the move animation plays).
 - 60fps on animations; profile on low-end Android, not just the simulator.
 
-## Roadmap (steps 1–8f and the SDK 58 upgrade merged; see `PROGRESS.md`)
+## Roadmap (steps 1–8f, the SDK 58 upgrade and the pre-release review fixes merged; see `PROGRESS.md`)
 
 Each step: plan → approval → tested commits. Step 8 specs are in `docs/superpowers/specs/2026-12-18-step8*` (8e: `2026-12-21-step8e*`).
 - 8a–8d merged 2026-12-21 (PRs #9–#12): 8a fixes, 8b search/colour full-art/4x3/home page/CSV export/stats sort, 8c prices on collection binders (D46), 8d flexible templates: artist + "master set by Pokémon", sort/drag/hand-added cards (D47)
 - 8e merged 2026-12-22 (PR #13): onboarding tour during the catalogue download, replay from Settings, bundled tour card images (`assets/tour-cards/`)
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
 - Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
-- Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done; the whole-codebase `test-writer` pass is still to do. Fixes are on `fix/pre-release-review` (not merged; Simulator pass and fix-diff review done 2026-12-27): PR and merge next
+- Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done. Fixes merged 2026-12-29 (PR #16, merge commit `048bb92`); the whole-codebase `test-writer` pass is done and reviewed on `test/whole-codebase-pass`, PR next
 - Doc drift and README (`readme-portfolio`), with screenshots from the user
 - Release prep: rename to Grail Pages (D56), bundle id `com.khaifunglee.grailpages`, icon and splash, privacy policy and App Privacy label, encryption declaration, `eas.json`, first EAS build, then TestFlight
 - SDK 59 next, in January, then the device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import). The device pass comes before store submission

@@ -1,6 +1,6 @@
 import { MAX_TCGDEX_RESPONSE_BYTES } from '../../lib/tcgdex/api';
 import { openTestDb, type TestDb } from './helpers/nodeSqliteDb';
-import { refreshRates } from '../ratesService';
+import { getDisplayCurrency, getRate, refreshRates, setDisplayCurrency } from '../ratesService';
 import { exchangeRates } from '../schema';
 
 let t: TestDb;
@@ -97,5 +97,40 @@ describe('refreshRates', () => {
     await expect(refreshRates(t.db)).rejects.toThrow('too large');
 
     expect(await t.db.select().from(exchangeRates)).toEqual([]);
+  });
+});
+
+describe('display currency', () => {
+  it('is USD when nothing has been chosen', async () => {
+    expect(await getDisplayCurrency(t.db)).toBe('USD');
+  });
+
+  it('reads back the saved choice, and a second choice replaces it', async () => {
+    await setDisplayCurrency(t.db, 'EUR');
+    expect(await getDisplayCurrency(t.db)).toBe('EUR');
+
+    await setDisplayCurrency(t.db, 'GBP');
+    expect(await getDisplayCurrency(t.db)).toBe('GBP');
+  });
+});
+
+describe('getRate', () => {
+  it('USD is 1 even before any rates have been fetched', async () => {
+    expect(await getRate(t.db, 'USD')).toBe(1);
+  });
+
+  it('returns the stored rate of the asked currency', async () => {
+    await t.db.insert(exchangeRates).values([
+      { currency: 'EUR', ratePerUsd: 0.9, fetchedAt: new Date(0) },
+      { currency: 'GBP', ratePerUsd: 0.8, fetchedAt: new Date(0) },
+    ]);
+    expect(await getRate(t.db, 'GBP')).toBe(0.8);
+  });
+
+  it('gives null, not another rate, for a currency with no stored rate', async () => {
+    expect(await getRate(t.db, 'EUR')).toBeNull();
+
+    await t.db.insert(exchangeRates).values({ currency: 'GBP', ratePerUsd: 0.8, fetchedAt: new Date(0) });
+    expect(await getRate(t.db, 'EUR')).toBeNull();
   });
 });
