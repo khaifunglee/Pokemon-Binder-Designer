@@ -51,5 +51,9 @@ yarn-error.*
 .vscode/
 .idea/
 
+# Private working notes. Listed here because EAS Build reads only this file, not
+# .git/info/exclude or ignore files inside dot folders, and uploads whatever it allows.
+.superpowers/
+
 # Claude Code per-user settings
 .claude/settings.local.json
