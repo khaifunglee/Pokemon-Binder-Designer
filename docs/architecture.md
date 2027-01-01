@@ -380,12 +380,12 @@ in `docs/idea.md` lists what's next.
 - Physical re-sort warns, rather than blocks, when the binder is edited mid-checklist.
 - Colour groups are judged from pixels; per-card fixes cover the misses (e.g. Toedscool IR).
 
-**Release prep (built and reviewed on `chore/release-prep`, PR next)**
+**Release prep (merged as PR #24, 2027-01-01)**
 - Store name Grail Pages, bundle id `com.khaifunglee.grailpages`, iPhone only. Set in `app.json`; `eas.json` has the profiles `development`, `development-simulator` and `production`.
 - Icon and splash screen (`expo-splash-screen`). `expo-dev-client` is installed for the development build.
 - About screen in Settings: unofficial notice, data credits, privacy policy and support links. The privacy policy and support pages are on GitHub Pages; their source is in `docs/store/site/`.
 - Exported files are named `grail-pages-…`; old `pokebinder-…` names still work.
-- Not done yet: the App Store Connect app, the first production EAS build and TestFlight (plan Task 7).
+- Done: the App Store Connect app, the first production EAS build (build 4) and TestFlight (plan Task 7). Build 4 is on TestFlight with phone checks passed. Still to settle before external testers or the App Store: card images (D65) and the App Privacy label.
 - The SDK 59 bump (January), then moving off `expo-file-system/legacy` before SDK 60.
 
 **Housekeeping and security notes**

@@ -44,7 +44,7 @@ Branch: `chore/release-prep` off `master` (`8fd60b9`).
 
 - **Data in Expo Go does not move to the new app.** Expo Go keeps it in a folder named after the owner and slug (`@anonymous/pokebinder-…`). Changing the slug or running `eas init` points Expo Go at an empty folder, and an EAS build is a separate app. The user takes a backup first and restores it (Tasks 1 and 7).
 - **Card images may be rejected in App Review.** Guideline 5.2.1 forbids copyrighted material used without permission, and 5.2.2 asks for permission under a third-party service's terms. TCGdex's home page and FAQ say nothing about image rights, and the app also ships 16 card images for the tour. TCGdex's database is under the MIT licence, which can't cover artwork it doesn't own. It says apps may load its images and that self-hosting is best (reported by the user, 2026-12-30). We keep loading them from TCGdex: hosting copies ourselves would make us the distributor of the artwork and needs a server. Before external testing or the App Store, we decide whether the tour gets drawn placeholder cards.
-- **The "Data Not Collected" label (D14) is not confirmed.** Apple counts data as collected if the developer or a partner can access it for longer than the request needs. Frankfurter says it keeps no request logs. The user found TCGdex's answers to similar questions (reported 2026-12-30): it keeps no request logs or IP addresses. That supports the label. Still to do: save a link or screenshot of that answer. The privacy policy names both services either way.
+- **The "Data Not Collected" label (D14) is not confirmed.** Apple counts data as collected if the developer or a partner can access it for longer than the request needs. Frankfurter says it keeps no request logs, apart from a small error log for malformed requests (https://frankfurter.dev). **TCGdex does keep logs:** a team member wrote on 2026-11-21 that they hold at least the IP address and the requested path, and card ids are in the path (https://github.com/tcgdex/documentation/issues/237). The retention time is unknown, and the owner has not answered. The "no logs" answer reported on 2026-12-30 could not be found again, so it is not used. What Apple counts as a partner ("vendors whose code you've added to your app") may leave TCGdex out, but that is our reading, not confirmed. Decide the label before the App Store. The privacy policy names both services and makes no claim about logs.
 - **SDK 59 follows in January**, so this first build is a rehearsal. It gets rebuilt after the upgrade.
 
 ---
@@ -53,7 +53,7 @@ Branch: `chore/release-prep` off `master` (`8fd60b9`).
 
 - [x] **Step 1:** On the phone and the Simulator: Settings → Backups → create a backup, then share it to Files or iCloud Drive. Check that the file is there.
 - [x] **Step 2:** Search for "Grail Pages" in the App Store and in the trademark registers of the countries you will release in. Stop here if there is a conflict: the bundle id can't change later.
-- [x] **Step 3:** Ask TCGdex about loading card images and about request logs. Answered through similar questions the user found (see Risks); link still to be saved.
+- [x] **Step 3:** Ask TCGdex about loading card images and about request logs. Answered through similar questions the user found. The logs answer was corrected on 2027-01-01 (see Risks).
 
 ### Task 2: App identity and build config
 
@@ -114,17 +114,19 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
 - [x] **Step 1:** `npx expo export --platform ios`, `npx expo install --check` and `npm audit --omit=dev --audit-level=high`, plus the usual three checks.
 - [x] **Step 2:** One code review and one security audit of the branch. Findings go to the user first.
 - [x] **Step 3:** Docs: record decisions 1–6 in `docs/idea.md`; update `PROGRESS.md`, "Release prep" in `docs/architecture.md`, threat T4, and the roadmap in `CLAUDE.md`.
-- [ ] **Step 4:** PR. The user merges after a Simulator check.
+- [x] **Step 4:** PR. The user merges after a Simulator check. Merged as PR #24 (2027-01-01, merge commit `182a142`).
 
 The Settings scroll fix (`4a734be`) passed its Simulator check on 2027-01-01.
 
 ### Task 7: First build and TestFlight (user, with Claude alongside)
 
-- [ ] **Step 1:** Create the app in App Store Connect with the bundle id, name and subtitle. Answer the encryption question.
-- [ ] **Step 2:** `npx eas-cli@latest build --platform ios --profile production`, signing in to Apple when asked. Check the log for Xcode 26 or later, which Apple requires for uploads.
-- [ ] **Step 3:** `npx eas-cli@latest submit --platform ios`. Read Apple's email after processing: it names any missing privacy reasons.
-- [ ] **Step 4:** Install from TestFlight as an internal tester. Restore the backup from Task 1 and compare the binders, owned counts and settings with Expo Go.
-- [ ] **Step 5:** Finish the open checks: R24 (VoiceOver) and R25 (iPhone only).
+- [x] **Step 1:** Create the app in App Store Connect with the bundle id, name and subtitle. Answer the encryption question.
+- [x] **Step 2:** `npx eas-cli@latest build --platform ios --profile production`, signing in to Apple when asked. Check the log for Xcode 26 or later, which Apple requires for uploads.
+- [x] **Step 3:** `npx eas-cli@latest submit --platform ios`. Read Apple's email after processing: it names any missing privacy reasons.
+- [x] **Step 4:** Install from TestFlight as an internal tester. Restore the backup from Task 1 and compare the binders, owned counts and settings with Expo Go.
+- [x] **Step 5:** Finish the open checks: R24 (VoiceOver) and R25 (iPhone only).
+
+Result (2027-01-01): build 4 (commit `93bde1e`, EAS `d8467df8`) is uploaded and the phone checks passed. Build 3 (`8af2e74`, EAS `ff94333e`) was not uploaded: its app file had no Photos add-only text, so iOS could close the app on "Save Image". The crash was not reproduced; the fix is in `93bde1e`.
 
 ## Not in this plan
 

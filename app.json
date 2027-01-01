@@ -9,6 +9,9 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.khaifunglee.grailpages",
+      "infoPlist": {
+        "NSPhotoLibraryAddUsageDescription": "Lets you save a picture of a binder page to your photos."
+      },
       "config": {
         "usesNonExemptEncryption": false
       },

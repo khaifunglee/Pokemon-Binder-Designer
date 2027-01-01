@@ -1,6 +1,6 @@
 # Pre-release review checklist
 
-Run on the iPhone SE (3rd gen) Simulator, iOS 17.5, on `fix/pre-release-review`. Reply "R1. pass" or with notes. R1–R23 passed (reported 2026-12-27; R14 on an iPhone 17 Simulator). R24 and R25 are still open: R24 needs VoiceOver on a real phone, and R25 needs the first EAS build.
+Run on the iPhone SE (3rd gen) Simulator, iOS 17.5, on `fix/pre-release-review`. Reply "R1. pass" or with notes. R1–R23 passed (reported 2026-12-27; R14 on an iPhone 17 Simulator). R24 passed on a real phone with TestFlight build 4 (2027-01-01). R25 was confirmed from the build file (`UIDeviceFamily` is iPhone only) on 2027-01-01; it was not checked on an iPad or in App Store Connect.
 
 Tags:
 - **[KB]** needs the software keyboard. In the Simulator, press Cmd+K to toggle it.
@@ -68,5 +68,5 @@ Tags:
 
 ## VoiceOver and iPhone-only (DEV)
 
-- [ ] **R24. [DEV] VoiceOver labels.** Turn on VoiceOver on a real phone. Swipe over a filled pocket: it reads the card name. Over an empty pocket: "Empty pocket". In a template, each pocket also reads "owned" or "missing". Swipe over the icon buttons (＋, ⇪, ‹, ›, −, +): each has a name.
-- [ ] **R25. [DEV] iPhone-only.** This needs a native build, so it is checked after the first EAS build. Install that build on an iPad or an iPad Simulator, or check the store listing. Expect: the app is iPhone-only (`ios.supportsTablet` is false), with no iPad install option.
+- [x] **R24. [DEV] VoiceOver labels.** Turn on VoiceOver on a real phone. Swipe over a filled pocket: it reads the card name. Over an empty pocket: "Empty pocket". In a template, each pocket also reads "owned" or "missing". Swipe over the icon buttons (＋, ⇪, ‹, ›, −, +): each has a name.
+- [x] **R25. [DEV] iPhone-only.** This needs a native build, so it is checked after the first EAS build. Install that build on an iPad or an iPad Simulator, or check the store listing. Expect: the app is iPhone-only (`ios.supportsTablet` is false), with no iPad install option.
