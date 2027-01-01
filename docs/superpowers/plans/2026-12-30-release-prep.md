@@ -114,17 +114,19 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
 - [x] **Step 1:** `npx expo export --platform ios`, `npx expo install --check` and `npm audit --omit=dev --audit-level=high`, plus the usual three checks.
 - [x] **Step 2:** One code review and one security audit of the branch. Findings go to the user first.
 - [x] **Step 3:** Docs: record decisions 1–6 in `docs/idea.md`; update `PROGRESS.md`, "Release prep" in `docs/architecture.md`, threat T4, and the roadmap in `CLAUDE.md`.
-- [ ] **Step 4:** PR. The user merges after a Simulator check.
+- [x] **Step 4:** PR. The user merges after a Simulator check. Merged as PR #24 (2027-01-01, merge commit `182a142`).
 
 The Settings scroll fix (`4a734be`) passed its Simulator check on 2027-01-01.
 
 ### Task 7: First build and TestFlight (user, with Claude alongside)
 
-- [ ] **Step 1:** Create the app in App Store Connect with the bundle id, name and subtitle. Answer the encryption question.
-- [ ] **Step 2:** `npx eas-cli@latest build --platform ios --profile production`, signing in to Apple when asked. Check the log for Xcode 26 or later, which Apple requires for uploads.
-- [ ] **Step 3:** `npx eas-cli@latest submit --platform ios`. Read Apple's email after processing: it names any missing privacy reasons.
-- [ ] **Step 4:** Install from TestFlight as an internal tester. Restore the backup from Task 1 and compare the binders, owned counts and settings with Expo Go.
-- [ ] **Step 5:** Finish the open checks: R24 (VoiceOver) and R25 (iPhone only).
+- [x] **Step 1:** Create the app in App Store Connect with the bundle id, name and subtitle. Answer the encryption question.
+- [x] **Step 2:** `npx eas-cli@latest build --platform ios --profile production`, signing in to Apple when asked. Check the log for Xcode 26 or later, which Apple requires for uploads.
+- [x] **Step 3:** `npx eas-cli@latest submit --platform ios`. Read Apple's email after processing: it names any missing privacy reasons.
+- [x] **Step 4:** Install from TestFlight as an internal tester. Restore the backup from Task 1 and compare the binders, owned counts and settings with Expo Go.
+- [x] **Step 5:** Finish the open checks: R24 (VoiceOver) and R25 (iPhone only).
+
+Result (2027-01-01): build 4 (commit `93bde1e`, EAS `d8467df8`) is uploaded and the phone checks passed. Build 3 (`8af2e74`, EAS `ff94333e`) was not uploaded: its app file had no Photos add-only text, so iOS could close the app on "Save Image". The crash was not reproduced; the fix is in `93bde1e`.
 
 ## Not in this plan
 
