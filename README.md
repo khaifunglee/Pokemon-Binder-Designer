@@ -71,7 +71,7 @@ More detail: [docs/architecture.md](docs/architecture.md) (code map and data flo
 ### Prerequisites
 
 - Node.js 22 (verified with 22.14.0) and npm 10
-- The **Expo Go** app on an iOS or Android device, on **SDK 58**. The project is pinned to SDK 58, and an Expo Go client for another SDK won't load it.
+- A **development build** (EAS profile `development` in `eas.json`), or the **Expo Go** app on an iOS or Android device, on **SDK 58**. The project is pinned to SDK 58, and an Expo Go client for another SDK won't load it.
 
 ### Setup
 
@@ -86,10 +86,11 @@ No environment variables are needed. Both external APIs are keyless (see [.env.e
 ### Run
 
 ```bash
-npx expo start
+npx expo start        # opens the development build
+npx expo start --go   # opens Expo Go
 ```
 
-Scan the QR code with Expo Go. On first launch the app shows a one-time "Downloading card
+Scan the QR code with the development build, or with Expo Go when you use `--go`. On first launch the app shows a one-time "Downloading card
 database…" screen while it syncs the catalogue. After that it works offline.
 
 ### Test
@@ -138,7 +139,7 @@ TCG Pocket filtering, sync planning, variant merging).
 - **Phone checks:** SDK 58 checks C1–C12 passed on an iPhone SE Simulator and on a phone (Expo Go). Mirror capture and the physical re-sort on real binders are still to do (device pass, after SDK 59).
 - **60fps profiling pass not done yet.** It needs a real, ideally low-end, Android device.
 - The Collectr CSV format is based on a reconstructed sample and needs a real export to confirm. The pkmnbindr format was checked against a real export (received 2026-12-08).
-- Release prep is next, after the Simulator pass on `fix/pre-release-review`: store name Grail Pages, bundle ID `com.khaifunglee.grailpages`, app icon and splash screen, privacy policy, EAS build. The upgrade to Expo SDK 59 is planned for January.
+- Release prep is next: store name Grail Pages, bundle ID `com.khaifunglee.grailpages`, app icon and splash screen, privacy policy, EAS build. The upgrade to Expo SDK 59 is planned for January.
 - Planned later: cloud sync and shareable binder links (Phase 2), camera card scanning (Phase 3).
 
 ## License

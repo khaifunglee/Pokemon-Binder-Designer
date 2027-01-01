@@ -6,12 +6,22 @@ import {
 
 const nameAt = (day: number, reason: 'manual' | 'pre-restore' | 'pre-update' = 'manual') =>
   backupFileName(new Date(Date.UTC(2026, 10, day, 14, 3, 5)), reason);
+/** The same backup as the app named it before it was called Grail Pages. */
+const oldNameAt = (day: number, reason: 'manual' | 'pre-restore' | 'pre-update' = 'manual') =>
+  `pokebinder-backup-2026-11-${String(day).padStart(2, '0')}T14-03-05.000Z-${reason}.json`;
 
 describe('backup file names', () => {
   it('builds the documented name', () => {
     expect(backupFileName(new Date('2026-11-25T14:03:05.000Z'), 'manual')).toBe(
-      'pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json',
+      'grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json',
     );
+  });
+
+  it.each(['manual', 'pre-restore', 'pre-update'] as const)('still reads the old name of a %s backup', (reason) => {
+    expect(parseBackupFileName(oldNameAt(25, reason))).toEqual({
+      createdAt: new Date('2026-11-25T14:03:05.000Z'),
+      reason,
+    });
   });
 
   it('round-trips a name', () => {
@@ -25,13 +35,13 @@ describe('backup file names', () => {
 
   it('rejects foreign names', () => {
     expect(parseBackupFileName('notes.json')).toBeNull();
-    expect(parseBackupFileName('pokebinder-backup-garbage.json')).toBeNull();
-    expect(
-      parseBackupFileName('pokebinder-backup-2026-11-25T14-03-05.000Z-weekly.json'),
-    ).toBeNull();
-    expect(
-      parseBackupFileName('pokebinder-backup-2026-13-45T14-03-05.000Z-manual.json'),
-    ).toBeNull();
+    expect(parseBackupFileName('other-backup-2026-11-25T14-03-05.000Z-manual.json')).toBeNull();
+  });
+
+  it.each(['grail-pages', 'pokebinder'])('rejects malformed %s names', (app) => {
+    expect(parseBackupFileName(`${app}-backup-garbage.json`)).toBeNull();
+    expect(parseBackupFileName(`${app}-backup-2026-11-25T14-03-05.000Z-weekly.json`)).toBeNull();
+    expect(parseBackupFileName(`${app}-backup-2026-13-45T14-03-05.000Z-manual.json`)).toBeNull();
   });
 });
 
@@ -43,7 +53,7 @@ describe('selectForDeletion', () => {
 
   it('never deletes junk', () => {
     const names = [1, 2, 3, 4, 5, 6].map((day) => nameAt(day));
-    const result = selectForDeletion([...names, 'notes.json', 'pokebinder-backup-x.json']);
+    const result = selectForDeletion([...names, 'notes.json', 'grail-pages-backup-x.json', 'pokebinder-backup-x.json']);
     expect(result).toEqual([nameAt(1)]);
   });
 
@@ -98,6 +108,28 @@ describe('selectForDeletion', () => {
 
   it('deletes nothing with fewer than 5', () => {
     expect(selectForDeletion([1, 2, 3].map((day) => nameAt(day)))).toEqual([]);
+  });
+});
+
+describe('selectForDeletion with old and new names in one folder', () => {
+  it('keeps the newest by date, whichever name they have', () => {
+    // The old names have the later dates here, so ordering by name would get this wrong.
+    const names = [nameAt(1), nameAt(2), nameAt(3), ...[4, 5, 6, 7].map((day) => oldNameAt(day))];
+    expect(selectForDeletion(names)).toEqual([nameAt(2), nameAt(1)]);
+  });
+
+  it('keeps the newest manual and pre-update backups when they have old names', () => {
+    const names = [
+      oldNameAt(1, 'pre-update'),
+      oldNameAt(2),
+      ...[3, 4, 5, 6, 7].map((day) => nameAt(day, 'pre-restore')),
+    ];
+    expect(selectForDeletion(names)).toEqual([]);
+  });
+
+  it('protects a restore source that has an old name', () => {
+    const names = [oldNameAt(1), ...[2, 3, 4, 5, 6].map((day) => nameAt(day))];
+    expect(selectForDeletion(names, 5, oldNameAt(1))).toEqual([nameAt(2)]);
   });
 });
 
@@ -161,23 +193,29 @@ describe('selectForDeletion with a protected file', () => {
 describe('parseBackupFileName rejects names that could escape the backup folder', () => {
   // Deletion and restore look files up by these names, so anything that is not
   // exactly a name the app writes must not parse.
-  it.each([
-    '../pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json',
-    'sub/pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json',
-    'pokebinder-backup-../../etc/passwd-manual.json',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z/../x-manual.json',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json.json',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json\u0000.txt',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z-manual.JSON',
-    ' pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z-manual.json ',
-    'pokebinder-backup-2026-11-25T14:03:05.000Z-manual.json',
-    'pokebinder-backup-2026-11-25T14-03-05Z-manual.json',
-    'pokebinder-backup-2026-02-30T14-03-05.000Z-manual.json',
-    'pokebinder-backup-2026-11-25T24-00-00.000Z-manual.json',
-    'pokebinder-backup-2026-11-25T14-03-05.000Z-.json',
+  const HOSTILE_NAMES = [
+    '../grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json',
+    'sub/grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json',
+    'grail-pages-backup-../../etc/passwd-manual.json',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z/../x-manual.json',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json.json',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json\u0000.txt',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z-manual.JSON',
+    ' grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z-manual.json ',
+    'grail-pages-backup-2026-11-25T14:03:05.000Z-manual.json',
+    'grail-pages-backup-2026-11-25T14-03-05Z-manual.json',
+    'grail-pages-backup-2026-02-30T14-03-05.000Z-manual.json',
+    'grail-pages-backup-2026-11-25T24-00-00.000Z-manual.json',
+    'grail-pages-backup-2026-11-25T14-03-05.000Z-.json',
     '',
-  ])('rejects %j', (name) => {
+  ];
+
+  it.each(HOSTILE_NAMES)('rejects %j', (name) => {
+    expect(parseBackupFileName(name)).toBeNull();
+  });
+
+  it.each(HOSTILE_NAMES.map((name) => name.replace('grail-pages', 'pokebinder')))('rejects %j', (name) => {
     expect(parseBackupFileName(name)).toBeNull();
   });
 });

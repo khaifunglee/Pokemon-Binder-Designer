@@ -29,7 +29,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
   {
     key: 'welcome',
     icon: '📒',
-    title: 'Welcome to PokéBinder',
+    title: 'Welcome to Grail Pages',
     body: 'Design digital copies of your Pokémon card binders and keep track of your collection. The card catalogue is downloading in the background, so have a look around while you wait.',
     visual: 'none',
   },
@@ -107,7 +107,7 @@ export const TOUR_PAGES: readonly TourPageCopy[] = [
     key: 'backups',
     icon: '💾',
     title: 'Backups',
-    body: 'PokéBinder works offline and keeps everything on this device only. Make and restore backups in Settings, under Backups, so a lost phone does not cost you your binders.',
+    body: 'Grail Pages works offline and keeps everything on this device only. Make and restore backups in Settings, under Backups, so a lost phone does not cost you your binders.',
     visual: 'none',
   },
   {

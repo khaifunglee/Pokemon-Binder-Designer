@@ -25,7 +25,7 @@ import { chunk } from './variantSources';
 
 const BACKUP_DIR = `${FileSystem.documentDirectory}backups/`;
 // Same wording as parseBackup's size check, so both paths show one message.
-const TOO_LARGE = 'This file is too large to be a PokéBinder backup.';
+const TOO_LARGE = 'This file is too large to be a Grail Pages backup.';
 const JOURNAL_WHENS = journal.entries.map((entry) => entry.when);
 
 /** Null when no Drizzle migration has run yet (fresh install). */

@@ -66,9 +66,9 @@ async function guarded(run: () => Promise<void>): Promise<void> {
 }
 
 export function exportCollectionCsv(): Promise<void> {
-  return guarded(() => shareEntries(() => exportCollectionEntries(db), 'pokebinder-collection'));
+  return guarded(() => shareEntries(() => exportCollectionEntries(db), 'grail-pages-collection'));
 }
 
 export function exportBinderCsv(binder: { id: string; name: string }): Promise<void> {
-  return guarded(() => shareEntries(() => exportBinderEntries(db, binder.id), `pokebinder-${csvFileStem(binder.name)}`));
+  return guarded(() => shareEntries(() => exportBinderEntries(db, binder.id), `grail-pages-${csvFileStem(binder.name)}`));
 }

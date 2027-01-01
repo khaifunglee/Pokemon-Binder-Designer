@@ -351,6 +351,19 @@ describe('listBackups', () => {
     expect((await listBackups()).map((item) => item.summary)).toEqual([null, { binders: 1, cards: 2 }]);
   });
 
+  it('lists a backup from before the app was renamed, in date order with new ones', async () => {
+    seedDataX(mockTestDb);
+    const newName = await createBackup('manual');
+    const oldName = fileNameAt(1, 'manual').replace('grail-pages', 'pokebinder');
+    mockFiles.set(BACKUP_DIR + oldName, mockFiles.get(BACKUP_DIR + newName)!);
+
+    const list = await listBackups();
+
+    expect(oldName).toMatch(/^pokebinder-backup-/);
+    expect(list.map((item) => item.fileName)).toEqual([oldName, newName]);
+    expect(list[0].summary).toEqual({ binders: 1, cards: 2 });
+  });
+
   it('ignores files the app did not name', async () => {
     mockDirs.add(BACKUP_DIR);
     mockFiles.set(BACKUP_DIR + 'notes.txt', 'x');
@@ -368,6 +381,7 @@ describe('deleting and sharing a backup', () => {
   const FOREIGN_NAMES = [
     '../pokebinder.db',
     'notes.txt',
+    'grail-pages-backup-../../pokebinder.db-manual.json',
     'pokebinder-backup-../../pokebinder.db-manual.json',
     `../${backupFileName(new Date(START), 'manual')}`,
   ];

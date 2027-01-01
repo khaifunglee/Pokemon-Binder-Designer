@@ -70,7 +70,7 @@ describe('readBackupText', () => {
   it('refuses a file over 20 MB on disk without reading it', async () => {
     getInfoAsync.mockResolvedValue({ exists: true, size: 20 * 1024 * 1024 + 1 });
     await expect(readBackupText('file:///big.json')).rejects.toThrow(
-      new UserFacingError('This file is too large to be a PokéBinder backup.'),
+      new UserFacingError('This file is too large to be a Grail Pages backup.'),
     );
     expect(readAsStringAsync).not.toHaveBeenCalled();
   });
