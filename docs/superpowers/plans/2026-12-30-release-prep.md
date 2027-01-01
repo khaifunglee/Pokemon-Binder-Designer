@@ -116,7 +116,7 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
 - [x] **Step 3:** Docs: record decisions 1–6 in `docs/idea.md`; update `PROGRESS.md`, "Release prep" in `docs/architecture.md`, threat T4, and the roadmap in `CLAUDE.md`.
 - [ ] **Step 4:** PR. The user merges after a Simulator check.
 
-The Settings scroll fix (`4a734be`) still needs a quick Simulator look at the largest text size.
+The Settings scroll fix (`4a734be`) passed its Simulator check on 2027-01-01.
 
 ### Task 7: First build and TestFlight (user, with Claude alongside)
 
