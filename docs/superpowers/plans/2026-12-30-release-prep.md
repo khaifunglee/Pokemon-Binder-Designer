@@ -66,7 +66,7 @@ Branch: `chore/release-prep` off `master` (`8fd60b9`).
 - [x] **Step 5:** Add `credentials.json` to `.gitignore`.
 - [x] **Step 6:** Run `npx expo prebuild --platform ios --no-install` in a scratch copy. Expected in `Info.plist`: the new name and bundle id, `ITSAppUsesNonExemptEncryption` false, `NSAllowsArbitraryLoads` false (already false today). Expected in the project: iPhone only.
 - [x] **Step 7:** Commit `chore: set the store name, bundle id and EAS build profiles`.
-- [ ] **Step 8 (user):** `npx eas-cli@latest login`, then `init`. This adds the project id and owner to `app.json`: check the diff and commit it as `chore: link the EAS project`. Task 5 needs it for the Simulator build.
+- [x] **Step 8 (user):** `npx eas-cli@latest login`, then `init`. This adds the project id and owner to `app.json`: check the diff and commit it as `chore: link the EAS project`. Task 5 needs it for the Simulator build.
 
 With `expo-dev-client` installed, `npx expo start` opens the development build by default. Use `npx expo start --go` for Expo Go.
 
@@ -90,24 +90,24 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
 
 **Files:** Create `src/features/settings/AboutScreen.tsx`. Modify `SettingsScreen.tsx` and the navigator in `src/navigation/`. Privacy page: the separate repo from decision 4.
 
-- [ ] **Step 1:** Write the privacy policy from the code, not from memory. It covers: what stays on the device (database, backups, and the user's own iCloud or device backup); what is sent to TCGdex (card ids when prices load, card images, IP address) and to frankfurter.dev; no accounts, ads, analytics or tracking; how to delete everything; contact; date.
-- [ ] **Step 2:** The user reads and approves the policy. It is published only after that, with the support link on the same site.
-- [ ] **Step 3:** `AboutScreen`, a `ScrollView` opened from a new "About" row in Settings, with:
+- [x] **Step 1:** Write the privacy policy from the code, not from memory. It covers: what stays on the device (database, backups, and the user's own iCloud or device backup); what is sent to TCGdex (card ids when prices load, card images, IP address) and to frankfurter.dev; no accounts, ads, analytics or tracking; how to delete everything; contact; date.
+- [x] **Step 2:** The user reads and approves the policy. It is published only after that, with the support link on the same site.
+- [x] **Step 3:** `AboutScreen`, a `ScrollView` opened from a new "About" row in Settings, with:
   - "Grail Pages is an unofficial, fan-made app. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon names and card images belong to their owners.";
   - "Card data, images and prices: TCGdex. Exchange rates: frankfurter.dev.";
   - "Privacy policy" and "Support" rows, opened with React Native's `Linking.openURL`. On failure: an alert with the address.
 - [ ] **Step 4:** Simulator check on the iPhone SE with the largest text size, online and offline.
-- [ ] **Step 5:** Commit `feat: add an About screen with the unofficial notice and privacy policy`.
+- [x] **Step 5:** Commit `feat: add an About screen with the unofficial notice and privacy policy`.
 
 ### Task 5: Icon and splash screen
 
 **Files:** Replace `assets/icon.png` and `assets/splash-icon.png` (both are still Expo's defaults). Modify `app.json`.
 
-- [ ] **Step 1:** Draw three options as SVG and show them at full size and at home-screen size. The user picks one.
-- [ ] **Step 2:** Export the icon as a 1024×1024 PNG: square, filled to the edges, no transparency. The splash image is the same mark as a 1024×1024 PNG with a transparent background.
-- [ ] **Step 3:** `npx expo install expo-splash-screen`, then set its plugin: `image` `./assets/splash-icon.png`, `imageWidth` 200, `backgroundColor` `#f6f6f6` (the app's own background).
+- [x] **Step 1:** Draw three options as SVG and show them at full size and at home-screen size. The user picks one.
+- [x] **Step 2:** Export the icon as a 1024×1024 PNG: square, filled to the edges, no transparency. The splash image is the same mark as a 1024×1024 PNG with a transparent background.
+- [x] **Step 3:** `npx expo install expo-splash-screen`, then set its plugin: `image` `./assets/splash-icon.png`, `imageWidth` 200, `backgroundColor` `#f6f6f6` (the app's own background).
 - [ ] **Step 4:** Check in an EAS build made with the `development-simulator` profile (it needs no Apple login). Expo Go shows neither the icon nor the splash screen.
-- [ ] **Step 5:** Commit `feat: add the app icon and splash screen`.
+- [x] **Step 5:** Commit `feat: add the app icon and splash screen`.
 
 ### Task 6: Review, docs and PR
 
