@@ -71,7 +71,7 @@ More detail: [docs/architecture.md](docs/architecture.md) (code map and data flo
 ### Prerequisites
 
 - Node.js 22 (verified with 22.14.0) and npm 10
-- The **Expo Go** app on an iOS or Android device, on **SDK 58**. The project is pinned to SDK 58, and an Expo Go client for another SDK won't load it.
+- A **development build** (EAS profile `development` in `eas.json`), or the **Expo Go** app on an iOS or Android device, on **SDK 58**. The project is pinned to SDK 58, and an Expo Go client for another SDK won't load it.
 
 ### Setup
 
@@ -86,10 +86,11 @@ No environment variables are needed. Both external APIs are keyless (see [.env.e
 ### Run
 
 ```bash
-npx expo start
+npx expo start        # opens the development build
+npx expo start --go   # opens Expo Go
 ```
 
-Scan the QR code with Expo Go. On first launch the app shows a one-time "Downloading card
+Scan the QR code with the development build, or with Expo Go when you use `--go`. On first launch the app shows a one-time "Downloading card
 database…" screen while it syncs the catalogue. After that it works offline.
 
 ### Test

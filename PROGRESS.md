@@ -6,7 +6,48 @@ small committed steps → `npx tsc --noEmit` + `npm test` green before each
 commit. Pure logic in `src/lib/` first, unit-tested before UI. This file must
 always be enough for a fresh session to resume.
 
-## Status (2026-12-30): the pre-release review fixes are merged as PR #16 (2026-12-29, merge commit `048bb92`) after the Simulator pass (R1–R23) and the review of the fix diff; the whole-codebase test pass is merged as PR #22 (2026-12-30, merge commit `8fd60b9`) after its review and Simulator check; release prep is next (plan: `docs/superpowers/plans/2026-12-30-release-prep.md`). Store name Grail Pages (D56). Before that, (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then the pre-release review and release prep (D54), SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D59 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+## Status (2027-01-01): the pre-release review fixes are merged as PR #16 (2026-12-29, merge commit `048bb92`) after the Simulator pass (R1–R23) and the review of the fix diff; the whole-codebase test pass is merged as PR #22 (2026-12-30, merge commit `8fd60b9`) after its review and Simulator check; release prep is built and reviewed on `chore/release-prep` (plan: `docs/superpowers/plans/2026-12-30-release-prep.md`), PR next, then Task 7 of that plan. Store name Grail Pages (D56). Before that, (2026-12-23): step 7 (collection binders) is merged as PR #8 (2026-12-17); step 8 is split into 8a–8e + the device pass (D44). Steps 8a–8d are merged (PRs #9–#12, 2026-12-21) after the Simulator pass. Step 8e (onboarding tour) is merged as PR #13 (2026-12-22, merge commit `ad0bc7c`). Step 8f is merged as PR #14 (2026-12-22, merge commit `070385b`) after its Simulator check passed (F1–F11 on the iPhone SE Simulator). All implementation planned before the SDK upgrade is done (8f was the last planned step). The Expo SDK 58 upgrade is merged as PR #15 (2026-12-23, merge commit `8bb8379`) after its on-screen checks (C1–C12, Simulator and phone) and review; then the pre-release review and release prep (D54), SDK 59 in January, then the device pass (D53). Step 6 (template stats/prices) is merged as PR #7 (2026-12-15). Step 5 (template binders) is merged as PR #6 (2026-12-14); the pre-step-6 cleanup is done. Steps 1–4b are merged (PR #1–#5; 4a = PR #4, 2026-12-06; 4b = PR #5, 2026-12-10). Verdicts, decisions D1–D65 and roadmap: docs/idea.md. Code map: docs/architecture.md.
+
+## Release prep (2026-12-30 to 2027-01-01) — built and reviewed on `chore/release-prep`, PR next
+
+- **Plan:** `docs/superpowers/plans/2026-12-30-release-prep.md`. Decisions 1–6 are D60–D65 in `docs/idea.md`. Branch off `origin/master` (`331ca0f`).
+- **Commits**, oldest first:
+  - `aaa8d7b` docs: plan release prep for the first TestFlight build
+  - `2621c84` docs: record PR #22 as merged
+  - `1a5c24b` chore: set the store name, bundle id and EAS build profiles
+  - `52c0850` feat: name exported files after the store name
+  - `c887454` docs: record the TCGdex answers and tick off the file names task
+  - `d038afc` chore: link the EAS project
+  - `e49eef8` fix: show the store name on the home screen, in the tour and in backup messages
+  - `5c341a9` feat: add an About screen with the unofficial notice and privacy policy link
+  - `07d4ca9` docs: add the privacy policy and support pages
+  - `e8201e5` feat: add the app icon and splash screen
+  - `6e2c5de` chore: keep private working notes out of EAS uploads
+  - `4a734be` fix: let Settings scroll so the privacy link stays reachable with large text
+  - `75aa10a` docs: correct the privacy policy and the backup export steps
+- **What changed:**
+  - `app.json`: name Grail Pages, slug `grail-pages`, bundle id `com.khaifunglee.grailpages`, iPhone only, `ios.config.usesNonExemptEncryption` `false`, a privacy manifest with no tracking and no collected data types, the splash screen plugin and the EAS project link.
+  - `eas.json`: profiles `development`, `development-simulator` and `production` (`autoIncrement`).
+  - The store name shows on the home screen, in the tour and in backup messages. Kept on purpose: database `pokebinder.db`, backup format `pokebinder-backup`, the repo name and the npm package name.
+  - Exported files are named `grail-pages-…` (D64). Old `pokebinder-backup-` names are still listed, restored and pruned.
+  - About screen (Settings, "About and privacy"): unofficial notice, data credits, Privacy policy and Support links. An alert shows the address if a link can't open.
+  - Icon and splash screen (D62). `expo-splash-screen` and `expo-dev-client` are added (D61).
+  - Privacy policy and support page on GitHub Pages, from a separate public repo (D63).
+  - `.superpowers/` is in the root `.gitignore` (see the review below).
+  - Settings scrolls, so the privacy link stays reachable with large text.
+- **Review** (2027-01-01, at `e8201e5`): code-reviewer: 0 Critical, 2 Important, 5 Minor. security-auditor: 0 Critical, 0 High, 2 Medium, 4 Low, plus Info.
+  - Fixed:
+    - `6e2c5de`: `.superpowers/` (private working notes) went into the EAS source upload of the Simulator build. EAS reads only the root `.gitignore`, and the folder was ignored only by nested ignore files and `.git/info/exclude`. It is now in the root `.gitignore`. `eas build:inspect --stage archive` shows 0 of its files (137 before). A pattern search of those files found no keys or common personal email addresses. The Simulator build 3b9fd01b (expires 2027-01-15) still exists in the Expo project; deleting it is the user's decision.
+    - `4a734be`: Settings scrolls, and Settings and About keep clear of the home indicator. Before, the privacy link could be off screen with very large text.
+    - `75aa10a`: privacy policy and support page corrected and republished (public repo commit `db9fd39`). Price requests: one per card, and together they can show much of what the user owns or is missing. The developer claim is limited to what the app sends. The export step is "tap ⋯ next to the backup, choose Export…". The CSS works on iOS 16.4.
+  - Accepted, not changed:
+    - A release build registers the URL schemes `exp+grail-pages` and `com.khaifunglee.grailpages` (seen in a scratch prebuild). The dev launcher is Debug-only and the app has no link handling, so a link can only open the app.
+    - `scripts/import-catalogue-snapshot.sh` looks only in Expo Go and may find two databases after the slug change. Passing the database path still works.
+- **Check results** (on the code of `75aa10a`; one phrase in `privacy.html` changed after the run): `npx tsc --noEmit` 0 errors. `npm run lint` 0 errors, 43 warnings. `npm test` 147 suites, 2724 passed, 1 skipped, 2 todo (2727 total). `npx expo export --platform ios` OK. On `e8201e5` (dependencies unchanged since): `npx expo install --check` OK; `npm audit --omit=dev --audit-level=high` passes (3 known moderate).
+- **Simulator check:** passed on `e8201e5` (plan Task 4 Step 4 and Task 5 Step 4). Not repeated for the Settings scroll change in `4a734be`.
+- **Not tested:** a production build, TestFlight, a real device, VoiceOver (R24), the iPhone-only store check (R25).
+- **Data:** Expo Go keeps data per owner and slug, so the new slug makes the old Expo Go data look empty. Restore it from a saved backup (plan Tasks 1 and 7).
+- **Next:** the PR for `chore/release-prep`, then Task 7 of the plan: the App Store Connect app, a production EAS build, TestFlight, restore the backup and compare, then R24 and R25.
 
 ## Whole-codebase test pass (2026-12-29) — merged as PR #22 (2026-12-30, merge commit `8fd60b9`)
 
@@ -33,7 +74,7 @@ always be enough for a fresh session to resume.
     - `6493201` test: a re-check cut short (offline or refused) is not recorded as done.
     - `158cb5f` test: the random-binder coverage check runs on its own.
   - Left for later (all on master before this branch):
-    - a card answer without a variants block resets the card's flag variants, and an empty TCGplayer price block deletes its stored prices (`applyRestDetails`, `src/db/ingest.ts`) (fixed 2026-12-30 on `fix/keep-prices-on-incomplete-answers`);
+    - a card answer without a variants block resets the card's flag variants, and an empty TCGplayer price block deletes its stored prices (`applyRestDetails`, `src/db/ingest.ts`) (merged as PR #23, merge commit `331ca0f`);
     - an empty card list marks a set as synced and takes it out of the variant top-up (`syncSetCardsNow`);
     - a card id in a set download is not checked against the requested set's prefix (`fetchSetCards`);
     - a refused GraphQL set download does not stop the sync early (`syncSets`);
@@ -915,8 +956,6 @@ paid) deliberately not pursued in MVP; user informed.
   `planFromSequence` needs no guard (callers always add pages first).
 - `pagesRef`/`currentPageRef` assume the page list doesn't shrink
   mid-drag; revisit when page deletion (D4) lands in step 7.
-- `app.json` bundle id is still `com.anonymous.pokebinder`; change before
-  any store release (D13).
 - README Demo / "What I learned" TODOs (D16): the user fills these in after the roadmap
   is complete. Licence settled 2026-11-25: none (all rights reserved); Expo's template
   LICENSE removed.

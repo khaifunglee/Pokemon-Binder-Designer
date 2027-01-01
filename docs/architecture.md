@@ -1,4 +1,4 @@
-# PokéBinder — Architecture
+# Grail Pages (repo: PokéBinder) — Architecture
 
 Snapshot as of 2026-11-17 (commit `d94e6e1`). `CLAUDE.md` holds the product
 rules and `PROGRESS.md` holds the detailed build log. This doc is the map
@@ -6,7 +6,7 @@ that sits between them.
 
 ## 1. What the repo does
 
-PokéBinder is an offline-first **React Native / Expo mobile app** for Pokémon TCG
+Grail Pages is the store name; the repo is still PokéBinder. It is an offline-first **React Native / Expo mobile app** for Pokémon TCG
 collectors. It mirrors physical card binders digitally:
 
 - Create binders with a pocket layout (2x2 / 3x3 / 3x4 / 4x3 / 4x4) and pages.
@@ -147,7 +147,8 @@ src/
     prices/             usePricedData (shared hook: serial reload queue, coalesced runner, rates, currency sheet;
                         used by template stats and the owned list), PriceStatusLines ("Updating prices… N of M", failure line)
     backup/             Backups screen: back up, restore (list or file), export, delete
-    settings/           Settings screen (gear in the binder list header): two switches + Backups row
+    settings/           Settings screen (gear in the binder list header): two switches + Backups row + About and privacy row;
+                        AboutScreen (unofficial notice, privacy policy and support links)
   navigation/types.ts   RootStackParamList (typed route params; `Tour` is the full-screen replay route)
   state/uiStore.ts      Zustand: "last placed pocket" signal for the sleeve animation
   state/syncStore.ts    Zustand: catalogue sync phase + message for onboarding and the status line
@@ -333,7 +334,8 @@ shows per-row prices plus an estimated value. Checklists, the picker, binder pag
 
 ```bash
 npm ci                    # clean install from the lockfile (don't use `npm audit fix --force`, see below)
-npx expo start            # dev server; open in Expo Go **SDK 58** on device
+npx expo start            # dev server; opens the development build (SDK 58) on device
+npx expo start --go       # dev server; opens Expo Go (SDK 58) on device
 npm test                  # Jest: 147 suites / 2691 tests (2688 passed, 1 skipped, 2 todo), in src/lib/**/__tests__ and src/db/__tests__
 npx tsc --noEmit          # typecheck (also: npm run typecheck)
 npx drizzle-kit generate  # after editing src/db/schema.ts → new drizzle/*.sql + migrations.js
@@ -378,9 +380,12 @@ in `docs/idea.md` lists what's next.
 - Physical re-sort warns, rather than blocks, when the binder is edited mid-checklist.
 - Colour groups are judged from pixels; per-card fixes cover the misses (e.g. Toedscool IR).
 
-**Release prep (not started)**
-- Icons and splash, `app.json` metadata (the bundle id is still
-  `com.anonymous.pokebinder`), EAS build.
+**Release prep (built and reviewed on `chore/release-prep`, PR next)**
+- Store name Grail Pages, bundle id `com.khaifunglee.grailpages`, iPhone only. Set in `app.json`; `eas.json` has the profiles `development`, `development-simulator` and `production`.
+- Icon and splash screen (`expo-splash-screen`). `expo-dev-client` is installed for the development build.
+- About screen in Settings: unofficial notice, data credits, privacy policy and support links. The privacy policy and support pages are on GitHub Pages; their source is in `docs/store/site/`.
+- Exported files are named `grail-pages-…`; old `pokebinder-…` names still work.
+- Not done yet: the App Store Connect app, the first production EAS build and TestFlight (plan Task 7).
 - The SDK 59 bump (January), then moving off `expo-file-system/legacy` before SDK 60.
 
 **Housekeeping and security notes**

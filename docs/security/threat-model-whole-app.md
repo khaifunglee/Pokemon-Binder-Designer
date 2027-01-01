@@ -1,8 +1,8 @@
 # Threat model: whole app
-Date: 2026-12-24 · Commit: `7ae3127` · Status: draft, checked by a separate security audit the same day. Mitigation statuses were updated after the fixes on `fix/pre-release-review` (not yet merged).
+Date: 2026-12-24 · Commit: `7ae3127` · Status: draft, checked by a separate security audit the same day. Mitigation statuses were updated after the fixes on `fix/pre-release-review` (merged as PR #16). Updated 2027-01-01 for release prep (`chore/release-prep`, code at `75aa10a`).
 
 ## Scope & assumptions
-- **In scope:** the PokéBinder mobile app, its on-device data, its two third-party APIs, the files it reads and writes, and its build dependencies.
+- **In scope:** the Grail Pages mobile app (store name; the repo is PokéBinder), its on-device data, its two third-party APIs, the files it reads and writes, and its build dependencies.
 - **Out of scope:** the operating system, the App Store, and the third-party APIs' own infrastructure.
 - **Actors:** one user per device. There are no accounts, backend, roles, payments or credentials.
 - **Data sensitivity:** low. The data is binder names, the owned-cards list and settings. A valuable collection could still interest a thief.
@@ -22,7 +22,8 @@ Date: 2026-12-24 · Commit: `7ae3127` · Status: draft, checked by a separate se
 - **Files:** CSV import and backup restore, both through the system document picker.
 - **Network:** `api.tcgdex.net` (REST and GraphQL), `assets.tcgdex.net` (images), `api.frankfurter.dev` (rates).
 - **Text fields:** binder names and search.
-- **None:** no deep-link scheme, push, WebView, background task or share-in handler is configured.
+- **URL schemes:** a release build registers two schemes, `exp+grail-pages` and `com.khaifunglee.grailpages`, but the app has no link handling, so a link can only open the app.
+- **None:** no push, WebView, background task or share-in handler is configured.
 
 ## Data flow
 ```mermaid
@@ -62,7 +63,12 @@ flowchart LR
   cache -- PNG --> share
   bak -- JSON --> share
   npm -- packages --> bundle --> ui
+  bundle -- project source upload --> eas[EAS Build]
+  eas -- build --> asc[App Store Connect and TestFlight]
+  user -- opens links --> pages[GitHub Pages<br/>privacy policy and support]
 ```
+
+Release side (added 2027-01-01): the build is made on EAS from an upload of the project source, so private files must stay out of that upload (T19). The build goes to App Store Connect and TestFlight. The privacy policy and support pages are on GitHub Pages, outside the app.
 
 ## Threats
 L = likelihood, I = impact, each Low / Medium / High.
@@ -70,9 +76,9 @@ L = likelihood, I = impact, each Low / Medium / High.
 | # | STRIDE | Threat & scenario | L | I | Risk | Mitigation | Status | Location |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Denial of service | **Data lost with the phone.** Backups sit in the same sandbox as the database. Deleting the app or losing the phone removes both, unless the user exported a backup or has an OS-level device backup. | M | H | **High** | Manual export exists, and an iOS device or iCloud backup normally includes the app's files. After the first import, one prompt suggests saving a backup off the device (once). | Partial | `src/db/backupService.ts:26`, `:130`; `src/features/import/ImportScreen.tsx:159` |
-| T2 | Tampering | **Poisoned npm package.** A compromised dependency ships inside the app with full access to its data. Before the fixes there was no CI, so nothing audited dependencies. (OWASP A06, A08) | L | H | **Medium** | Lockfile exists. CI on pull requests runs `npm ci`, type check, lint, tests and `npm audit --omit=dev` (high and critical fail the build). Dev dependencies are not audited: a problem there can reach the developer's machine or the CI runner, but does not ship in the app. `npm audit` finds only published advisories, so it would not catch a freshly poisoned package. Dependabot checks npm and Actions weekly, Expo SDK packages excluded. | Exists | `package-lock.json`; `.github/workflows/checks.yml`; `.github/dependabot.yml` |
+| T2 | Tampering | **Poisoned npm package.** A compromised dependency ships inside the app with full access to its data. Before the fixes there was no CI, so nothing audited dependencies. (OWASP A06, A08) | L | H | **Medium** | Lockfile exists. CI on pull requests runs `npm ci`, type check, lint, tests and `npm audit --omit=dev` (high and critical fail the build). Dev dependencies are not audited: a problem there can reach the developer's machine or the CI runner, but does not ship in the app. `npm audit` finds only published advisories, so it would not catch a freshly poisoned package. Dependabot checks npm and Actions weekly, Expo SDK packages excluded. `expo-dev-client` (added for release prep) is a development-build package; its dev launcher is Debug-only. | Exists | `package-lock.json`; `.github/workflows/checks.yml`; `.github/dependabot.yml` |
 | T3 | Denial of service | **One malformed set stops the set listing.** `mapSetDetail` reads `set.cardCount.official` unchecked. One set without `cardCount` throws inside `kept.map(...)`, so no set in that batch is stored. On first launch the user cannot get past onboarding until TCGdex fixes it. Existing users stop getting new sets, and the daily re-check aborts. | L | H | **Medium** | Set details are validated like cards: bad ones are skipped, logged by id and retried next sync. | Exists | `src/lib/tcgdex/setGuard.ts:27`, `src/db/ingest.ts:81` |
-| T4 | Information disclosure | **Privacy wording does not match behaviour.** Opening a stats screen sends that binder's card ids and the user's IP to TCGdex. The README says no user data leaves the device, and D14 plans a "Data Not Collected" label. | H | L | **Medium** | The README now names the TCGdex and frankfurter.dev requests. Still to do: publish a privacy policy and check the label against Apple's current definitions. | Partial | `README.md:128`, `src/features/prices/usePricedData.ts:153` |
+| T4 | Information disclosure | **Privacy wording does not match behaviour.** Opening a stats screen sends that binder's card ids and the user's IP to TCGdex. The README says no user data leaves the device, and D14 plans a "Data Not Collected" label. | H | L | **Medium** | The README now names the TCGdex and frankfurter.dev requests. The privacy policy is published on GitHub Pages and was corrected after the release-prep review. Still to do: save evidence for the label (a link to TCGdex's answer that it keeps no request logs, and Frankfurter's policy), then check the label against Apple's current definitions. | Partial | `README.md:128`, `src/features/prices/usePricedData.ts:153` |
 | T5 | Tampering | **Crafted backup file** tries to inject bad rows, exhaust memory or half-replace the user's data. | L | H | **Medium** | 20 MB and 100,000-row caps, exact columns, allowlisted values, reference checks, a pre-restore backup, and one transaction. Integrity holds. An old-format file with repeated binder ids is upgraded once per binder. | Exists | `src/lib/backup/validate.ts:594`, `src/lib/backup/sparesUpgrade.ts:57` |
 | T6 | Denial of service | **Failed or partial migration** after an app update damages the database. | L | H | **Medium** | Pre-update backup; migration stops if it fails. The user can choose to continue without one. | Exists | `src/db/hooks.ts:61` |
 | T7 | Information disclosure | **Set symbol URLs skip the host allowlist.** Card images must come from `assets.tcgdex.net`; set symbols and logos are stored as received. A poisoned API response could make every device request an attacker's host, exposing IP addresses. | L | L | Low | Set symbol and logo URLs pass `isAllowedImageUrl`, else they are stored as null. | Exists | `src/lib/tcgdex/mappers.ts:67`, `src/features/cards/PickerSetsScreen.tsx:151`, `src/features/checklist/ChecklistSetsScreen.tsx:199` |
@@ -87,6 +93,7 @@ L = likelihood, I = impact, each Low / Medium / High.
 | T16 | Information disclosure | **Personal data in logs or alerts.** Drizzle errors contain SQL and bound values. | L | L | Low | Error class names, plus public card and set ids; users see messages written for them. | Exists | `src/lib/errorSummary.ts:10` |
 | T17 | Denial of service | **Restoring repeatedly deletes manual backups.** Each restore adds a pre-restore backup and only 5 files are kept, so trying several files pushes good manual backups out. | M | M | **Medium** | The newest manual backup is never pruned. | Exists | `src/lib/backup/files.ts:39` |
 | T18 | Denial of service | **Data grows past what a backup accepts.** Past about 95,000 slots, or with an over-long set name from the API, every backup fails its self-check. Restore is then blocked too. | L | M | Low | Growth stops at 80,000 slot rows on every path that adds pages; set names are capped when stored. | Exists | `src/lib/import/limits.ts:17`, `:23`, `src/db/appendPages.ts:36`, `src/lib/tcgdex/setGuard.ts:10` |
+| T19 | Information disclosure | **Private working notes uploaded to EAS with a build.** The `.superpowers/` folder went into the source upload of the Simulator build, because EAS reads only the root `.gitignore`. | L | L | Low | Root `.gitignore` entry. Check `eas build:inspect --stage archive` before a build: 0 of its files now, 137 before. One earlier Simulator build (`3b9fd01b`) included them; it expires 2027-01-15, and deleting it is the user's decision. | Exists | `.gitignore`; `6e2c5de` |
 
 **Repudiation** does not apply: there is one local user and no shared or server-side action to dispute.
 
@@ -104,11 +111,11 @@ L = likelihood, I = impact, each Low / Medium / High.
 - **Dev-only advisories (5 high on 2026-12-27, including `parse5` through `jsdom`).** They are in test tooling that does not ship in the app, and CI does not check them.
 
 ## Open questions
-1. Does "Data Not Collected" hold when a third-party API receives card ids and IP addresses? Check Apple's current definitions and TCGdex's and frankfurter's policies.
+1. Does "Data Not Collected" hold when a third-party API receives card ids and IP addresses? The privacy policy names both services. Still open: save the TCGdex answer about request logs, check Frankfurter's policy, then check Apple's current definitions (T4).
 2. Should Android cloud backup be on or off (T10 against T1)?
 3. Resolved: one prompt after the first import, once (D58).
 
 ## Next steps
-1. Write the privacy policy and check the App Privacy label against Apple's current definitions (T4).
+1. Save evidence for the App Privacy label (TCGdex's answer on request logs, Frankfurter's policy), then choose the label against Apple's current definitions (T4). The privacy policy is already published.
 2. Before any Android release: decide `allowBackup` and remove `SYSTEM_ALERT_WINDOW` (T10, T11).
 3. Measure the large-import and backup paths on a real device (T12, T18).

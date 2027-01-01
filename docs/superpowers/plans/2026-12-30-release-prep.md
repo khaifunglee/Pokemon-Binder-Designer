@@ -96,7 +96,7 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
   - "Grail Pages is an unofficial, fan-made app. It is not affiliated with, endorsed by or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company. Pokémon names and card images belong to their owners.";
   - "Card data, images and prices: TCGdex. Exchange rates: frankfurter.dev.";
   - "Privacy policy" and "Support" rows, opened with React Native's `Linking.openURL`. On failure: an alert with the address.
-- [ ] **Step 4:** Simulator check on the iPhone SE with the largest text size, online and offline.
+- [x] **Step 4:** Simulator check on the iPhone SE with the largest text size, online and offline.
 - [x] **Step 5:** Commit `feat: add an About screen with the unofficial notice and privacy policy`.
 
 ### Task 5: Icon and splash screen
@@ -106,15 +106,17 @@ With `expo-dev-client` installed, `npx expo start` opens the development build b
 - [x] **Step 1:** Draw three options as SVG and show them at full size and at home-screen size. The user picks one.
 - [x] **Step 2:** Export the icon as a 1024×1024 PNG: square, filled to the edges, no transparency. The splash image is the same mark as a 1024×1024 PNG with a transparent background.
 - [x] **Step 3:** `npx expo install expo-splash-screen`, then set its plugin: `image` `./assets/splash-icon.png`, `imageWidth` 200, `backgroundColor` `#f6f6f6` (the app's own background).
-- [ ] **Step 4:** Check in an EAS build made with the `development-simulator` profile (it needs no Apple login). Expo Go shows neither the icon nor the splash screen.
+- [x] **Step 4:** Check in an EAS build made with the `development-simulator` profile (it needs no Apple login). Expo Go shows neither the icon nor the splash screen.
 - [x] **Step 5:** Commit `feat: add the app icon and splash screen`.
 
 ### Task 6: Review, docs and PR
 
-- [ ] **Step 1:** `npx expo export --platform ios`, `npx expo install --check` and `npm audit --omit=dev --audit-level=high`, plus the usual three checks.
-- [ ] **Step 2:** One code review and one security audit of the branch. Findings go to the user first.
-- [ ] **Step 3:** Docs: record decisions 1–6 in `docs/idea.md`; update `PROGRESS.md`, "Release prep" in `docs/architecture.md`, threat T4, and the roadmap in `CLAUDE.md`.
+- [x] **Step 1:** `npx expo export --platform ios`, `npx expo install --check` and `npm audit --omit=dev --audit-level=high`, plus the usual three checks.
+- [x] **Step 2:** One code review and one security audit of the branch. Findings go to the user first.
+- [x] **Step 3:** Docs: record decisions 1–6 in `docs/idea.md`; update `PROGRESS.md`, "Release prep" in `docs/architecture.md`, threat T4, and the roadmap in `CLAUDE.md`.
 - [ ] **Step 4:** PR. The user merges after a Simulator check.
+
+The Settings scroll fix (`4a734be`) still needs a quick Simulator look at the largest text size.
 
 ### Task 7: First build and TestFlight (user, with Claude alongside)
 

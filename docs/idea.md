@@ -333,10 +333,16 @@ The per-set **checklist** screen and a set template binder are two views of the 
 ### Pre-release review and store name (2026-12-24)
 - **D54. Review and store release prep before SDK 59 and the device pass (2026-12-24, amends the order in D53).** The final whole-codebase review and store release prep move ahead of SDK 59 and the device pass. Both wait for SDK 59, which is due in January. Later SDK 59 and device-pass fixes get their own diff review. The device pass still happens before store submission. An EAS build replaces Expo Go (D11), so an Expo Go update no longer locks the phone out once that build is installed.
 - **D55. iOS first, iPhone only (2026-12-24).** Android comes later. The first release is iPhone-only (`ios.supportsTablet: false`). iPad comes later, once layouts are designed for landscape and resizing.
-- **D56. Store name Grail Pages (2026-12-24, settles the name part of D13).** Store description tagline: "Build your dream binder, page by page". App Store subtitle: "Dream binders, page by page". Bundle id `com.khaifunglee.grailpages`, permanent after the first upload. The icon is still open. Not applied to `app.json` yet. A trademark search has not been done.
+- **D56. Store name Grail Pages (2026-12-24, settles the name part of D13).** Store description tagline: "Build your dream binder, page by page". App Store subtitle: "Dream binders, page by page". Bundle id `com.khaifunglee.grailpages`, permanent after the first upload. The icon is chosen (D62). Applied to `app.json` on `chore/release-prep`. The user checked the name in the App Store and the trademark registers (plan Task 1 Step 2); this is not a legal clearance.
 - **D57. Missing price data keeps stored prices (2026-12-24).** A card answered with no TCGplayer block keeps its stored prices and their dates. `price_checked_at` is still stamped, so the card is asked again after 24h. The stats screen dates old prices.
 - **D58. Growth limit and backup pruning (2026-12-24).** All binders together may not grow past 80,000 pockets, so backups stay under 20 MB in normal use. Owned cards also count towards the file and have no cap, so an extreme collection could still exceed it; the app then refuses to write the backup and no data is lost. The newest manual backup is never pruned. After the first import, the app suggests keeping a backup off the phone, once.
 - **D59. Mega Hyper Rare is full art and Gold (2026-12-24).** It sorts into the Gold colour group, as in the rarity sort.
+- **D60. Incomplete TCGdex answers keep stored prices and flags (2026-12-30).** Fixed off `master` as PR #23 (merge `331ca0f`), before the first build.
+- **D61. Two Expo packages (2026-12-30).** `expo-splash-screen` is how SDK 58 sets the splash screen. `expo-dev-client` gives a development build, so an Expo Go update can't lock the phone out (D11).
+- **D62. App icon: "grail pocket" (2026-12-30).** Claude drew three options without card art, and the user chose the "grail pocket" one. Sources are in `docs/store/icon/`.
+- **D63. Privacy policy and support on GitHub Pages (2026-12-30).** A small public repo, `khaifunglee/grail-pages`. The site is at https://khaifunglee.github.io/grail-pages/ and the privacy policy at https://khaifunglee.github.io/grail-pages/privacy.html. Contact is through GitHub Issues, so no personal email is published. Edit `docs/store/site/` first, then copy to the public repo. The username and repo name must not change, because installed apps link to them.
+- **D64. Exported files carry the store name (2026-12-30).** Backups are named `grail-pages-backup-…` and CSVs `grail-pages-…`. Old `pokebinder-backup-` names are still listed, restored and pruned.
+- **D65. Card images for internal TestFlight (2026-12-30).** Go ahead with internal TestFlight. Images still load from TCGdex. Before external testers or the App Store, decide whether the tour gets drawn placeholder cards. Still open.
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -391,9 +397,7 @@ Each step gets its own plan → approval → tested commits.
 9. **Pre-release review and store release prep** (D54, 2026-12-24). The whole-codebase review (threat
    model, security audit, three code reviews) found 1 Critical and 9 Important findings. Fixes *merged as PR #16 (2026-12-29)* after the Simulator pass and fix-diff review (2026-12-27).
    The whole-codebase test pass is *merged as PR #22 (2026-12-30)*.
-   Release prep branch [`docs/superpowers/plans/2026-12-30-release-prep.md`]: rename to Grail Pages (D56), bundle id,
-   icon and splash, in-app "unofficial" notice, privacy policy and App Privacy label check, encryption
-   declaration, `eas.json`, first EAS build, then TestFlight beta (D14, D15). Then doc drift, the README,
+   Release prep is built and reviewed on `chore/release-prep` (plan [`docs/superpowers/plans/2026-12-30-release-prep.md`]; D56, D60–D65) and waiting for its PR. Left: the App Privacy label check, the first EAS build, then TestFlight beta (D14, D15). Then doc drift, the README,
    and screenshots (I take these).
 10. **SDK 59 and the device pass** (January; D53, D54). SDK 59 first, then the device pass (D1: mirror
     capture and physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row
@@ -401,7 +405,7 @@ Each step gets its own plan → approval → tested commits.
     public App Store submission.
 
 ## Open items
-- Store name is settled as Grail Pages (D56). The icon is still open, and a trademark search has not been done (D56).
+- Store name is settled as Grail Pages (D56). The icon is chosen (D62). The user checked the name in the App Store and the trademark registers (D56); this is not a legal clearance.
 - ~~Real export files from Collectr, TCGplayer and pkmnbindr (D6)~~ *TCGplayer and pkmnbindr received 2026-12-08. Collectr needs Pro, so it stays unverified (backlog #17).*
 - A low-end Android device for profiling (D17).
 
