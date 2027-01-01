@@ -1,4 +1,5 @@
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { errorSummary } from '../../lib/errorSummary';
 
@@ -24,8 +25,13 @@ async function openLink(url: string): Promise<void> {
 
 /** The unofficial notice, data credits, and the privacy policy link App Review requires in the app. */
 export function AboutScreen() {
+  const insets = useSafeAreaInsets();
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingBottom: 12 + insets.bottom }]}
+    >
       <View style={[styles.group, styles.text]}>
         <Text style={styles.heading} accessibilityRole="header">
           Unofficial app

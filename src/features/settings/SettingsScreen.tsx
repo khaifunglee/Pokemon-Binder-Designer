@@ -1,7 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { inArray } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { setSetting } from '../../db/appSettings';
 import { db } from '../../db/client';
@@ -21,6 +22,7 @@ const TOGGLES = [
 
 export function SettingsScreen() {
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   // Live query so the switches follow the database, which is the source of truth.
   const { data } = useLiveQuery(
     db
@@ -31,7 +33,10 @@ export function SettingsScreen() {
   const stored = new Map(data.map((row) => [row.key, row.value]));
 
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingBottom: 12 + insets.bottom }]}
+    >
       <View style={styles.group}>
         {TOGGLES.map(({ key, label }) => (
           <View key={key} style={styles.row}>
@@ -84,12 +89,13 @@ export function SettingsScreen() {
           <Text style={styles.chevron}>›</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f6f6f6', padding: 12, gap: 16 },
+  container: { flex: 1, backgroundColor: '#f6f6f6' },
+  content: { padding: 12, gap: 16 },
   group: { backgroundColor: '#fff', borderRadius: 10, overflow: 'hidden' },
   row: {
     flexDirection: 'row',
