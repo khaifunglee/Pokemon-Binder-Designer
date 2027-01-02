@@ -68,9 +68,10 @@ Each step: plan → approval → tested commits. Step 8 specs are in `docs/super
 - 8f merged 2026-12-22 (PR #14): search fixes #42/#45 + mirror capture search fold, template move animation #43
 - Expo SDK 58 upgrade merged 2026-12-23 (PR #15, merge commit `8bb8379`; checklist: `docs/superpowers/plans/2026-12-22-expo-sdk-58-checklist.md`)
 - Pre-release review of the entire codebase (2026-12-24, D54), before SDK 59 and the device pass: `threat-model`, `security-auditor` and `code-reviewer` done. Fixes merged 2026-12-29 (PR #16, merge commit `048bb92`); the whole-codebase `test-writer` pass merged 2026-12-30 (PR #22, merge commit `8fd60b9`)
-- Release prep (Grail Pages, D56, D60–D65): merged as PR #24 (2027-01-01); build 4 is on TestFlight with phone checks passed. Still to settle before external testers or the App Store: card images (D65) and the App Privacy label (plan: `docs/superpowers/plans/2026-12-30-release-prep.md`)
-- Doc drift and README (`readme-portfolio`), with screenshots from the user
-- SDK 59 next, in January, then the device pass (mirror capture + physical re-sort on real binders, 60fps with a synthetic import). The device pass comes before store submission
+- Release prep (Grail Pages, D56, D60–D65): merged as PR #24 (2027-01-01); build 4 is on TestFlight with phone checks passed. Settled 2027-01-02: card art stays for the first submission (D66), privacy label "Data Not Collected" (D67) (plan: `docs/superpowers/plans/2026-12-30-release-prep.md`)
+- README rewritten with screenshots (2027-01-02, commit `6949da5`); doc drift still to do
+- App Store release next, on SDK 58 (D68): store listing (`docs/store/listing.md`, screenshots in `docs/store/screenshots/`), mirror capture + physical re-sort on real binders with build 4, then submission. Open: the content rights answer, release countries
+- SDK 59 after the release. The 60fps pass with a synthetic import is still to do
 
 ## Out of scope (do not build, do not scaffold)
 

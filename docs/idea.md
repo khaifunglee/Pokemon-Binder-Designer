@@ -342,7 +342,10 @@ The per-set **checklist** screen and a set template binder are two views of the 
 - **D62. App icon: "grail pocket" (2026-12-30).** Claude drew three options without card art, and the user chose the "grail pocket" one. Sources are in `docs/store/icon/`.
 - **D63. Privacy policy and support on GitHub Pages (2026-12-30).** A small public repo, `khaifunglee/grail-pages`. The site is at https://khaifunglee.github.io/grail-pages/ and the privacy policy at https://khaifunglee.github.io/grail-pages/privacy.html. Contact is through GitHub Issues, so no personal email is published. Edit `docs/store/site/` first, then copy to the public repo. The username and repo name must not change, because installed apps link to them.
 - **D64. Exported files carry the store name (2026-12-30).** Backups are named `grail-pages-backup-…` and CSVs `grail-pages-…`. Old `pokebinder-backup-` names are still listed, restored and pruned.
-- **D65. Card images for internal TestFlight (2026-12-30).** Go ahead with internal TestFlight. Images still load from TCGdex. Before external testers or the App Store, decide whether the tour gets drawn placeholder cards. Still open.
+- **D65. Card images for internal TestFlight (2026-12-30).** Go ahead with internal TestFlight. Images still load from TCGdex. Before external testers or the App Store, decide whether the tour gets drawn placeholder cards. Decided 2027-01-02: see D66.
+- **D66. Keep card art for the first App Store submission (2027-01-02, settles D65).** The app, the tour and the store screenshots keep real card images, shown in a phone frame. Known risk: TCGdex's terms say the images are licensed by The Pokémon Company and give app developers no permission (guidelines 5.2.1, 5.2.2 and 2.3.9), so Apple may reject the app, and a rights holder could have it removed later. Other apps doing the same is not permission. Fallback if rejected: drawn placeholder cards in the tour and less card art in the screenshots.
+- **D67. Privacy label stays "Data Not Collected" (2027-01-02, confirms D14).** Apple counts data as collected when the developer or a "third-party partner" can read it for longer than the request needs, and defines partners as vendors "whose code you've added to your app" (https://developer.apple.com/app-store/app-privacy-details/, read 2027-01-02). The developer receives nothing, no installed package declares collected data, and the app uses no TCGdex or Frankfurter code. This is our reading, not Apple's ruling. The privacy policy now says that TCGdex keeps request logs. The label can be changed in App Store Connect without a new build.
+- **D68. App Store release before SDK 59 (2027-01-02, amends D53 and D54).** The first release ships on SDK 58. Apple's minimum is Xcode 26 and the iOS 26 SDK (checked 2027-01-02), and build 4 was made with Xcode 27.1. Mirror capture and physical re-sort are tested on real binders with build 4, before submission. SDK 59 follows the release.
 
 ### Device test results (2026-11-22, iOS Simulator)
 - **Checklist download:** about 1–2 minutes the first time, as expected. **Some prices are missing,** caused by wrong variant flags upstream plus our code trusting them (→ checklist fix (a)).
@@ -397,12 +400,8 @@ Each step gets its own plan → approval → tested commits.
 9. **Pre-release review and store release prep** (D54, 2026-12-24). The whole-codebase review (threat
    model, security audit, three code reviews) found 1 Critical and 9 Important findings. Fixes *merged as PR #16 (2026-12-29)* after the Simulator pass and fix-diff review (2026-12-27).
    The whole-codebase test pass is *merged as PR #22 (2026-12-30)*.
-   Release prep is merged as PR #24 (2027-01-01; plan [`docs/superpowers/plans/2026-12-30-release-prep.md`]; D56, D60–D65). Build 4 is on TestFlight with phone checks passed. Left: the App Privacy label and card images (D65), both before external testers or the App Store (D14, D15). Then doc drift, the README,
-   and screenshots (I take these).
-10. **SDK 59 and the device pass** (January; D53, D54). SDK 59 first, then the device pass (D1: mirror
-    capture and physical re-sort on my two real binders, plus the 60fps pass using a synthetic 3,000-row
-    import, D17). The device pass happens before store submission. Then portfolio assets (D16) and
-    public App Store submission.
+   Release prep is merged as PR #24 (2027-01-01; plan [`docs/superpowers/plans/2026-12-30-release-prep.md`]; D56, D60–D65). Build 4 is on TestFlight with phone checks passed. Both were decided on 2027-01-02: card art stays (D66) and the App Privacy label stays "Data Not Collected" (D67). The README and screenshots are done (2027-01-02, commit `6949da5`). Doc drift is still to do.
+10. **Store listing, real-binder checks, App Store submission, then SDK 59** (D68, D53, D54). Next: the store listing, and mirror capture and physical re-sort on my two real binders with build 4 (D1). Then the App Store submission. SDK 59 follows the release. Still to do: the 60fps pass using a synthetic 3,000-row import (D17) and portfolio assets (D16).
 
 ## Open items
 - Store name is settled as Grail Pages (D56). The icon is chosen (D62). The user checked the name in the App Store and the trademark registers (D56); this is not a legal clearance.
